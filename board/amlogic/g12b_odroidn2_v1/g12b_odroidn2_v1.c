@@ -57,8 +57,15 @@
 #ifdef CONFIG_AML_SPIFC
 #include <amlogic/spifc.h>
 #endif
+#ifdef CONFIG_AML_SPICC
+#include <amlogic/spicc.h>
+#endif
+#ifdef CONFIG_MULTI_DTB
+#include <asm/saradc.h>
+#endif
 
 DECLARE_GLOBAL_DATA_PTR;
+#define P_EE_PCIE_A_CTRL    (volatile uint32_t *)(0xff646000 + (0x000 << 2))
 
 //new static eth setup
 struct eth_board_socket*  eth_board_skt;
@@ -74,7 +81,7 @@ int serial_set_pin_port(unsigned long port_base)
 int dram_init(void)
 {
 	//gd->ram_size = PHYS_SDRAM_1_SIZE;
-	gd->ram_size = ((phys_size_t)(readl(AO_SEC_GP_CFG0) & 0xFFFF0000)) << 4;
+	gd->ram_size = (((readl(AO_SEC_GP_CFG0)) & 0xFFFF0000) << 4);
 	return 0;
 }
 
@@ -463,6 +470,29 @@ U_BOOT_DEVICE(spifc) = {
 };
 #endif /* CONFIG_AML_SPIFC */
 
+#ifdef CONFIG_AML_SPICC
+/* generic config in arch gpio/clock.c */
+extern int spicc1_clk_set_rate(int rate);
+extern int spicc1_clk_enable(bool enable);
+extern int spicc1_pinctrl_enable(bool enable);
+
+static const struct spicc_platdata spicc1_platdata = {
+	.compatible = "amlogic,meson-g12a-spicc",
+	.reg = (void __iomem *)0xffd15000,
+	.clk_rate = 666666666,
+	.clk_set_rate = spicc1_clk_set_rate,
+	.clk_enable = spicc1_clk_enable,
+	.pinctrl_enable = spicc1_pinctrl_enable,
+	/* case one slave without cs: {"no_cs", 0} */
+	.cs_gpio_names = {"GPIOH_6", 0},
+};
+
+U_BOOT_DEVICE(spicc1) = {
+	.name = "spicc",
+	.platdata = &spicc1_platdata,
+};
+#endif /* CONFIG_AML_SPICC */
+
 extern void aml_pwm_cal_init(int mode);
 
 #ifdef CONFIG_SYS_I2C_MESON
@@ -483,13 +513,25 @@ U_BOOT_DEVICES(meson_i2cs) = {
 };
 
 /*
- *GPIOAO_10//I2C_SDA_AO
- *GPIOAO_11//I2C_SCK_AO
+ *GPIOH_6 I2C_SDA_M1
+ *GPIOH_7 I2C_SCK_M1
  *pinmux configuration seperated with i2c controller configuration
  * config it when you use
  */
-void set_i2c_ao_pinmux(void)
+void set_i2c_m1_pinmux(void)
 {
+	/*ds =3 */
+	clrbits_le32(PAD_DS_REG3A, 0xf << 12);
+	setbits_le32(PAD_DS_REG3A, 0x3 << 12 | 0x3 << 14);
+	/*pull up en*/
+	clrbits_le32(PAD_PULL_UP_EN_REG3, 0x3 << 6);
+	setbits_le32(PAD_PULL_UP_EN_REG3, 0x3 << 6 );
+	/*pull up*/
+	clrbits_le32(PAD_PULL_UP_REG3, 0x3 << 6);
+	setbits_le32(PAD_PULL_UP_REG3, 0x3 << 6 );
+	/*pin mux to i2cm1*/
+	clrbits_le32(PERIPHS_PIN_MUX_B, 0xff << 24);
+	setbits_le32(PERIPHS_PIN_MUX_B, 0x4 << 24 | 0x4 << 28);
 	return;
 }
 #endif /*end CONFIG_SYS_I2C_MESON*/
@@ -537,63 +579,12 @@ int board_init(void)
 #endif
 
 #ifdef CONFIG_SYS_I2C_MESON
-	set_i2c_ao_pinmux();
+	set_i2c_m1_pinmux();
 #endif
-
+	/* power on GPIOZ_5 : CMD_VDD_EN */
+	clrbits_le32(PREG_PAD_GPIO4_EN_N, (1 << 5));
+	clrbits_le32(PREG_PAD_GPIO4_O, (1 << 5));
 	return 0;
-}
-
-/* set dts props */
-void aml_config_dtb(void)
-{
-	cpu_id_t cpuid = get_cpu_id();
-	if (MESON_CPU_MAJOR_ID_G12B != cpuid.family_id)
-		return;
-
-	run_command("fdt address $dtb_mem_addr", 0);
-	printf("%s %d\n", __func__, __LINE__);
-	if (cpuid.chip_rev == 0xA) {
-		printf("%s %d\n", __func__, __LINE__);
-		run_command("fdt set /emmc/emmc co_phase <0x2>", 0);
-		run_command("fdt rm /emmc/emmc caps2", 0);
-		run_command("fdt set /emmc/emmc f_max <0x02625a00>", 0);
-
-		run_command("fdt set /sdio status okay", 0);
-		run_command("fdt set /sd1 status okay", 0);
-		run_command("fdt set /pinctrl@ff634480/sd_clk_cmd_pins/mux drive-strength <1>", 0);
-		run_command("fdt set /pinctrl@ff634480/sd_clk_cmd_pins/mux1 drive-strength <1>", 0);
-		run_command("fdt set /pinctrl@ff634480/sd_all_pins/mux drive-strength <1>", 0);
-		run_command("fdt set /pinctrl@ff634480/sd_all_pins/mux1 drive-strength <1>", 0);
-		run_command("fdt set /pinctrl@ff634480/sdio_clk_cmd_pins/mux drive-strength <2>", 0);
-		run_command("fdt set /pinctrl@ff634480/sdio_all_pins/mux drive-strength <1>", 0);
-		/* debug */
-		run_command("fdt print /emmc/emmc co_phase", 0);
-		run_command("fdt print /emmc/emmc caps2", 0);
-		run_command("fdt print /emmc/emmc f_max", 0);
-
-		run_command("fdt print /sdio status", 0);
-		run_command("fdt print /sd1 status ", 0);
-		run_command("fdt print /pinctrl@ff634480/sd_clk_cmd_pins/mux drive-strength", 0);
-		run_command("fdt print /pinctrl@ff634480/sd_clk_cmd_pins/mux1 drive-strength", 0);
-		run_command("fdt print /pinctrl@ff634480/sd_all_pins/mux drive-strength", 0);
-		run_command("fdt print /pinctrl@ff634480/sd_all_pins/mux1 drive-strength", 0);
-		run_command("fdt print /pinctrl@ff634480/sdio_clk_cmd_pins/mux drive-strength", 0);
-		run_command("fdt print /pinctrl@ff634480/sdio_all_pins/mux drive-strength", 0);
-	} else {
-
-		printf("%s %d\n", __func__, __LINE__);
-		run_command("fdt set /emmc/emmc co_phase <0x3>", 0);
-		run_command("fdt set /sdio status disabled", 0);
-		run_command("fdt set /sd2 status okay", 0);
-		/* debug */
-		run_command("fdt print /emmc/emmc co_phase", 0);
-		run_command("fdt print /emmc/emmc caps2", 0);
-		run_command("fdt print /emmc/emmc f_max", 0);
-		run_command("fdt print /sdio status", 0);
-		run_command("fdt print /sd2 status", 0);
-	}
-
-	return;
 }
 
 #ifdef CONFIG_BOARD_LATE_INIT
@@ -660,11 +651,6 @@ int board_late_init(void)
 		aml_try_factory_sdcard_burning(0, gd->bd);
 #endif// #ifdef CONFIG_AML_V2_FACTORY_BURN
 
-    if (MESON_CPU_MAJOR_ID_SM1 == get_cpu_id().family_id) {
-		setenv("board_defined_bootup", "bootup_Y3");
-	}
-	/**/
-	aml_config_dtb();
 	return 0;
 }
 #endif
@@ -693,44 +679,77 @@ phys_size_t get_effective_memsize(void)
 {
 	// >>16 -> MB, <<20 -> real size, so >>16<<20 = <<4
 #if defined(CONFIG_SYS_MEM_TOP_HIDE)
-	return (((phys_size_t)(readl(AO_SEC_GP_CFG0) & 0xFFFF0000)) << 4) - CONFIG_SYS_MEM_TOP_HIDE;
+	return (((readl(AO_SEC_GP_CFG0)) & 0xFFFF0000) << 4) - CONFIG_SYS_MEM_TOP_HIDE;
 #else
-	return ((phys_size_t)(readl(AO_SEC_GP_CFG0) & 0xFFFF0000)) << 4;
+	return (((readl(AO_SEC_GP_CFG0)) & 0xFFFF0000) << 4);
 #endif
 }
-
-#ifdef CONFIG_OF_BOARD_SETUP
-int ft_board_setup(void *blob, bd_t *bd)
-{
-	int node = fdt_subnode_offset(blob, 0, "memory");
-
-	if (node >= 0)
-		fdt_delprop(blob, node, "reg");
-
-	return fdt_fixup_memory(blob, bd->bi_dram[0].start,
-				bd->bi_dram[0].size + CONFIG_SYS_MEM_TOP_HIDE);
-}
-#endif
 
 #ifdef CONFIG_MULTI_DTB
-int checkhw(char * name)
-{
-	/*
-	 * set aml_dt according to chip and dram capacity
-	 */
-	unsigned int ddr_size=0;
-	char loc_name[64] = {0};
-	int i;
+#if !defined(CONFIG_ODROID_N2L)
+/*
+ * N2 and N2+ share this bootloader (same DDR4 setup) and are told apart by
+ * the hardware revision divider on SARADC channel 1, as in Hardkernel's
+ * board/hardkernel/odroid-common/board.c. Readings are 10-bit; this tree's
+ * drivers/adc/saradc.c is identical to theirs, so the windows carry over.
+ *
+ *   ~84  2018-07-23  N2        ~419  2019-11-20  N2+
+ *   ~164 2018-12-06  N2        ~510  2021-01-21  N2+
+ *   ~248 2019-01-17  N2
+ *   ~334 2019-02-07  N2
+ *
+ * As in board_is_odroidn2plus(), anything that is not a known N2 revision
+ * is treated as an N2+.
+ */
+#define IS_RANGE(x, min, max)	((x) > (min) && (x) < (max))
 
-	for (i=0; i<CONFIG_NR_DRAM_BANKS; i++) {
-		ddr_size += gd->bd->bi_dram[i].size;
+static int odroidn2_hwrev_adc(void)
+{
+	static int adc = -2;	/* -2: not read yet, -1: read failed */
+
+	if (adc == -2) {
+		saradc_enable();
+		(void)get_adc_sample_gxbb(AML_ADC_CHAN_1);	/* first sample is stale */
+		adc = get_adc_sample_gxbb(AML_ADC_CHAN_1);
+		saradc_disable();
 	}
 
-#if defined(CONFIG_SYS_MEM_TOP_HIDE)
-	ddr_size += CONFIG_SYS_MEM_TOP_HIDE;
+	return adc;
+}
+
+static int odroidn2_is_n2(int adc)
+{
+	return IS_RANGE(adc, 80, 90)		/* 2018-07-23 */
+		|| IS_RANGE(adc, 160, 170)	/* 2018-12-06 */
+		|| IS_RANGE(adc, 245, 255)	/* 2019-01-17 */
+		|| IS_RANGE(adc, 330, 350);	/* 2019-02-07 */
+}
+#endif /* !CONFIG_ODROID_N2L */
+
+int checkhw(char * name)
+{
+	char loc_name[64] = {0};
+
+#if defined(CONFIG_ODROID_N2L)
+	/*
+	 * The N2L has LPDDR4X and needs its own bootloader build anyway, so the
+	 * variant is fixed at build time; Hardkernel reads only one revision
+	 * (2022-02-18) on it.
+	 */
+	strcpy(loc_name, "g12b_s922d_odroidn2l");
+#else
+	int adc = odroidn2_hwrev_adc();
+
+	if (odroidn2_is_n2(adc)) {
+		strcpy(loc_name, "g12b_s922d_odroidn2");
+	} else {
+		if (!IS_RANGE(adc, 410, 430) && !IS_RANGE(adc, 500, 520))
+			printf("hwrev adc %d matches no known N2/N2+ revision, "
+			       "assuming N2+\n", adc);
+		strcpy(loc_name, "g12b_s922d_odroidn2plus");
+	}
+	printf("hwrev adc: %d -> %s\n", adc, loc_name);
 #endif
-	printf("ddr_size = 0x%x \n", ddr_size);
-	strcpy(loc_name, "g12b_a311d_radxa02pro\0");
 	strcpy(name, loc_name);
 	setenv("aml_dt", loc_name);
 	return 0;
