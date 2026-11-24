@@ -1,15 +1,8 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
  * include/amlogic/aml_ldim.h
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the named License,
- * or any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
  */
 
@@ -28,7 +21,7 @@ enum ldim_dev_type_e {
 	LDIM_DEV_TYPE_MAX,
 };
 
-#define LDIM_INIT_ON_MAX     300
+#define LDIM_INIT_ON_MAX     500
 #define LDIM_INIT_OFF_MAX    20
 
 struct ldim_config_s {
@@ -68,6 +61,7 @@ struct ldim_dev_config_s {
 	char gpio_name[BL_GPIO_NUM_MAX][LCD_CPU_GPIO_NAME_MAX];
 
 	unsigned short bl_regnum;
+	unsigned int device_count;
 };
 
 #define LDIM_SPI_NAME_MAX    30

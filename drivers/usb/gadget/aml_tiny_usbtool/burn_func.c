@@ -1,23 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
  * drivers/usb/gadget/aml_tiny_usbtool/burn_func.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #include <common.h>
 #include "usb_pcd.h"
@@ -402,7 +389,7 @@ static int _cmd_efuse(int argc, char * const argv[], char *buf)
                     s = (*end) ? end+1 : end;
             }
             if (*s) {
-                printf("error: The wriiten data length is too large.\n");
+                printf("error: The written data length is too large.\n");
                 return -1;
             }
         }
@@ -443,7 +430,7 @@ static int test_efuse_read(int argc, char *argv[], char *cmpBuff)
    char *hdcp = NULL;
    char efuse_data[SECUKEY_BYTES], reBuff[SECUKEY_BYTES], tmpBuf[SECUKEY_BYTES];
 
-   printf("-----Test efuse read commond:\n");
+   printf("-----Test efuse read command:\n");
    for (i=0; i<argc; i++)
       printf("argv[%d]=%s\n", i, argv[i]);
 
@@ -454,7 +441,7 @@ static int test_efuse_read(int argc, char *argv[], char *cmpBuff)
       goto run;
    }
    else {
-      printf("test efuse read commond not mach\n");
+      printf("test efuse read command not mach\n");
       return -3;
    }
 
@@ -682,7 +669,7 @@ int usb_run_command (const char *cmd, char* buff)
 		}
 	}
 /*
-  *    pctool version >= 1.6.32,teturn 3 status in read
+  *    pctool version >= 1.6.32,return 3 status in read
   *    "pctool version:"
   *
   *	burn keys to efuse/nand/emmc common command:
@@ -755,7 +742,7 @@ int usb_run_command (const char *cmd, char* buff)
                 MOBIDRMPUBLIC_MAX_LEN = 300,
             };
 
-            //added to remover warnning
+            //added to remover warning
 
             if (!strncmp(cmd, "pctool version:", strlen("pctool version:"))) {
                 sPctoolVersion = simple_strtoul((char *)(cmd+strlen("pctool version:")), 0, 10);

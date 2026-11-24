@@ -1,17 +1,8 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
  * board/amlogic/tm2_t962x3_t312_v1/mtk-bt/LD_btmtk_usb.h
  *
- * Copyright (C) 2017 Amlogic, Inc. All rights reserved.
- *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
  */
 
@@ -80,7 +71,7 @@ struct apcf_cmd_tlv {
 };
 
 struct LD_btmtk_usb_data {
-	mtkbt_dev_t *udev;	/* store the usb device informaiton */
+	mtkbt_dev_t *udev;	/* store the usb device information */
 
 	unsigned long flags;
 	int meta_tx;

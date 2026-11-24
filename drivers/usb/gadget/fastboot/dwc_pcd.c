@@ -1,11 +1,11 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * Copyright (c) 2015 Amlogic, Inc. All rights reserved.
+ * drivers/usb/gadget/fastboot/dwc_pcd.c
  *
- * This source code is subject to the terms and conditions defined in the
- * file 'LICENSE' which is part of this source code package.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * USB low level routines
  */
+
 #include "usb_boot.h"
 #include "usb_ch9.h"
 #include "dwc_pcd.h"
@@ -561,7 +561,7 @@ static void dwc_otg_pcd_init_ep(pcd_struct_t *pcd, dwc_otg_pcd_ep_t *pcd_ep,
 	pcd_ep->dwc_ep.num = ep_num;
 	pcd_ep->dwc_ep.active = 0;
 	pcd_ep->dwc_ep.tx_fifo_num = 0;
-	/* Control until ep is actvated */
+	/* Control until ep is activated */
 	pcd_ep->dwc_ep.type = DWC_OTG_EP_TYPE_CONTROL;
 	pcd_ep->dwc_ep.maxpacket = 1024;
 	pcd_ep->dwc_ep.dma_addr = 0;
@@ -644,8 +644,8 @@ int usb_gadget_unregister_driver(struct usb_gadget_driver *driver)
 }
 
 #if (defined CONFIG_USB_DEVICE_V2)
-unsigned int fb_sofintr;
-unsigned fb_curTime_sof;
+extern unsigned int fb_sofintr;
+extern unsigned fb_curTime_sof;
 
 void dwc_otg_power_off_phy_fb(void)
 {

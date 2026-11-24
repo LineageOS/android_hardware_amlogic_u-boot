@@ -1,23 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
-
+ * drivers/display/lcd/aml_lcd_dummy_reg.h
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 /*******  dummy register *********/
 #ifndef MIPI_DSI_REGISTER
@@ -344,6 +331,16 @@ Description:
 #define P2P_CH_SWAP1                               0x4201
 #endif
 
+#ifndef LVDS_CH_SWAP0
+#define LVDS_CH_SWAP0                              0x14e1
+#endif
+#ifndef LVDS_CH_SWAP1
+#define LVDS_CH_SWAP1                              0x14e2
+#endif
+#ifndef LVDS_CH_SWAP2
+#define LVDS_CH_SWAP2                              0x14e3
+#endif
+
 #ifndef HHI_DIF_TCON_CNTL0
 #define HHI_DIF_TCON_CNTL0                         (0xff63c000 + (0x3c << 2))
 #endif
@@ -369,7 +366,127 @@ Description:
 #ifndef PWM_MISC_REG_EF
 #define PWM_MISC_REG_EF                            ((0x6402 << 2) + 0xffd00000)
 #endif
+#ifndef VPU_VPU_PWM_H0
+#define VPU_VPU_PWM_H0                             ((0x2734  << 2) + 0xff900000)
+#endif
 #ifndef PWM_MISC_REG_AO_CD
 #define PWM_MISC_REG_AO_CD                         ((0x2 << 2) + 0xff802000)
 #endif
 
+#ifndef RESET1_MASK
+#define RESET1_MASK                                ((0x0411  << 2) + 0xffd00000)
+#endif
+#ifndef RESET1_LEVEL
+#define RESET1_LEVEL                               ((0x0421  << 2) + 0xffd00000)
+#endif
+
+/* T5W */
+#ifndef HHI_VIID_CLK0_DIV
+#define HHI_VIID_CLK0_DIV		0x0a0
+#endif
+#ifndef HHI_VIID_CLK0_CTRL
+#define HHI_VIID_CLK0_CTRL		0x0a1
+#endif
+#ifndef HHI_VID_CLK0_CTRL2
+#define HHI_VID_CLK0_CTRL2              0x0a4
+#endif
+
+#ifndef LCD_GAMMA_CNTL_PORT0
+#define LCD_GAMMA_CNTL_PORT0                       0x14b4
+#endif
+#ifndef LCD_RGB_BASE_ADDR
+#define LCD_RGB_BASE_ADDR                          0x14a5
+#endif
+#ifndef LCD_RGB_COEFF_ADDR
+#define LCD_RGB_COEFF_ADDR                         0x14a6
+#endif
+#ifndef LCD_POL_CNTL_ADDR
+#define LCD_POL_CNTL_ADDR                          0x14a7
+#endif
+#ifndef LCD_DITH_CNTL_ADDR
+#define LCD_DITH_CNTL_ADDR                         0x14a8
+#endif
+
+#ifndef VPU_VENCI_STAT
+#define VPU_VENCI_STAT                             0x1ceb
+#endif
+#ifndef VPU_VENCP_STAT
+#define VPU_VENCP_STAT                             0x1cec
+#endif
+#ifndef VPU_VENCL_STAT
+#define VPU_VENCL_STAT                             0x1ced
+#endif
+#ifndef VPU_VENC_CTRL
+#define VPU_VENC_CTRL                              0x1cef
+#endif
+#ifndef VPU_DISP_VIU0_CTRL
+#define VPU_DISP_VIU0_CTRL                         0x2786
+#endif
+#ifndef VPU_DISP_VIU1_CTRL
+#define VPU_DISP_VIU1_CTRL                         0x2787
+#endif
+#ifndef VPU_DISP_VIU2_CTRL
+#define VPU_DISP_VIU2_CTRL                         0x2788
+#endif
+
+#ifndef PERIPHS_PIN_MUX_0
+#define	PERIPHS_PIN_MUX_0	(0xff634400 + (0x0b0 << 2))
+#endif
+#ifndef PERIPHS_PIN_MUX_1
+#define	PERIPHS_PIN_MUX_1	(0xff634400 + (0x0b1 << 2))
+#endif
+#ifndef PERIPHS_PIN_MUX_2
+#define	PERIPHS_PIN_MUX_2	(0xff634400 + (0x0b2 << 2))
+#endif
+#ifndef PERIPHS_PIN_MUX_3
+#define	PERIPHS_PIN_MUX_3	(0xff634400 + (0x0b3 << 2))
+#endif
+#ifndef PERIPHS_PIN_MUX_4
+#define	PERIPHS_PIN_MUX_4	(0xff634400 + (0x0b4 << 2))
+#endif
+#ifndef PERIPHS_PIN_MUX_5
+#define	PERIPHS_PIN_MUX_5	(0xff634400 + (0x0b5 << 2))
+#endif
+#ifndef PERIPHS_PIN_MUX_6
+#define	PERIPHS_PIN_MUX_6	(0xff634400 + (0x0b6 << 2))
+#endif
+#ifndef PERIPHS_PIN_MUX_7
+#define	PERIPHS_PIN_MUX_7	(0xff634400 + (0x0b7 << 2))
+#endif
+#ifndef PERIPHS_PIN_MUX_8
+#define	PERIPHS_PIN_MUX_8	(0xff634400 + (0x0b8 << 2))
+#endif
+#ifndef PERIPHS_PIN_MUX_9
+#define	PERIPHS_PIN_MUX_9	(0xff634400 + (0x0b9 << 2))
+#endif
+#ifndef PERIPHS_PIN_MUX_A
+#define	PERIPHS_PIN_MUX_A	(0xff634400 + (0x0ba << 2))
+#endif
+#ifndef PERIPHS_PIN_MUX_B
+#define	PERIPHS_PIN_MUX_B	(0xff634400 + (0x0bb << 2))
+#endif
+#ifndef PERIPHS_PIN_MUX_C
+#define	PERIPHS_PIN_MUX_C	(0xff634400 + (0x0bc << 2))
+#endif
+#ifndef PERIPHS_PIN_MUX_D
+#define	PERIPHS_PIN_MUX_D	(0xff634400 + (0x0bd << 2))
+#endif
+#ifndef PERIPHS_PIN_MUX_E
+#define	PERIPHS_PIN_MUX_E	(0xff634400 + (0x0be << 2))
+#endif
+#ifndef PERIPHS_PIN_MUX_F
+#define	PERIPHS_PIN_MUX_F	(0xff634400 + (0x0bf << 2))
+#endif
+#ifndef PERIPHS_PIN_MUX_G
+#define	PERIPHS_PIN_MUX_G	(0xff634400 + (0x0da << 2))
+#endif
+#ifndef PERIPHS_PIN_MUX_H
+#define	PERIPHS_PIN_MUX_H	(0xff634400 + (0x0db << 2))
+#endif
+
+#ifndef AO_RTI_PINMUX_REG0
+#define AO_RTI_PINMUX_REG0      (0xff800000 + (0x005 << 2))
+#endif
+#ifndef AO_RTI_PINMUX_REG1
+#define AO_RTI_PINMUX_REG1      (0xff800000 + (0x006 << 2))
+#endif

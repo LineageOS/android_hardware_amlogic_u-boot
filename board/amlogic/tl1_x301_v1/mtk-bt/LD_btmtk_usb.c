@@ -39,7 +39,7 @@ static volatile int metaMode;
 static volatile int metaCount;
 /* 0: False; 1: True */
 static int isbtready;
-static int isUsbDisconnet;
+static int isUsbDisconnect;
 static volatile int is_assert = 0;
 
 //---------------------------------------------------------------------------
@@ -471,7 +471,8 @@ static void btmtk_usb_cap_init(struct LD_btmtk_usb_data *data)
             usb_debug("Can't allocate memory (32)\n");
             return;
         }
-        os_memcpy(data->rom_patch_bin_file_name, "mt7662t_patch_e1_hdr.bin", 24);
+		os_memcpy(data->rom_patch_bin_file_name, "mt7662t_patch_e1_hdr.bin",
+				sizeof("mt7662t_patch_e1_hdr.bin"));
         data->rom_patch_offset = 0xBC000;
         data->rom_patch_len = 0;
 
@@ -484,7 +485,8 @@ static void btmtk_usb_cap_init(struct LD_btmtk_usb_data *data)
             usb_debug("Can't allocate memory (32)\n");
             return;
         }
-        os_memcpy(data->rom_patch_bin_file_name, "mt7662_patch_e3_hdr.bin", 23);
+		 os_memcpy(data->rom_patch_bin_file_name, "mt7662_patch_e3_hdr.bin",
+				 sizeof("mt7662_patch_e3_hdr.bin"));
         data->rom_patch_offset = 0x90000;
         data->rom_patch_len = 0;
     } else /*if (is_mt7668(data))*/ {
@@ -512,7 +514,7 @@ static void btmtk_usb_cap_init(struct LD_btmtk_usb_data *data)
 
 #if CRC_CHECK
 //---------------------------------------------------------------------------
-static u16 checksume16(u8 *pData, int len)
+static u16 checksum16(u8 *pData, int len)
 {
     int sum = 0;
 
@@ -673,7 +675,7 @@ static int btmtk_usb_load_rom_patch(struct LD_btmtk_usb_data *data)
     int real_len = 0;
     int first_block = 1;
     unsigned char phase;
-    void *buf;
+    void *buf = NULL;
     char *pos;
     unsigned char *tmp_str;
 
@@ -842,7 +844,7 @@ load_patch_protect:
 
     /* Send Checksum request */
     #if CRC_CHECK
-    int total_checksum = checksume16(data->rom_patch + PATCH_INFO_SIZE, patch_len);
+    int total_checksum = checksum16(data->rom_patch + PATCH_INFO_SIZE, patch_len);
     btmtk_usb_chk_crc(data, patch_len);
     MTK_MDELAY(20);
     if (total_checksum != btmtk_usb_get_crc(data))
@@ -872,6 +874,7 @@ load_patch_protect:
  error:
     btmtk_usb_io_write32(data, SEMAPHORE_03, 0x1);
     //usb_debug("end\n");
+    os_kfree(buf);
     return ret;
 }
 
@@ -1131,6 +1134,7 @@ static int btmtk_usb_load_rom_patch_7668(struct LD_btmtk_usb_data *data)
     if (!data->rom_patch || !data->rom_patch_len) {
         usb_debug("please assign a rom patch(/system/etc/firmware/%s) or (/lib/firmware/%s)\n",
                 data->rom_patch_bin_file_name, data->rom_patch_bin_file_name);
+	os_kfree(buf);
         return -1;
     }
 
@@ -1210,6 +1214,7 @@ static int btmtk_usb_load_rom_patch_7668(struct LD_btmtk_usb_data *data)
     ret = btmtk_usb_send_wmt_reset_cmd(data);
     MTK_MDELAY(20);
 
+    os_kfree(buf);
     //usb_debug("end\n");
     return ret;
 }
@@ -1252,6 +1257,8 @@ void btmtk_usb_woble_setting_parsing(struct LD_btmtk_usb_data *data, woble_setti
 
                 // for next one
                 head = strstr(head, "0x");
+		if (!head)
+			break;
                 if (next_cmd && head > next_cmd)
                     break; // command end
             } while (tmp_len < sizeof(tmp));
@@ -1402,7 +1409,7 @@ void LD_btmtk_usb_SetWoble(mtkbt_dev_t *dev)
         btmtk_usb_send_read_bdaddr(data);
         ret = btmtk_usb_load_woble_setting(data);
         if (ret) {
-            usb_debug("Using lagecy WoBLE setting(%d)!!!\n", ret);
+            usb_debug("Using legacy WoBLE setting(%d)!!!\n", ret);
             btmtk_usb_set_apcf(data, FALSE);
         } else
             btmtk_usb_set_apcf(data, TRUE);
@@ -1488,7 +1495,7 @@ int LD_btmtk_usb_probe(mtkbt_dev_t *dev)
         os_kfree(data->rom_patch_bin_file_name);
 
 
-    isUsbDisconnet = 0;
+    isUsbDisconnect = 0;
     BT_INST(dev)->priv_data = data;
     isbtready = 1;
 
@@ -1517,7 +1524,7 @@ void LD_btmtk_usb_disconnect(mtkbt_dev_t *dev)
 
     usb_debug("unregister bt irq\n");
 
-    isUsbDisconnet = 1;
+    isUsbDisconnect = 1;
     usb_debug("btmtk: stop all URB\n");
     os_kfree(data->io_buf);
     os_kfree(data);

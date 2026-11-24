@@ -1,14 +1,9 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * arch/arm/include/asm/arch-txlx/hdmirx_reg.h
+ * arch/arm/include/asm/arch-txhd/hdmirx_reg.h
  *
- * rx_reg.h brief registers address in HDMI RX module.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * Copyright (C) 2012 AMLOGIC, INC. All Rights Reserved.
- * Author: hongmin hua <hongmin hua@amlogic.com>
- *
- * This program is free software; you can redistribute it and/or modify
- * it under the smems of the GNU General Public License as published by
- * the Free Software Foundation; version 2 of the License.
  */
 
 #ifndef HDMIRX_REG_H_
@@ -999,9 +994,15 @@
 #define DWC_CEC_WKUPCTRL                 0x1FC4
 
 /*pinmux register*/
-#define     PERIPHS_PIN_MUX_5                                  (0xff634400 + (0x31 << 2))
-#define SEC_PERIPHS_PIN_MUX_5                                  (0xff634400 + (0x31 << 2))
-#define   P_PERIPHS_PIN_MUX_5                                  (volatile uint32_t *)(0xff634400 + (0x31 << 2))
+#define     PERIPHS_PIN_MUX_5                                  (0xff634400 + (0x25 << 2))
+#define SEC_PERIPHS_PIN_MUX_5                                  (0xff634400 + (0x25 << 2))
+#define   P_PERIPHS_PIN_MUX_5                                  (volatile uint32_t *)(0xff634400 + (0x25 << 2))
+#define     PERIPHS_PIN_MUX_B                                  (0xff634400 + (0x2b << 2))
+#define SEC_PERIPHS_PIN_MUX_B                                  (0xff634400 + (0x2b << 2))
+#define   P_PERIPHS_PIN_MUX_B                                  (volatile uint32_t *)(0xff634400 + (0x2b << 2))
+#define     PERIPHS_PIN_MUX_C                                  (0xff634400 + (0x2c << 2))
+#define SEC_PERIPHS_PIN_MUX_C                                  (0xff634400 + (0x2c << 2))
+#define   P_PERIPHS_PIN_MUX_C                                  (volatile uint32_t *)(0xff634400 + (0x2c << 2))
 
 /*
  * ESM registers

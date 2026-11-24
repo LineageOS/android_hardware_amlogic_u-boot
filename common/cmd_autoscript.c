@@ -49,11 +49,15 @@ int
 autoscript (ulong addr, const char *fit_uname)
 {
 	ulong		len;
-	image_header_t	*hdr;
 	ulong		*data;
 	char		*cmd;
 	int		rcode = 0;
 	int		verify;
+#if defined(CONFIG_IMAGE_FORMAT_LEGACY)
+	image_header_t	*hdr;
+	ulong original_data = 0;
+	ulong count = 0;
+#endif
 #if defined(CONFIG_FIT)
 	const void*	fit_hdr;
 	int		noffset;
@@ -64,6 +68,7 @@ autoscript (ulong addr, const char *fit_uname)
 	verify = getenv_yesno ("verify");
 
 	switch (genimg_get_format ((void *)addr)) {
+#if defined(CONFIG_IMAGE_FORMAT_LEGACY)
 	case IMAGE_FORMAT_LEGACY:
 		hdr = (image_header_t *)addr;
 
@@ -90,8 +95,8 @@ autoscript (ulong addr, const char *fit_uname)
 		}
 
 		/* get length of script */
-		ulong original_data = image_get_data(hdr);
-        ulong count = image_multi_count(hdr);
+		original_data = image_get_data(hdr);
+		count = image_multi_count(hdr);
 		data = (ulong *)(original_data + (count + 1) * sizeof(uint32_t));
 		if ((len = uimage_to_cpu (*((ulong *)original_data))) == 0) {
 			puts ("Empty Script\n");
@@ -99,6 +104,7 @@ autoscript (ulong addr, const char *fit_uname)
 		}
 
 		break;
+#endif
 #if defined(CONFIG_FIT)
 	case IMAGE_FORMAT_FIT:
 		if (fit_uname == NULL) {

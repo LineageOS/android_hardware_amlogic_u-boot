@@ -33,9 +33,13 @@
 #define CONFIG_PLATFORM_POWER_INIT
 #define CONFIG_VCCK_INIT_VOLTAGE	800		// VCCK power up voltage
 #define CONFIG_VDDEE_INIT_VOLTAGE	860		// VDDEE power up voltage
+
+/*smc*/
+#define CONFIG_ARM_SMCCC       1
 #define CONFIG_VDDEE_SLEEP_VOLTAGE	731		// VDDEE suspend voltage
 
 /* configs for CEC */
+#undef CONFIG_CEC_OSD_NAME
 #define CONFIG_CEC_OSD_NAME		"RADXA02"
 #define CONFIG_CEC_WAKEUP
 /*if use bt-wakeup,open it*/

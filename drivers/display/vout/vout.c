@@ -1,27 +1,19 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
  * drivers/display/vout/vout.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * Author: Platform-BJ @platform.bj@amlogic.com
- *
-*/
+ */
 
 #include <asm/cpu_id.h>
 #include <common.h>
 #include <vpp.h>
 #include <asm/arch/io.h>
 #include <asm/arch/secure_apb.h>
+#ifdef CONFIG_AML_VPU_REG_NEW
+#include <asm/arch/vpu_regs.h>
+#endif
 #include <amlogic/vmode.h>
 #include <amlogic/vout.h>
 #ifdef CONFIG_AML_LCD
@@ -40,7 +32,7 @@
 	} while (0)
 
 #define REG_OFFSET_VCBUS(reg)           ((reg << 2))
-#define REG_ADDR_VCBUS(reg)             (REG_BASE_VCBUS + REG_OFFSET_VCBUS(reg))
+#define REG_ADDR_VCBUS(reg)             (((reg) & REG_BASE_VCBUS) ? (reg + 0L) : (REG_BASE_VCBUS + REG_OFFSET_VCBUS(reg)))
 #define REG_ADDR_HIU(reg)               (reg + 0L)
 
 static int g_vmode = -1;
@@ -444,6 +436,22 @@ static const vout_set_t vout_sets[] = {
 		.viu_color_fmt     = VPP_CM_YUV,
 		.viu_mux           = VIU_MUX_ENCP,
 	},
+	{ /* VMODE_2560x1080p60hz */
+		.name              = "3840x1080p120hz",
+		.mode              = VMODE_3840x1080p120hz,
+		.width             = 3840,
+		.height            = 1080,
+		.viu_color_fmt     = VPP_CM_YUV,
+		.viu_mux           = VIU_MUX_ENCP,
+	},
+	{ /* VMODE_2560x1080p60hz */
+		.name              = "3840x1080p100hz",
+		.mode              = VMODE_3840x1080p100hz,
+		.width             = 3840,
+		.height            = 1080,
+		.viu_color_fmt     = VPP_CM_YUV,
+		.viu_mux           = VIU_MUX_ENCP,
+	},
 	{ /* VMODE_2560x1440p60hz */
 		.name              = "2560x1440p60hz",
 		.mode              = VMODE_2560x1440p60hz,
@@ -640,9 +648,15 @@ static void vout_vmode_init(void)
 #ifdef CONFIG_AML_LCD
 	case VMODE_LCD:
 		lcd_drv = aml_lcd_get_driver();
-		width = lcd_drv->lcd_config->lcd_basic.h_active;
-		height = lcd_drv->lcd_config->lcd_basic.v_active;
-		field_height = lcd_drv->lcd_config->lcd_basic.v_active;
+		if (lcd_drv) {
+			width = lcd_drv->lcd_config->lcd_timing.act_timing.h_active;
+			height = lcd_drv->lcd_config->lcd_timing.act_timing.v_active;
+			field_height = lcd_drv->lcd_config->lcd_timing.act_timing.v_active;
+		} else {
+			width = vout_find_width_by_name(outputmode);
+			height = vout_find_height_by_name(outputmode);
+			field_height = vout_find_field_height_by_name(outputmode);
+		}
 		break;
 #endif
 	default:
@@ -699,21 +713,31 @@ static int get_window_axis(int *axis)
 	def_h = vout_info.height;
 
 	/* adjust reproduction ratio */
-	if (strncmp(mode, "480i", 4) == 0 || strcmp(mode, "480cvbs") == 0) {
+	if (strncmp(mode, "480i", 4) == 0) {
 		axis[0] = getenv_int("480i_x", def_x);
 		axis[1] = getenv_int("480i_y", def_y);
 		axis[2] = getenv_int("480i_w", def_w);
 		axis[3] = getenv_int("480i_h", def_h);
+	} else if (strcmp(mode, "480cvbs") == 0) {
+		axis[0] = getenv_int("480cvbs_x", def_x);
+		axis[1] = getenv_int("480cvbs_y", def_y);
+		axis[2] = getenv_int("480cvbs_w", def_w);
+		axis[3] = getenv_int("480cvbs_h", def_h);
 	} else if (strncmp(mode, "480p", 4) == 0) {
 		axis[0] = getenv_int("480p_x", def_x);
 		axis[1] = getenv_int("480p_y", def_y);
 		axis[2] = getenv_int("480p_w", def_w);
 		axis[3] = getenv_int("480p_h", def_h);
-	} else if (strncmp(mode, "576i", 4) == 0 || strcmp(mode, "576cvbs") == 0) {
+	} else if (strncmp(mode, "576i", 4) == 0) {
 		axis[0] = getenv_int("576i_x", def_x);
 		axis[1] = getenv_int("576i_y", def_y);
 		axis[2] = getenv_int("576i_w", def_w);
 		axis[3] = getenv_int("576i_h", def_h);
+	} else if (strcmp(mode, "576cvbs") == 0) {
+		axis[0] = getenv_int("576cvbs_x", def_x);
+		axis[1] = getenv_int("576cvbs_y", def_y);
+		axis[2] = getenv_int("576cvbs_w", def_w);
+		axis[3] = getenv_int("576cvbs_h", def_h);
 	} else if (strncmp(mode, "576p", 4) == 0) {
 		axis[0] = getenv_int("576p_x", def_x);
 		axis[1] = getenv_int("576p_y", def_y);
@@ -749,6 +773,11 @@ static int get_window_axis(int *axis)
 		axis[1] = getenv_int("4k2ksmpte_y", def_y);
 		axis[2] = getenv_int("4k2ksmpte_w", def_w);
 		axis[3] = getenv_int("4k2ksmpte_h", def_h);
+	} else if (strncmp(mode, "3840x1080p", 10) == 0) {
+		axis[0] = getenv_int("3840x1080p_x", def_x);
+		axis[1] = getenv_int("3840x1080p_y", def_y);
+		axis[2] = getenv_int("3840x1080p_w", def_w);
+		axis[3] = getenv_int("3840x1080p_h", def_h);
 	} else if (strncmp(mode, "panel",5) == 0) {
 		axis[0] = getenv_int("panel_x", def_x);
 		axis[1] = getenv_int("panel_y", def_y);
@@ -909,6 +938,8 @@ void vout_viu_mux(int viu_sel, int venc_sel)
 	case MESON_CPU_MAJOR_ID_TL1:
 	case MESON_CPU_MAJOR_ID_TM2:
 	case MESON_CPU_MAJOR_ID_SM1:
+	case MESON_CPU_MAJOR_ID_T5:
+	case MESON_CPU_MAJOR_ID_T5D:
 		viu2_valid = 1;
 		break;
 	default:

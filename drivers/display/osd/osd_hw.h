@@ -1,26 +1,22 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * drivers/amlogic/display/osd/osd_hw.h
+ * drivers/display/osd/osd_hw.h
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
-*/
+ */
 
 #ifndef _OSD_HW_H_
 #define _OSD_HW_H_
 
 #include "osd.h"
 
+#ifdef CONFIG_AML_VPU_REG_NEW
+#define REG_OFFSET (0x20 << 2)
+#else
 #define REG_OFFSET (0x20)
+#endif
+
 #define OSD_RELATIVE_BITS 0x33370
 
 extern void osd_init_hw(void);
@@ -114,6 +110,26 @@ extern void osd_hist_enable(u32 osd_index);
 extern int osd_get_hist_stat(u32 *hist_result);
 #ifdef CONFIG_AML_MESON_G12A
 extern void osd_init_hw_viu2(void);
+#endif
+
+/*******  dummy registers *********/
+#ifndef OSDSR_HV_SIZEIN
+#define OSDSR_HV_SIZEIN              0x3130
+#endif
+#ifndef OSDSR_CTRL_MODE
+#define OSDSR_CTRL_MODE              0x3131
+#endif
+#ifndef OSDSR_UK_GRAD2DDIAG_LIMIT
+#define OSDSR_UK_GRAD2DDIAG_LIMIT    0x313c
+#endif
+#ifndef OSDSR_UK_GRAD2DADJA_LIMIT
+#define OSDSR_UK_GRAD2DADJA_LIMIT    0x313e
+#endif
+#ifndef OSDSR_UK_BST_GAIN
+#define OSDSR_UK_BST_GAIN            0x313f
+#endif
+#ifndef VPU_PROT1_Y_START_END
+#define VPU_PROT1_Y_START_END        0x2753
 #endif
 
 #endif

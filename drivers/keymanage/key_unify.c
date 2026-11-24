@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * drivers/keymanage/key_unify.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include "key_manage_i.h"
 #include <amlogic/keyunify.h>
@@ -70,12 +58,27 @@ static KmDevKeyOps _efuseKeyOps = {
         .can_overwrite       = 0                               ,
 };
 
+static KmDevKeyOps _provisionKeyOps = {
+        .pInitFunc           = keymanage_provision_init				,
+        .pUninitFunc         = keymanage_provision_exit				,
+        .pWriteFunc          = keymanage_provision_write			,
+        .pGetSize            = keymanage_provision_size				,
+        .pKeyExist           = keymanage_provision_exist			,
+        .pKeyCanRead         = keymanage_provision_query_can_read	,
+        .pReadFunc           = keymanage_provision_read				,
+
+        .can_overwrite       = 1									,
+};
+
+
 #define _KM_DEV_INDEX_SECUREKEY         0
 #define _KM_DEV_INDEX_EFUSE             1
+#define _KM_DEV_INDEX_PROVISION			2
 
 static KmDevKeyOps* _km_devKeyOpsArr[] = {
             [_KM_DEV_INDEX_SECUREKEY]      = &_SecukeyOps,
             [_KM_DEV_INDEX_EFUSE]          = &_efuseKeyOps,
+            [_KM_DEV_INDEX_PROVISION]	   = &_provisionKeyOps,
 };
 
 static const int _KM_DEVCNT = sizeof(_km_devKeyOpsArr) / sizeof(_km_devKeyOpsArr[0]);
@@ -127,7 +130,7 @@ int _keyman_hex_ascii_to_buf(const char* input, char* buf, const unsigned bufSz)
     return 0;
 }
 
-int _keyman_buf_to_hex_ascii(const uint8_t* pdata, const unsigned dataLen, char* fmtStr/*pr if NULL*/)
+int _keyman_buf_to_hex_ascii(const uint8_t* pdata, const unsigned dataLen, char* fmtStr/*pr if NULL*/, int fmtSize)
 {
     if (NULL == fmtStr) //Only print
     {
@@ -143,11 +146,17 @@ int _keyman_buf_to_hex_ascii(const uint8_t* pdata, const unsigned dataLen, char*
     else
     {
         int i = 0;
+        int n = 0;
 
         *fmtStr = '\0';
         for (; i < dataLen; ++i, ++pdata)
         {
-            sprintf(fmtStr, "%s%02x", fmtStr, *pdata);
+            //sprintf(fmtStr, "%s%02x", fmtStr, *pdata);  //coverity error
+            n += sprintf(&fmtStr[n], "%02x", *pdata);
+            if (n > fmtSize) {
+                printf("%s:%d mem is overflow!!!\n",__func__,__LINE__);
+                break;
+            }
         }
     }
 
@@ -167,6 +176,11 @@ int key_unify_init(const char* seedStr, const char* dtbLoadaddr)
     uint64_t seedNum = 0;
 
     dtbLoadaddr = (char*) getenv_ulong("dtb_mem_addr", 16, CONFIG_SYS_SDRAM_BASE + (16U<<20));
+
+	if (!dtbLoadaddr) {
+		KM_DBG("Fail dtbLoadaddr is NULL\n");
+		return err;
+	}
 
     if (keymanage_dts_parse(dtbLoadaddr)) {
         KM_DBG("Fail parse /unifykey at addr[0x%p]\n", dtbLoadaddr);
@@ -192,12 +206,13 @@ int key_unify_init(const char* seedStr, const char* dtbLoadaddr)
 }
 
 /* function name: key_unify_uninit
- * functiion : uninit
+ * function : uninit
  * return : >=0 ok, <0 fail
  * */
 int key_unify_uninit(void)
 {
-    int err=-EINVAL;
+    //int err=-EINVAL;
+	int err;
     int i;
 
     for (i=0; i < _KM_DEVCNT; i++)
@@ -235,7 +250,11 @@ static const KmDevKeyOps* _get_km_ops_by_name(const char* keyname)
             }
             break;
 
-        case KEY_M_UNKNOW_DEV:
+        case KEY_M_PROVISION_KEY:
+            theDevOps = _km_devKeyOpsArr[_KM_DEV_INDEX_PROVISION];
+            break;
+
+	case KEY_M_UNKNOWN_DEV:
         default:
             KM_ERR("key %s not know device %d\n", keyname, theDevice);
             return NULL;
@@ -330,7 +349,6 @@ int key_unify_read(const char *keyname, void* keydata, const unsigned bufLen)
 
 int key_unify_query_size(const char* keyname, ssize_t* keysize)
 {
-    int ret = 0;
     const KmDevKeyOps* theDevOps  = NULL;
 
     theDevOps = _get_km_ops_by_name(keyname);
@@ -339,11 +357,13 @@ int key_unify_query_size(const char* keyname, ssize_t* keysize)
         return __LINE__;
     }
 
-    ret = theDevOps->pKeyCanRead(keyname);
+#if 0
+    int ret = theDevOps->pKeyCanRead(keyname);
     if (!ret) {
         KM_ERR("key[%s] can't read as it's secure\n", keyname);
         return __LINE__;
     }
+#endif
 
     *keysize = theDevOps->pGetSize(keyname);
 
@@ -459,8 +479,12 @@ int do_keyunify (cmd_tbl_t * cmdtp, int flag, int argc, char * const argv[])
         KM_DBG("write key[%s], addr=%p, len=%d\n", keyname, keyData, len);
         err = key_unify_write(keyname, keyData, len);
         if (err ) {
-            KM_ERR("%s key write fail, err=%d\n", keyname, err);
-            return CMD_RET_FAILURE;
+		KM_ERR("%s key write fail, err=%d\n", keyname, err);
+		if (dataBuf) {
+			free(dataBuf);
+			//
+		}
+		return CMD_RET_FAILURE;
         }
         if (dataBuf)free(dataBuf) ;
 
@@ -531,7 +555,7 @@ int do_keyunify (cmd_tbl_t * cmdtp, int flag, int argc, char * const argv[])
             KM_ERR("%s key read fail\n", keyname);
             return CMD_RET_FAILURE;
         }
-        _keyman_buf_to_hex_ascii(keydata, (unsigned)keysize, NULL);
+        _keyman_buf_to_hex_ascii(keydata, (unsigned)keysize, NULL, 0);
 
         return err;
     }
@@ -549,7 +573,7 @@ U_BOOT_CMD(
         "key unify sub-system",
         "init seedNum [dtbAddr] --init the drivers\n"
         "keyunify uninit - init key in device\n"
-        "keyunify write keyname data <len>  ---- wirte key data. len non-exist if data is ascii str\n"
+	"keyunify write keyname data <len>  ---- len non-exist if data is ascii str\n"
         "keyunify read keyname data-addr <len> \n"
 );
 

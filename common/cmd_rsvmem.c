@@ -1,19 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
  * common/cmd_rsvmem.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
-*/
+ */
 
 #include <common.h>
 #include <command.h>
@@ -55,8 +46,14 @@ static int do_rsvmem_check(cmd_tbl_t *cmdtp, int flag, int argc,
 
 	rsvmem_dbg("reserved memory check!\n");
 	data = readl(P_AO_SEC_GP_CFG3);
-	bl31_rsvmem_size =  ((data & 0xffff0000) >> 16) << 10;
-	bl32_rsvmem_size =  (data & 0x0000ffff) << 10;
+	/* workaround for bl3x size */
+	if ((data >> 16) & 0xff) {
+		bl31_rsvmem_size =  ((data & 0xffff0000) >> 16) << 16;
+		bl32_rsvmem_size =  (data & 0x0000ffff) << 16;
+	} else {
+		bl31_rsvmem_size =  ((data & 0xffff0000) >> 16) << 10;
+		bl32_rsvmem_size =  (data & 0x0000ffff) << 10;
+	}
 	bl31_rsvmem_start = readl(P_AO_SEC_GP_CFG5);
 	bl32_rsvmem_start = readl(P_AO_SEC_GP_CFG4);
 
@@ -67,7 +64,12 @@ static int do_rsvmem_check(cmd_tbl_t *cmdtp, int flag, int argc,
 	}
 
 	memset(cmdbuf, 0, sizeof(cmdbuf));
-	sprintf(cmdbuf, "fdt addr %s;", fdtaddr);
+	if (strlen(fdtaddr) + strlen("fdt addr ;") < sizeof(cmdbuf)) {
+		sprintf(cmdbuf, "fdt addr %s;", fdtaddr);
+	} else {
+		rsvmem_err("cmdbuf length not enough!\n");
+		return -1;
+	}
 	rsvmem_dbg("CMD: %s\n", cmdbuf);
 	ret = run_command(cmdbuf, 0);
 	if (ret != 0 ) {
@@ -230,6 +232,23 @@ static int do_rsvmem_check(cmd_tbl_t *cmdtp, int flag, int argc,
 				}
 
 				memset(cmdbuf, 0, sizeof(cmdbuf));
+				if (aarch32)
+					sprintf(cmdbuf, "fdt set /reserved-memory/ramoops reg <0x%x 0x%x>;",
+							((bl31_rsvmem_start + bl31_rsvmem_size + bl32_rsvmem_size + 0x400000 - 1) / 0x400000)*0x400000,
+							0x100000);
+				else
+					sprintf(cmdbuf, "fdt set /reserved-memory/ramoops reg <0x0 0x%x 0x0 0x%x>;",
+							((bl31_rsvmem_start + bl31_rsvmem_size + bl32_rsvmem_size + 0x400000 - 1) / 0x400000)*0x400000,
+							0x100000);
+
+				rsvmem_dbg("CMD: %s\n", cmdbuf);
+				ret = run_command(cmdbuf, 0);
+				if (ret != 0 ) {
+					rsvmem_err("fdt set /reserved-memory/ramoops reg  error.\n");
+					return -3;
+				}
+
+				memset(cmdbuf, 0, sizeof(cmdbuf));
 				sprintf(cmdbuf, "fdt get value secmon_clear_range /secmon clear_range;");
 				if (run_command(cmdbuf, 0) == 0) {
 					memset(cmdbuf, 0, sizeof(cmdbuf));
@@ -260,8 +279,14 @@ static int do_rsvmem_dump(cmd_tbl_t *cmdtp, int flag, int argc,
 
 	rsvmem_info("reserved memory:\n");
 	data = readl(P_AO_SEC_GP_CFG3);
-	bl31_rsvmem_size =  ((data & 0xffff0000) >> 16) << 10;
-	bl32_rsvmem_size =  (data & 0x0000ffff) << 10;
+	/* workaround for bl3x size */
+	if ((data >> 16) & 0xff) {
+		bl31_rsvmem_size =  ((data & 0xffff0000) >> 16) << 16;
+		bl32_rsvmem_size =  (data & 0x0000ffff) << 16;
+	} else {
+		bl31_rsvmem_size =  ((data & 0xffff0000) >> 16) << 10;
+		bl32_rsvmem_size =  (data & 0x0000ffff) << 10;
+	}
 	bl31_rsvmem_start = readl(P_AO_SEC_GP_CFG5);
 	bl32_rsvmem_start = readl(P_AO_SEC_GP_CFG4);
 

@@ -1,23 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * arch/arm/include/asm/arch-txl/eth_setup.h
+ * arch/arm/include/asm/arch-tl1/eth_setup.h
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #include <asm/arch/io.h>
 
@@ -108,7 +95,7 @@ typedef union eth_aml_reg0 {
 		} b;
 } eth_aml_reg0_t;
 
-#define ETH_VALIDE_CLKSRC(clk,out_clk) ((clk%out_clk)==0)
+#define ETH_VALID_CLKSRC(clk,out_clk) ((clk%out_clk)==0)
 
 int  eth_clk_set(int selectclk,unsigned long clk_freq,unsigned long out_clk);
 

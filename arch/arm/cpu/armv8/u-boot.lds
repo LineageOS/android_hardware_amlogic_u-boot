@@ -18,13 +18,29 @@ SECTIONS
 	. = ALIGN(8);
 	.text :
 	{
+		__RO_START__ = .;
 		*(.__image_copy_start)
 		CPUDIR/start.o (.text*)
 		*(.text*)
 	}
 
 	. = ALIGN(8);
+	.__rodata_start :
+	{
+		*(.__rodata_start)
+	}
 	.rodata : { *(SORT_BY_ALIGNMENT(SORT_BY_NAME(.rodata*))) }
+	. = ALIGN(4096);
+	__RO_END__ = .;
+#if	1
+	/* uasan global register */
+	.init_array :
+	{
+		__init_array_start = .;
+		KEEP(*(.init_array))
+		__init_array_end = .;
+	}
+#endif
 
 	. = ALIGN(8);
 	.data : {
@@ -80,7 +96,7 @@ SECTIONS
 		KEEP(*(.__bss_end));
 	}
 
-	ASSERT(_end <= 0x01200000, "bl33 image has exceeded its limit.")
+	ASSERT(_end <= 0x01800000, "bl33 image has exceeded its limit.")
 
 	/DISCARD/ : { *(.dynsym) }
 	/DISCARD/ : { *(.dynstr*) }

@@ -37,6 +37,8 @@
 #ifdef CONFIG_AML_ANTIROLLBACK
 #include <anti-rollback.h>
 #endif
+#include <amlogic/aml_efuse.h>
+#include <amlogic/storage_if.h>
 
 DECLARE_GLOBAL_DATA_PTR;
 
@@ -52,6 +54,7 @@ DECLARE_GLOBAL_DATA_PTR;
 #define DEVICE_PRODUCT	CONFIG_DEVICE_PRODUCT
 #endif
 #define DEVICE_SERIAL	"1234567890"
+#define DEVICE_NAME "USB fastboot gadget"
 
 #define FB_ERR(fmt ...) printf("[ERR]%sL%d:", __func__, __LINE__),printf(fmt)
 #define FB_MSG(fmt ...) printf("[MSG]"fmt)
@@ -72,6 +75,13 @@ extern int store_write_ops(
 extern int is_partition_logical(char* parition_name);
 #endif
 
+u32 kMaxDownloadSizeDefault = 0x8000000;
+u32 kMaxFetchSizeDefault = 0x8000000;
+
+#ifdef CONFIG_FASTBOOT_WRITING_CMD
+static void cb_fetch(struct usb_ep *outep, struct usb_request *outreq);
+#endif
+
 /* The 64 defined bytes plus \0 */
 
 #define EP_BUFFER_SIZE	4096
@@ -90,9 +100,10 @@ static inline struct f_fastboot *func_to_fastboot(struct usb_function *f)
 }
 
 static struct f_fastboot *fastboot_func;
+#ifdef CONFIG_FASTBOOT_WRITING_CMD
 static unsigned int download_size;
 static unsigned int download_bytes;
-
+#endif
 
 static struct usb_endpoint_descriptor ep_in = {
 	.bLength            = USB_DT_ENDPOINT_SIZE,
@@ -215,6 +226,7 @@ static int fastboot_bind(struct usb_configuration *c, struct usb_function *f)
 	int id;
 	struct usb_gadget *gadget = c->cdev->gadget;
 	struct f_fastboot *f_fb = func_to_fastboot(f);
+	const char *board_name;
 
 	/* DYNAMIC interface numbers assignments */
 	id = usb_interface_id(c, f);
@@ -237,6 +249,18 @@ static int fastboot_bind(struct usb_configuration *c, struct usb_function *f)
 	if (!f_fb->out_ep)
 		return -ENODEV;
 	f_fb->out_ep->driver_data = c->cdev;
+
+	board_name = getenv("board");
+	if (board_name) {
+		printf("getenv board: %s\n", board_name);
+		g_dnl_set_productname((char *)board_name);
+	} else {
+#ifdef DEVICE_PRODUCT
+		g_dnl_set_productname(DEVICE_PRODUCT);
+#else
+		g_dnl_set_productname(DEVICE_NAME);
+#endif
+	}
 
 	return 0;
 }
@@ -472,37 +496,6 @@ static int strcmp_l1(const char *s1, const char *s2)
 	return strncmp(s1, s2, strlen(s1));
 }
 
-int get_mergestatus(struct misc_virtual_ab_message *message)
-{
-	char *partition = "misc";
-	char vab_buf[1024] = {0};
-
-	if (store_read_ops((unsigned char *)partition,
-		(unsigned char *)vab_buf, SYSTEM_SPACE_OFFSET_IN_MISC, 1024) < 0) {
-		printf("failed to store read %s.\n", partition);
-		return -1;
-	}
-
-	run_command("get_valid_slot", 0);
-	int current_slot = 0;
-	char *slot;
-	slot = getenv("slot-suffixes");
-	if (strcmp(slot, "0") == 0) {
-		current_slot = 0;
-	} else if (strcmp(slot, "1") == 0) {
-		current_slot = 1;
-	}
-
-	memcpy(message, vab_buf, sizeof(struct misc_virtual_ab_message));
-	printf("message.merge_status: %d\n", message->merge_status);
-	printf("message.source_slot: %d\n", message->source_slot);
-	if (message->merge_status == SNAPSHOTTED && current_slot == message->source_slot) {
-		message->merge_status = NONE;
-		printf("set message.merge_status NONE\n");
-	}
-	return 0;
-}
-
 int set_mergestatus_cancel(struct misc_virtual_ab_message *message)
 {
 	char *partition = "misc";
@@ -524,15 +517,15 @@ int set_mergestatus_cancel(struct misc_virtual_ab_message *message)
 	return 0;
 }
 
-void dump_lock_info(LockData_t* info)
+void dump_lock_info(LockData_t info)
 {
 #if 0
-	printf("info->version_major = %d\n", info->version_major);
-	printf("info->version_minor = %d\n", info->version_minor);
-	printf("info->unlock_ability = %d\n", info->unlock_ability);
-	printf("info->lock_state = %d\n", info->lock_state);
-	printf("info->lock_critical_state = %d\n", info->lock_critical_state);
-	printf("info->lock_bootloader = %d\n", info->lock_bootloader);
+	printf("info->version_major = %d\n", info.version_major);
+	printf("info->version_minor = %d\n", info.version_minor);
+	printf("info->unlock_ability = %d\n", info.unlock_ability);
+	printf("info->lock_state = %d\n", info.lock_state);
+	printf("info->lock_critical_state = %d\n", info.lock_critical_state);
+	printf("info->lock_bootloader = %d\n", info.lock_bootloader);
 #endif
 }
 
@@ -540,39 +533,28 @@ void dump_lock_info(LockData_t* info)
 static int check_lock(void)
 {
 	char *lock_s;
-	LockData_t* info;
+	LockData_t info = {0};
 
 	lock_s = getenv("lock");
 	if (!lock_s) {
-		printf("lock state is NULL \n");
-		lock_s = "10101000";
-		setenv("lock", "10101000");
+		printf("lock state is NULL\n");
+		lock_s = "10001000";
+		setenv("lock", "10001000");
 		run_command("defenv_reserv; saveenv;", 0);
 	}
 	printf("lock state: %s\n", lock_s);
 
-	info = malloc(sizeof(struct LockData));
-	if (info) {
-		memset(info,0,LOCK_DATA_SIZE);
-		info->version_major = (int)(lock_s[0] - '0');
-		info->version_minor = (int)(lock_s[1] - '0');
-		info->unlock_ability = (int)(lock_s[2] - '0');
-		info->lock_state = (int)(lock_s[4] - '0');
-		info->lock_critical_state = (int)(lock_s[5] - '0');
-		info->lock_bootloader = (int)(lock_s[6] - '0');
+	info.version_major = (int)(lock_s[0] - '0');
+	info.version_minor = (int)(lock_s[1] - '0');
+	info.unlock_ability = (int)(lock_s[2] - '0');
+	info.lock_state = (int)(lock_s[4] - '0');
+	info.lock_critical_state = (int)(lock_s[5] - '0');
+	info.lock_bootloader = (int)(lock_s[6] - '0');
 
-		//dump_lock_info(info);
-	} else
-		return 0;
-
-	if ((info->lock_state == 1 ) || ( info->lock_critical_state == 1 )) {
-		free (info);
+	if (info.lock_state == 1 || info.lock_critical_state == 1)
 		return 1;
-	}
-	else {
-		free (info);
+	else
 		return 0;
-	}
 }
 
 static const char* getvar_list[] = {
@@ -626,6 +608,36 @@ static const char* getvar_list_ab[] = {
 	"slot-successful:b", "slot-unbootable:b", "slot-retry-count:b",
 };
 
+static void partition_type_reply(char *part_name, char *response, size_t chars_left)
+{
+	int ret = -1;
+	uint64_t size;
+	strsep(&part_name, ":");
+	printf("partition is %s\n", part_name);
+	ret = store_get_partition_size((unsigned char *)part_name, &size);
+	if ((strcmp_l1("system", part_name) == 0) || (strcmp_l1("vendor", part_name) == 0) ||
+			(strcmp_l1("init_boot", part_name) == 0)
+			|| (strcmp_l1("odm", part_name) == 0) || (strcmp_l1("product", part_name) == 0)
+			|| (strcmp_l1("system_ext", part_name) == 0) || (strcmp_l1("dtbo", part_name) == 0)
+			|| (strcmp_l1("metadata", part_name) == 0) || (strcmp_l1("vbmeta", part_name) == 0)
+			|| (strcmp_l1("vbmeta_system", part_name) == 0) || (strcmp_l1("super", part_name) == 0)
+			|| (strcmp_l1("data", part_name) == 0) || (strcmp_l1("userdata", part_name) == 0)
+			|| (strcmp_l1("odm_ext", part_name) == 0) || (strcmp_l1("oem", part_name) == 0)){
+		if (ret != 0)
+			strncat(response, "FAILpartition not found", chars_left);
+		else
+			strncat(response, "ext4", chars_left);
+	} else if ((strcmp_l1("gpt", part_name) == 0) ||
+				(strcmp_l1("avb_custom_key", part_name) == 0)) {
+		strncat(response, "raw", chars_left);
+	} else {
+		if (ret != 0)
+			strncat(response, "FAILpartition not found", chars_left);
+		else
+			strncat(response, "raw", chars_left);
+	}
+}
+
 static void cb_getvar(struct usb_ep *ep, struct usb_request *req)
 {
 	char *cmd = req->buf;
@@ -644,6 +656,7 @@ static void cb_getvar(struct usb_ep *ep, struct usb_request *req)
 	chars_left = sizeof(response_str) - strlen(response) - 1;
 
 	memcpy(cmdBuf, cmd, strnlen(cmd, RESPONSE_LEN-1)+1);
+	cmdBuf[RESPONSE_LEN - 1] = 0;
 	cmd = cmdBuf;
 	strsep(&cmd, ":");
 	printf("cb_getvar: %s\n", cmd);
@@ -692,10 +705,30 @@ static void cb_getvar(struct usb_ep *ep, struct usb_request *req)
 		strncat(response, FASTBOOT_VERSION, chars_left);
 	} else if (!strcmp_l1("bootloader-version", cmd)) {
 		strncat(response, s_version, chars_left);
+	} else if (!strcmp_l1("max-download-size", cmd)) {
+		char str_num[12];
+
+		sprintf(str_num, "0x%08x", kMaxDownloadSizeDefault);
+		strncat(response, str_num, chars_left);
+	} else if (!strcmp_l1("max-fetch-size", cmd)) {
+		char str_num[12];
+
+		sprintf(str_num, "0x%08x", kMaxFetchSizeDefault);
+		strncat(response, str_num, chars_left);
 	} else if (!strcmp_l1("off-mode-charge", cmd)) {
 		strncat(response, "0", chars_left);
 	} else if (!strcmp_l1("variant", cmd)) {
-		strncat(response, "US", chars_left);
+		char *device = NULL;
+#ifdef DEVICE_PRODUCT
+		device = DEVICE_PRODUCT;
+#else
+		device = getenv("device_product");
+#endif
+		if (device)
+			strncat(response, device, chars_left);
+		else
+			strcpy(response, "FAILSet variant");
+
 	} else if (!strcmp_l1("battery-soc-ok", cmd)) {
 		strncat(response, "yes", chars_left);
 	} else if (!strcmp_l1("battery-voltage", cmd)) {
@@ -725,22 +758,8 @@ static void cb_getvar(struct usb_ep *ep, struct usb_request *req)
 #endif
 		}
 	} else if (!strcmp_l1("super-partition-name", cmd)) {
-		char *slot_name;
-		slot_name = getenv("slot-suffixes");
-		if (has_boot_slot == 0) {
-			strncat(response, "super", chars_left);
-		} else {
-			printf("slot-suffixes: %s\n", slot_name);
-			if (strcmp(slot_name, "0") == 0) {
-				printf("active_slot is %s\n", "a");
-				strncat(response, "super_a", chars_left);
-			} else if (strcmp(slot_name, "1") == 0) {
-				printf("active_slot is %s\n", "b");
-				strncat(response, "super_b", chars_left);
-			}
-		}
-	} else if (!strcmp_l1("downloadsize", cmd) ||
-		!strcmp_l1("max-download-size", cmd)) {
+		strncat(response, "super", chars_left);
+	} else if (!strcmp_l1("downloadsize", cmd)) {
 		char str_num[12];
 
 		sprintf(str_num, "0x%08x", ddr_size_usable(CONFIG_USB_FASTBOOT_BUF_ADDR));
@@ -786,25 +805,44 @@ static void cb_getvar(struct usb_ep *ep, struct usb_request *req)
 	} else if (!strcmp_l1("has-slot:bootloader", cmd)) {
 		printf("do not has slot bootloader\n");
 		strncat(response, "no", chars_left);
-	} else if (!strcmp_l1("has-slot:boot", cmd)) {
+	} else if (strcmp(cmd, "has-slot:boot") == 0) {
 		if (has_boot_slot == 1) {
 			printf("has boot slot\n");
 			strncat(response, "yes", chars_left);
 		} else
 			strncat(response, "no", chars_left);
-	} else if (!strcmp_l1("has-slot:vendor_boot", cmd)) {
+	} else if (strcmp(cmd, "has-slot:odm_ext") == 0) {
+		if (has_boot_slot == 1) {
+			printf("has odm_ext slot\n");
+			strncat(response, "yes", chars_left);
+		} else
+			strncat(response, "no", chars_left);
+	} else if (strcmp(cmd, "has-slot:oem") == 0) {
+		if (has_boot_slot == 1) {
+			printf("has oem slot\n");
+			strncat(response, "yes", chars_left);
+		} else
+			strncat(response, "no", chars_left);
+	} else if (strcmp(cmd, "has-slot:vendor_boot") == 0) {
 		if (has_boot_slot == 1) {
 			printf("has vendor_boot slot\n");
 			strncat(response, "yes", chars_left);
 		} else
 			strncat(response, "no", chars_left);
-	} else if (!strcmp_l1("has-slot:recovery", cmd)) {
+	} else if (strcmp(cmd, "has-slot:init_boot") == 0) {
+		if (has_boot_slot == 1) {
+			printf("has init_boot slot\n");
+			strncat(response, "yes", chars_left);
+		} else {
+			strncat(response, "no", chars_left);
+		}
+	} else if (strcmp(cmd, "has-slot:recovery") == 0) {
 		if (has_boot_slot == 1) {
 			printf("has recovery slot\n");
 			strncat(response, "yes", chars_left);
 		} else
 			strncat(response, "no", chars_left);
-	} else if (!strcmp_l1("has-slot:system", cmd)) {
+	} else if (strcmp(cmd, "has-slot:system") == 0) {
 		if (dynamic_partition) {
 			strncat(response, "no", chars_left);
 		} else {
@@ -814,7 +852,7 @@ static void cb_getvar(struct usb_ep *ep, struct usb_request *req)
 			} else
 				strncat(response, "no", chars_left);
 		}
-	} else if (!strcmp_l1("has-slot:vendor", cmd)) {
+	} else if (strcmp(cmd, "has-slot:vendor") == 0) {
 		if (dynamic_partition) {
 			strncat(response, "no", chars_left);
 		} else {
@@ -824,13 +862,18 @@ static void cb_getvar(struct usb_ep *ep, struct usb_request *req)
 			} else
 				strncat(response, "no", chars_left);
 		}
-	} else if (!strcmp_l1("has-slot:vbmeta", cmd)) {
+	} else if (strcmp(cmd, "has-slot:vbmeta_system") == 0) {
+		if (has_boot_slot == 1)
+			strncat(response, "yes", chars_left);
+		else
+			strncat(response, "no", chars_left);
+	} else if (strcmp(cmd, "has-slot:vbmeta") == 0) {
 		if (has_boot_slot == 1) {
 			printf("has vbmeta slot\n");
 			strncat(response, "yes", chars_left);
 		} else
 			strncat(response, "no", chars_left);
-	} else if (!strcmp_l1("has-slot:product", cmd)) {
+	} else if (strcmp(cmd, "has-slot:product") == 0) {
 		if (dynamic_partition) {
 			strncat(response, "no", chars_left);
 		} else {
@@ -840,19 +883,11 @@ static void cb_getvar(struct usb_ep *ep, struct usb_request *req)
 			} else
 				strncat(response, "no", chars_left);
 		}
-	} else if (!strcmp_l1("has-slot:super", cmd)) {
-		if (!dynamic_partition) {
-			strncat(response, "no", chars_left);
-		} else {
-			if (has_boot_slot == 1) {
-				printf("has product slot\n");
-				strncat(response, "yes", chars_left);
-			} else
-				strncat(response, "no", chars_left);
-		}
-	} else if (!strcmp_l1("has-slot:metadata", cmd)) {
+	} else if (strcmp(cmd, "has-slot:super") == 0) {
 		strncat(response, "no", chars_left);
-	} else if (!strcmp_l1("has-slot:dtbo", cmd)) {
+	} else if (strcmp(cmd, "has-slot:metadata") == 0) {
+		strncat(response, "no", chars_left);
+	} else if (strcmp(cmd, "has-slot:dtbo") == 0) {
 		if (has_boot_slot == 1) {
 			printf("has dtbo slot\n");
 			strncat(response, "yes", chars_left);
@@ -866,20 +901,32 @@ static void cb_getvar(struct usb_ep *ep, struct usb_request *req)
 		strncat(response, "no", chars_left);
 	} else if (!strcmp_l1("has-slot:factory", cmd)) {
 		strncat(response, "no", chars_left);
-	} else if (!strcmp_l1("has-slot:odm", cmd)) {
+	} else if (strcmp(cmd, "has-slot:odm") == 0) {
 		if (has_boot_slot == 1) {
 			printf("has odm slot\n");
 			strncat(response, "yes", chars_left);
 		} else
 			strncat(response, "no", chars_left);
 	} else if (!strncmp("partition-size", cmd, strlen("partition-size"))) {
-		char str_num[20];
+		char str_num[48];
 		struct partitions *pPartition;
-		uint64_t sz;
+		uint64_t sz = 0;
+		int ret = -1;
+		uint64_t size;
 		strsep(&cmd, ":");
+		if ((cmd == NULL) || (strcmp(cmd, "") == 0)) {
+			printf("partition name is NULL\n");
+			strcpy(response, "FAILpartition name is NULL");
+			fastboot_tx_write_str(response);
+			return;
+		}
 		printf("partition is %s\n", cmd);
-		if (strcmp(cmd, "userdata") == 0) {
-			strcpy(cmd, "data");
+		if (strcmp(cmd, "userdata") == 0 || strcmp(cmd, "data") == 0) {
+			ret = store_get_partition_size((unsigned char *)"userdata", &size);
+			if (ret != 0)
+				strcpy(cmd, "data");
+			else
+				strcpy(cmd, "userdata");
 			printf("partition is %s\n", cmd);
 		}
 
@@ -888,14 +935,21 @@ static void cb_getvar(struct usb_ep *ep, struct usb_request *req)
 		} else {
 			if (!strncmp("bootloader-", cmd, strlen("bootloader-"))) {
 				strsep(&cmd, "-");
-				mmc_boot_size(cmd, &sz);
-				printf("size:%016llx\n", sz);
-				sprintf(str_num, "%016llx", sz);
+				ret = mmc_boot_size(cmd, &sz);
+				printf("ret = %d\n", ret);
+				if (ret == 0) {
+					printf("size:%016llx\n", sz);
+					sprintf(str_num, "%016llx", sz);
+				} else {
+					printf("get partition error\n");
+					sprintf(str_num, "FAILget partition error");
+				}
 			} else {
 				pPartition = find_mmc_partition_by_name(cmd);
 				if (pPartition) {
 					printf("size:%016llx\n", pPartition->size);
-					if (strcmp(cmd, "data") == 0) {
+					if (strcmp(cmd, "data") == 0 ||
+						strcmp(cmd, "userdata") == 0) {
 						printf("reserve 0x4000 for fde data\n");
 						sz = pPartition->size - 0x4000;
 						printf("data size :%016llx\n", sz);
@@ -905,7 +959,7 @@ static void cb_getvar(struct usb_ep *ep, struct usb_request *req)
 					}
 				} else {
 					printf("find_mmc_partition_by_name fail\n");
-					sprintf(str_num, "get fail");
+					sprintf(str_num, "FAILpartition not found");
 				}
 			}
 			strncat(response, str_num, chars_left);
@@ -913,27 +967,16 @@ static void cb_getvar(struct usb_ep *ep, struct usb_request *req)
 	} else if (!strcmp_l1("partition-type:cache", cmd)) {
 		if (has_boot_slot == 0) {
 			strncat(response, "ext4", chars_left);
+		} else {
+			strncat(response, "FAILpartition not found", chars_left);
 		}
-	} else if (!strcmp_l1("partition-type:data", cmd)) {
-		strncat(response, "ext4", chars_left);
-	} else if (!strcmp_l1("partition-type:userdata", cmd)) {
-		strncat(response, "ext4", chars_left);
-	} else if (!strcmp_l1("partition-type:system", cmd)) {
-		strncat(response, "ext4", chars_left);
-	} else if (!strcmp_l1("partition-type:vendor", cmd)) {
-		strncat(response, "ext4", chars_left);
-	} else if (!strcmp_l1("partition-type:odm", cmd)) {
-		strncat(response, "ext4", chars_left);
-	} else if (!strcmp_l1("partition-type:tee", cmd)) {
-		strncat(response, "ext4", chars_left);
-	} else if (!strcmp_l1("partition-type:param", cmd)) {
-		strncat(response, "ext4", chars_left);
-	} else if (!strcmp_l1("partition-type:product", cmd)) {
-		strncat(response, "ext4", chars_left);
-	} else if (!strcmp_l1("partition-type:metadata", cmd)) {
+	} else if (!strcmp_l1("partition-type:env", cmd)) {
+		strncat(response, "raw", chars_left);
+	} else if (!strcmp_l1("partition-type:data", cmd) ||
+		!strcmp_l1("partition-type:userdata", cmd)) {
 		strncat(response, "ext4", chars_left);
 	} else if (!strncmp("partition-type", cmd, strlen("partition-type"))) {
-		strncat(response, "raw", chars_left);
+		partition_type_reply(cmd, response, chars_left);
 	} else if (!strcmp_l1("erase-block-size", cmd) ||
 		!strcmp_l1("logical-block-size", cmd)) {
 		strncat(response, "2000", chars_left);
@@ -951,19 +994,6 @@ static void cb_getvar(struct usb_ep *ep, struct usb_request *req)
 		}
 	} else if (!strcmp_l1("snapshot-update-status", cmd)) {
 		if (has_boot_slot == 1) {
-			struct misc_virtual_ab_message message;
-			get_mergestatus(&message);
-			switch (message.merge_status) {
-				case SNAPSHOTTED:
-					strncat(response, "snapshotted", chars_left);
-					break;
-				case MERGING:
-					strncat(response, "merging", chars_left);
-					break;
-				default:
-					strncat(response, "none", chars_left);
-					break;
-			}
 		}
 	} else if (!strcmp_l1("slot-successful", cmd)) {
 		char str[128];
@@ -972,7 +1002,13 @@ static void cb_getvar(struct usb_ep *ep, struct usb_request *req)
 		int ret;
 		if (has_boot_slot == 1) {
 			printf("has boot slot\n");
-			sprintf(str, "get_slot_state %s successful", cmd);
+			if (strcmp(cmd, "a") && strcmp(cmd, "b")) {
+				printf("we only have a/b slot now, variable error\n");
+				strcpy(response, "FAILVariable error, only have a/b slot now");
+				goto exit;
+			}
+
+			sprintf(str, "get_slot_state %s suc_stete", cmd);
 			printf("command:    %s\n", str);
 			ret = run_command(str, 0);
 			printf("ret = %d\n", ret);
@@ -989,7 +1025,12 @@ static void cb_getvar(struct usb_ep *ep, struct usb_request *req)
 		int ret;
 		if (has_boot_slot == 1) {
 			printf("has boot slot\n");
-			sprintf(str, "get_slot_state %s unbootable", cmd);
+			if (strcmp(cmd, "a") && strcmp(cmd, "b")) {
+				printf("we only have a/b slot now, variable error\n");
+				strcpy(response, "FAILVariable error, only have a/b slot now");
+				goto exit;
+			}
+			sprintf(str, "get_slot_state %s boot_state", cmd);
 			printf("command:    %s\n", str);
 			ret = run_command(str, 0);
 			printf("ret = %d\n", ret);
@@ -1000,19 +1041,25 @@ static void cb_getvar(struct usb_ep *ep, struct usb_request *req)
 		} else
 			strcpy(response, "FAILVariable not implemented in non ab mode");
 	} else if (!strcmp_l1("slot-retry-count", cmd)) {
-		char str[128];
 		strsep(&cmd, ":");
 		printf("cmd is %s\n", cmd);
-		int ret;
 		if (has_boot_slot == 1) {
-			char str_num[12];
+			char *str_num = NULL;
 			printf("has boot slot\n");
-			sprintf(str, "get_slot_state %s retry-count", cmd);
-			printf("command:    %s\n", str);
-			ret = run_command(str, 0);
-			printf("ret = %d\n", ret);
-			sprintf(str_num, "%d", ret);
-			strncat(response, str_num, chars_left);
+			if (strcmp(cmd, "a") && strcmp(cmd, "b")) {
+				printf("we only have a/b slot now, variable error\n");
+				strcpy(response, "FAILVariable error, only have a/b slot now");
+				goto exit;
+			}
+			if (strcmp(cmd, "a") == 0) {
+				str_num = getenv("retry-count_a");
+			}else if (strcmp(cmd, "b") == 0) {
+				str_num = getenv("retry-count_b");
+			}
+			if (str_num)
+				strncat(response, str_num, chars_left);
+			else
+				strcpy(response, "FAILGet retry-count error");
 		} else
 			strcpy(response, "FAILVariable not implemented in non ab mode");
 	} else {
@@ -1020,9 +1067,11 @@ static void cb_getvar(struct usb_ep *ep, struct usb_request *req)
 		strcpy(response, "FAILVariable not implemented");
 	}
 
+exit:
 	fastboot_tx_write_str(response);
 }
 
+#ifdef CONFIG_FASTBOOT_WRITING_CMD
 static unsigned int rx_bytes_expected(void)
 {
 	int rx_remain = download_size - download_bytes;
@@ -1120,15 +1169,14 @@ static void cb_download(struct usb_ep *ep, struct usb_request *req)
 	}
 	fastboot_tx_write_str(response);
 }
-
-typedef struct andr_img_hdr boot_img_hdr;
+#endif
 
 static void do_bootm_on_complete(struct usb_ep *ep, struct usb_request *req)
 {
 	char boot_addr_start[12];
 	unsigned    kernel_size;
 	unsigned    ramdisk_size;
-	boot_img_hdr *hdr_addr = NULL;
+	boot_img_hdr_t *hdr_addr = NULL;
 	int genFmt = 0;
 	unsigned actualBootImgSz = 0;
 	unsigned dtbSz = 0;
@@ -1140,7 +1188,7 @@ static void do_bootm_on_complete(struct usb_ep *ep, struct usb_request *req)
 	printf("boot_addr_start %s\n", boot_addr_start);
 
 	loadaddr = (unsigned char*)CONFIG_USB_FASTBOOT_BUF_ADDR;
-	hdr_addr = (boot_img_hdr*)loadaddr;
+	hdr_addr = (boot_img_hdr_t*)loadaddr;
 
 	genFmt = genimg_get_format(hdr_addr);
 	if (IMAGE_FORMAT_ANDROID != genFmt) {
@@ -1156,9 +1204,10 @@ static void do_bootm_on_complete(struct usb_ep *ep, struct usb_request *req)
 	printf("ramdisk_size 0x%x, totalSz 0x%x\n", hdr_addr->ramdisk_size, ramdisk_size);
 	printf("dtbSz 0x%x, Total actualBootImgSz 0x%x\n", dtbSz, actualBootImgSz);
 
-	memcpy((void *)load_addr, (void *)CONFIG_USB_FASTBOOT_BUF_ADDR, actualBootImgSz);
-
-	flush_cache(load_addr,(unsigned long)actualBootImgSz);
+	if ((actualBootImgSz > BOOT_IMG_HDR_SIZE) && (actualBootImgSz < CONFIG_FASTBOOT_MAX_DOWN_SIZE)) {
+		memcpy((void *)load_addr, (void *)CONFIG_USB_FASTBOOT_BUF_ADDR, actualBootImgSz);
+		flush_cache(load_addr,(unsigned long)actualBootImgSz);
+	}
 
 	run_command(boot_addr_start, 0);
 
@@ -1193,21 +1242,32 @@ static void cb_continue(struct usb_ep *ep, struct usb_request *req)
 	fastboot_tx_write_str("OKAY");
 }
 
+#ifdef CONFIG_FASTBOOT_WRITING_CMD
+#ifndef CONFIG_NO_FASTBOOT_FLASHING
 static void cb_flashing(struct usb_ep *ep, struct usb_request *req)
 {
 	char *cmd;
 	char* response = response_str;
 	char* lock_s;
-	LockData_t* info;
+	LockData_t info = {0};
 	size_t chars_left;
 	char lock_d[LOCK_DATA_SIZE];
+	uint64_t size;
+	int rc;
+	int debug_flag = 0;
+
+	if (IS_FEAT_BOOT_VERIFY()) {
+		printf("device is secure mode, can not run this cmd.\n");
+		fastboot_tx_write_str("FAILsecure boot device");
+		return;
+	}
 
 	lock_s = getenv("lock");
 	if (!lock_s) {
 		printf("lock state is NULL \n");
-		strcpy(lock_d, "10101000");
-		lock_s = "10101000";
-		setenv("lock", "10101000");
+		strcpy(lock_d, "10001000");
+		lock_s = "10001000";
+		setenv("lock", "10001000");
 		run_command("defenv_reserv; saveenv;", 0);
 	} else {
 		printf("lock state: %s\n", lock_s);
@@ -1217,20 +1277,15 @@ static void cb_flashing(struct usb_ep *ep, struct usb_request *req)
 			strncpy(lock_d, lock_s, strlen(lock_s));
 	}
 
-	info = malloc(sizeof(struct LockData));
-	if (!info) {
-		error("malloc error\n");
-		fastboot_tx_write_str("FAILmalloc error");
-		return;
-	}
-	memset(info,0,LOCK_DATA_SIZE);
-	info->version_major = (int)(lock_d[0] - '0');
-	info->version_minor = (int)(lock_d[1] - '0');
-	info->unlock_ability = (int)(lock_d[2] - '0');
-	info->lock_state = (int)(lock_d[4] - '0');
-	info->lock_critical_state = (int)(lock_d[5] - '0');
-	info->lock_bootloader = (int)(lock_d[6] - '0');
+	info.version_major = (int)(lock_d[0] - '0');
+	info.version_minor = (int)(lock_d[1] - '0');
+	info.unlock_ability = (int)(lock_d[2] - '0');
+	info.lock_state = (int)(lock_d[4] - '0');
+	info.lock_critical_state = (int)(lock_d[5] - '0');
+	info.lock_bootloader = (int)(lock_d[6] - '0');
 	dump_lock_info(info);
+
+	rc = store_get_partition_size((unsigned char *)"userdata", &size);
 
 	strcpy(response, "OKAY");
 	chars_left = sizeof(response_str) - strlen(response) - 1;
@@ -1238,16 +1293,116 @@ static void cb_flashing(struct usb_ep *ep, struct usb_request *req)
 	if (!cmd) {
 		error("missing variable\n");
 		fastboot_tx_write_str("FAILmissing var");
-		free(info);
 		return;
 	}
 	cmd += 1;
 	printf("cb_flashing: %s\n", cmd);
 
+	boot_img_hdr_t *hdr_addr = NULL;
+	const int preloadsz = 0x1000 * 2;
+	unsigned char *pbuffpreload = 0;
+	char partname[32] = {0};
+	char *slot_name;
+	char cmdline[4096];
+	char *result = NULL;
+
+	slot_name = getenv("slot-suffixes");
+	if (slot_name && (strcmp(slot_name, "0") == 0))
+		strcpy((char *)partname, "boot_a");
+	else if (slot_name && (strcmp(slot_name, "1") == 0))
+		strcpy((char *)partname, "boot_b");
+	else
+		strcpy((char *)partname, "boot");
+
+	pbuffpreload = malloc(preloadsz);
+	if (!pbuffpreload) {
+		printf("Fail to allocate memory!\n");
+		goto next;
+	}
+
+	hdr_addr = (boot_img_hdr_t *)pbuffpreload;
+
+	printf("read from part: %s\n", partname);
+	rc = store_read_ops((unsigned char *)partname, pbuffpreload, 0, preloadsz);
+	if (rc) {
+		printf("Fail to read 0x%xB from part[%s] at offset 0\n",
+			preloadsz, partname);
+		free(pbuffpreload);
+		pbuffpreload = 0;
+		goto next;
+	}
+
+	if (is_android_r_image((void *)hdr_addr)) {
+		char partname_r[32] = {0};
+		const int preloadsz_r = 0x1000 * 2;
+		unsigned char *pbuffpreload_r = 0;
+		int ret_r = __LINE__;
+
+		if (slot_name && strcmp(slot_name, "0") == 0)
+			strcpy((char *)partname_r, "vendor_boot_a");
+		else if (slot_name && strcmp(slot_name, "1") == 0)
+			strcpy((char *)partname_r, "vendor_boot_b");
+		else
+			strcpy((char *)partname_r, "vendor_boot");
+
+		pbuffpreload_r = malloc(preloadsz_r);
+
+		if (!pbuffpreload_r) {
+			printf("Fail to allocate memory for %s!\n",
+				partname_r);
+			goto next;
+		}
+
+		printf("read from part: %s\n", partname_r);
+		ret_r = store_read_ops((unsigned char *)partname_r,
+			pbuffpreload_r, 0, preloadsz_r);
+		if (ret_r) {
+			printf("Fail to read 0x%xB from part[%s] at offset 0\n",
+				preloadsz_r, partname_r);
+			free(pbuffpreload_r);
+			pbuffpreload_r = 0;
+			goto next;
+		}
+
+		p_vendor_boot_img_hdr_t vb_hdr = (p_vendor_boot_img_hdr_t)pbuffpreload_r;
+
+		if (*vb_hdr->cmdline) {
+			printf("Kernel command line: %s\n", vb_hdr->cmdline);
+			sprintf(cmdline, "%s", vb_hdr->cmdline);
+		}
+		free(pbuffpreload_r);
+		pbuffpreload_r = 0;
+	} else {
+		if (*hdr_addr->cmdline) {
+			printf("Kernel command line: %s\n", hdr_addr->cmdline);
+			sprintf(cmdline, "%s", hdr_addr->cmdline);
+		}
+	}
+
+	result = strtok(cmdline, " ");
+	while (result) {
+		printf("result: %s\n", result);
+		if (strcmp(result, "buildvariant=userdebug") == 0 ||
+			strcmp(result, "buildvariant=eng") == 0)
+			debug_flag = 1;
+		result = strtok(NULL, " ");
+	}
+
+	if (info.unlock_ability == 0 && debug_flag == 1) {
+		printf("userdebug mode can ignore\n");
+		info.unlock_ability = 1;
+	}
+
+next:
+	if (pbuffpreload) {
+		free(pbuffpreload);
+		pbuffpreload = 0;
+	}
+
 	if (!strcmp_l1("unlock_critical", cmd)) {
-		info->lock_critical_state = 0;
+		info.lock_critical_state = 0;
 	} else if (!strcmp_l1("lock_critical", cmd)) {
-		info->lock_critical_state = 1;
+		info.lock_critical_state = 1;
 	} else if (!strcmp_l1("get_unlock_ability", cmd)) {
 		char str[32];
 		static bool is_unlock_ability_sent = false;
@@ -1255,53 +1410,58 @@ static void cb_flashing(struct usb_ep *ep, struct usb_request *req)
 			is_unlock_ability_sent = false;
 		} else {
 			sprintf(str, "get_unlock_ability: %d",
-				info->unlock_ability);
+				info.unlock_ability);
 			fastboot_busy(str);
 			is_unlock_ability_sent = true;
 		}
 	} else if (!strcmp_l1("get_unlock_bootloader_nonce", cmd)) {
 		char str_num[8];
-		sprintf(str_num, "%d", info->lock_critical_state);
+		sprintf(str_num, "%d", info.lock_critical_state);
 		strncat(response, str_num, chars_left);
 	} else if (!strcmp_l1("unlock_bootloader", cmd)) {
 		strncat(response, "please run flashing unlock & flashing unlock_critical before write", chars_left);
 	} else if (!strcmp_l1("lock_bootloader", cmd)) {
-		info->lock_bootloader = 1;
+		info.lock_bootloader = 1;
 	} else if (!strcmp_l1("unlock", cmd)) {
-			if (info->lock_state == 1 ) {
+		if (info.unlock_ability == 1) {
+			if (info.lock_state == 1) {
 				char *avb_s;
+				run_command("get_avb_mode;", 0);
 				avb_s = getenv("avb2");
-				if (avb_s == NULL) {
-					run_command("get_avb_mode;", 0);
-					avb_s = getenv("avb2");
-				}
 				printf("avb2: %s\n", avb_s);
 				if (strcmp(avb_s, "1") == 0) {
 #ifdef CONFIG_AML_ANTIROLLBACK
 					if (avb_unlock()) {
 						printf("unlocking device.  Erasing userdata partition!\n");
-						run_command("store erase partition data", 0);
+						if (rc == 0)
+							run_command("store erase partition userdata", 0);
+						else
+							run_command("store erase partition data", 0);
 						run_command("store erase partition metadata", 0);
 					} else {
 						printf("unlock failed!\n");
 					}
 #else
 					printf("unlocking device.  Erasing userdata partition!\n");
-					run_command("store erase partition data", 0);
+					if (rc == 0)
+						run_command("store erase partition userdata", 0);
+					else
+						run_command("store erase partition data", 0);
 					run_command("store erase partition metadata", 0);
 #endif
 				}
 			}
-			info->lock_state = 0;
-			info->lock_critical_state = 0;
+			info.lock_state = 0;
+			info.lock_critical_state = 0;
+		} else {
+			printf("unlock_ability is 0, can not unlock, please set it in android setting\n");
+			strcpy(response, "FAILunlock_ability is 0, can not unlock");
+		}
 	} else if (!strcmp_l1("lock", cmd)) {
-		if (info->lock_state == 0 ) {
+		if (info.lock_state == 0) {
 			char *avb_s;
+			run_command("get_avb_mode;", 0);
 			avb_s = getenv("avb2");
-			if (avb_s == NULL) {
-				run_command("get_avb_mode;", 0);
-				avb_s = getenv("avb2");
-			}
 			printf("avb2: %s\n", avb_s);
 			if (strcmp(avb_s, "1") == 0) {
 #ifdef CONFIG_AML_ANTIROLLBACK
@@ -1309,38 +1469,49 @@ static void cb_flashing(struct usb_ep *ep, struct usb_request *req)
 					printf("lock failed!\n");
 				} else {
 					printf("locking device.  Erasing userdata partition!\n");
-					run_command("store erase partition data", 0);
+					if (rc == 0)
+						run_command("store erase partition userdata", 0);
+					else
+						run_command("store erase partition data", 0);
 					run_command("store erase partition metadata", 0);
 				}
 #else
 				printf("locking device.  Erasing userdata partition!\n");
-				run_command("store erase partition data", 0);
+				if (rc == 0)
+					run_command("store erase partition userdata", 0);
+				else
+					run_command("store erase partition data", 0);
 				run_command("store erase partition metadata", 0);
 #endif
 			}
 		}
-		info->lock_state = 1;
+		info.lock_state = 1;
 	} else {
 		error("unknown variable: %s\n", cmd);
 		strcpy(response, "FAILVariable not implemented");
 	}
 
 	dump_lock_info(info);
-	sprintf(lock_d, "%d%d%d0%d%d%d0", info->version_major, info->version_minor, info->unlock_ability, info->lock_state, info->lock_critical_state, info->lock_bootloader);
+	sprintf(lock_d, "%d%d%d0%d%d%d0", info.version_major, info.version_minor,
+		info.unlock_ability, info.lock_state, info.lock_critical_state,
+		info.lock_bootloader);
 	printf("lock_d state: %s\n", lock_d);
 	setenv("lock", lock_d);
 	run_command("defenv_reserv; saveenv;", 0);
 	printf("response: %s\n", response);
-	free(info);
 	fastboot_tx_write_str(response);
 }
-
+#endif
 
 #ifdef CONFIG_FASTBOOT_FLASH
 static void cb_flash(struct usb_ep *ep, struct usb_request *req)
 {
 	char *cmd = req->buf;
 	char* response = response_str;
+	uint64_t size;
+	char *slot_name = NULL;
+	char partname[32] = {0};
+	int rc;
 
 	printf("cmd cb_flash is %s\n", cmd);
 
@@ -1357,6 +1528,45 @@ static void cb_flash(struct usb_ep *ep, struct usb_request *req)
 		return;
 	}
 
+	if (strcmp(cmd, "avb_custom_key") == 0) {
+		char* buffer = NULL;
+		char *partition = "misc";
+		AvbKey_t key;
+		printf("avb_custom_key image_size: %d\n", download_bytes);
+
+		if (download_bytes > AVB_CUSTOM_KEY_LEN_MAX - sizeof(AvbKey_t)) {
+			printf("key size is too large\n");
+			fastboot_tx_write_str("FAILkey size error");
+			return;
+		}
+
+		memcpy(key.magic_name, "AVBK", 4);
+		key.size = download_bytes;
+
+		rc = store_get_partition_size((unsigned char *)partition, &size);
+		if (rc) {
+			printf("Failed to get partition[%s] size\n", partition);
+			fastboot_tx_write_str("FAILget size error");
+			return;
+		}
+
+		buffer = (char *)malloc(AVB_CUSTOM_KEY_LEN_MAX);
+		if (!buffer) {
+			printf("malloc error\n");
+			fastboot_tx_write_str("FAILmalloc error");
+			return;
+		}
+		memset(buffer, 0, AVB_CUSTOM_KEY_LEN_MAX);
+		memcpy(buffer, &key, sizeof(AvbKey_t));
+		memcpy(buffer + sizeof(AvbKey_t), (void *)CONFIG_USB_FASTBOOT_BUF_ADDR, download_bytes);
+
+		store_write_ops((unsigned char *)partition, (unsigned char *)buffer, size - AVB_CUSTOM_KEY_LEN_MAX, AVB_CUSTOM_KEY_LEN_MAX);
+
+		fastboot_tx_write_str("OKAY");
+		free(buffer);
+		return;
+	}
+
 #ifdef CONFIG_BOOTLOADER_CONTROL_BLOCK
 	if (dynamic_partition) {
 		if (is_partition_logical(cmd) == 0) {
@@ -1368,24 +1578,69 @@ static void cb_flash(struct usb_ep *ep, struct usb_request *req)
 #endif
 
 	printf("partition is %s\n", cmd);
-	if (strcmp(cmd, "userdata") == 0) {
-		strcpy(cmd, "data");
-		printf("partition is %s\n", cmd);
-	}
-
-	if (strcmp(cmd, "dts") == 0) {
+	if (strcmp(cmd, "userdata") == 0 || strcmp(cmd, "data") == 0) {
+		rc = store_get_partition_size((unsigned char *)"userdata", &size);
+		if (rc != 0)
+			strcpy(cmd, "data");
+		else
+			strcpy(cmd, "userdata");
+	} else if (strcmp(cmd, "dts") == 0) {
 		strcpy(cmd, "dtb");
-		printf("partition is %s\n", cmd);
 	}
+	printf("partition is %s\n", cmd);
+
+	slot_name = getenv("active_slot");
+	if (slot_name && (strcmp(slot_name, "_a") == 0))
+		strcpy((char *)partname, "bootloader_a");
+	else if (slot_name && (strcmp(slot_name, "_b") == 0))
+		strcpy((char *)partname, "bootloader_b");
+	else
+		strcpy((char *)partname, "bootloader_up");
 
 	//strcpy(response, "FAILno flash device defined");
 	if (is_mainstorage_emmc()) {
 #ifdef CONFIG_FASTBOOT_FLASH_MMC_DEV
+		if (strcmp(cmd, "bootloader") == 0) {
+			rc = store_get_partition_size((unsigned char *)partname,
+				&size);
+			if (rc == 0) {
+				fb_mmc_erase_write(partname,
+					(void *)CONFIG_USB_FASTBOOT_BUF_ADDR);
+				fb_mmc_flash_write(partname,
+					(void *)CONFIG_USB_FASTBOOT_BUF_ADDR,
+					download_bytes);
+			}
+
+			fb_mmc_flash_write("bootloader-boot0",
+				(void *)CONFIG_USB_FASTBOOT_BUF_ADDR,
+				download_bytes);
+			fb_mmc_flash_write("bootloader-boot1",
+				(void *)CONFIG_USB_FASTBOOT_BUF_ADDR,
+				download_bytes);
+			run_command("mmc dev 1 0;", 0);
+		}
 		fb_mmc_flash_write(cmd, (void *)CONFIG_USB_FASTBOOT_BUF_ADDR,
 				   download_bytes);
 #endif
 	} else if (is_mainstorage_nand()) {
 #ifdef CONFIG_FASTBOOT_FLASH_NAND_DEV
+		if (strcmp(cmd, "bootloader") == 0) {
+			rc = store_get_partition_size((unsigned char *)partname,
+				&size);
+			if (rc == 0) {
+				fb_nand_erase(partname, (void *)CONFIG_USB_FASTBOOT_BUF_ADDR);
+				fb_nand_flash_write(partname,
+					(void *)CONFIG_USB_FASTBOOT_BUF_ADDR,
+					download_bytes);
+			}
+
+			fb_nand_flash_write("bootloader-boot0",
+				(void *)CONFIG_USB_FASTBOOT_BUF_ADDR,
+				download_bytes);
+			fb_nand_flash_write("bootloader-boot1",
+				(void *)CONFIG_USB_FASTBOOT_BUF_ADDR,
+				download_bytes);
+		}
 		fb_nand_flash_write(cmd, (void *)CONFIG_USB_FASTBOOT_BUF_ADDR,
 					download_bytes);
 #else
@@ -1394,6 +1649,11 @@ static void cb_flash(struct usb_ep *ep, struct usb_request *req)
 	} else {
 		printf("error: no valid fastboot device\n");
 		fastboot_fail("no vaild device\n");
+	}
+
+	if (strcmp(cmd, "bootloader") == 0) {
+		setenv("default_env", "1");
+		run_command("saveenv;", 0);
 	}
 	fastboot_tx_write_str(response);
 }
@@ -1417,13 +1677,6 @@ static void cb_set_active(struct usb_ep *ep, struct usb_request *req)
 	if (check_lock()) {
 		error("device is locked, can not run this cmd.Please flashing unlock & flashing unlock_critical\n");
 		fastboot_tx_write_str("FAILlocked device");
-		return;
-	}
-
-	struct misc_virtual_ab_message message;
-	get_mergestatus(&message);
-	if (message.merge_status == MERGING) {
-		fastboot_tx_write_str("FAILin merge state, cannot set active");
 		return;
 	}
 
@@ -1474,6 +1727,8 @@ static void cb_erase(struct usb_ep *ep, struct usb_request *req)
 {
 	char* response = response_str;
 	char *cmd = req->buf;
+	uint64_t size;
+	int rc;
 
 	printf("cmd cb_erase is %s\n", cmd);
 
@@ -1490,24 +1745,68 @@ static void cb_erase(struct usb_ep *ep, struct usb_request *req)
 		return;
 	}
 
-	struct misc_virtual_ab_message message;
-	get_mergestatus(&message);
+	if (strcmp(cmd, "avb_custom_key") == 0) {
+		char* buffer = NULL;
+		char *partition = "misc";
 
-	printf("partition is %s\n", cmd);
-
-	if (strcmp(cmd, "userdata") == 0) {
-		strcpy(cmd, "data");
-		printf("partition is %s\n", cmd);
-		if (message.merge_status == SNAPSHOTTED || message.merge_status == MERGING) {
-			fastboot_tx_write_str("FAILin merge state, cannot erase");
+		rc = store_get_partition_size((unsigned char *)partition, &size);
+		if (rc) {
+			printf("Failed to get partition[%s] size\n", partition);
+			fastboot_tx_write_str("FAILget size error");
 			return;
 		}
+
+		buffer = (char *)malloc(AVB_CUSTOM_KEY_LEN_MAX);
+		if (!buffer) {
+			printf("malloc error\n");
+			fastboot_tx_write_str("FAILmalloc error");
+			return;
+		}
+		memset(buffer, 0, AVB_CUSTOM_KEY_LEN_MAX);
+
+		store_write_ops((unsigned char *)partition, (unsigned char *)buffer, size - AVB_CUSTOM_KEY_LEN_MAX, AVB_CUSTOM_KEY_LEN_MAX);
+
+		fastboot_tx_write_str("OKAY");
+		free(buffer);
+		return;
 	}
 
-	if (strcmp(cmd, "dts") == 0) {
-		strcpy(cmd, "dtb");
-		printf("partition is %s\n", cmd);
+	if (strcmp(cmd, "misc") == 0) {
+		char* buffer = NULL;
+		char *partition = "misc";
+
+		rc = store_get_partition_size((unsigned char *)partition, &size);
+		if (rc) {
+			printf("Failed to get partition[%s] size\n", partition);
+			fastboot_tx_write_str("FAILget size error");
+			return;
+		}
+		buffer = (char *)malloc(size - AVB_CUSTOM_KEY_LEN_MAX);
+		if (!buffer) {
+			printf("malloc error\n");
+			fastboot_tx_write_str("FAILmalloc error");
+			return;
+		}
+		memset(buffer, 0, size - AVB_CUSTOM_KEY_LEN_MAX);
+
+		store_write_ops((unsigned char *)partition, (unsigned char *)buffer, 0, size - AVB_CUSTOM_KEY_LEN_MAX);
+
+		fastboot_tx_write_str("OKAY");
+		free(buffer);
+		return;
 	}
+
+	printf("partition is %s\n", cmd);
+	if (strcmp(cmd, "userdata") == 0 || strcmp(cmd, "data") == 0) {
+		rc = store_get_partition_size((unsigned char *)"userdata", &size);
+		if (rc != 0)
+			strcpy(cmd, "data");
+		else
+			strcpy(cmd, "userdata");
+	} else if (strcmp(cmd, "dts") == 0) {
+		strcpy(cmd, "dtb");
+	}
+	printf("partition is %s\n", cmd);
 
 	//strcpy(response, "FAILno erase device defined");
 	if (is_mainstorage_emmc()) {
@@ -1526,6 +1825,7 @@ static void cb_erase(struct usb_ep *ep, struct usb_request *req)
 	}
 	fastboot_tx_write_str(response);
 }
+#endif
 
 static void cb_devices(struct usb_ep *ep, struct usb_request *req)
 {
@@ -1539,6 +1839,7 @@ static void cb_devices(struct usb_ep *ep, struct usb_request *req)
 	fastboot_tx_write_str(response);
 }
 
+#ifdef CONFIG_FASTBOOT_WRITING_CMD
 static void cb_snapshot_update_cmd(struct usb_ep *ep, struct usb_request *req)
 {
 	char *cmd;
@@ -1572,6 +1873,12 @@ static void cb_oem_cmd(struct usb_ep *ep, struct usb_request *req)
 	char cmd_str[RESPONSE_LEN];
 	printf("oem cmd[%s]\n", cmd);
 
+	if (IS_FEAT_BOOT_VERIFY()) {
+		printf("device is secure mode, can not run this cmd.\n");
+		fastboot_tx_write_str("FAILsecure boot device");
+		return;
+	}
+
 	if (check_lock()) {
 		error("device is locked, can not run this cmd.Please flashing unlock & flashing unlock_critical\n");
 		fastboot_tx_write_str("FAILlocked device");
@@ -1582,8 +1889,8 @@ static void cb_oem_cmd(struct usb_ep *ep, struct usb_request *req)
 	printf("To run cmd[%s]\n", cmd);
 
 	len = strlen(cmd);
-	for (i = 0, j = 0; i < len; i++) {
-		if (cmd[i]!='\'') {
+	for (i = 0; i < len; i++) {
+		if (cmd[i] != '\'') {
 			cmd_str[j++] = cmd[i];
 		}
 	}
@@ -1595,6 +1902,7 @@ static void cb_oem_cmd(struct usb_ep *ep, struct usb_request *req)
 	fastboot_tx_write_str("OKAY");
 	return;
 }
+#endif
 
 struct cmd_dispatch_info {
 	char *cmd;
@@ -1609,18 +1917,23 @@ static const struct cmd_dispatch_info cmd_dispatch_info[] = {
 		.cmd = "getvar:",
 		.cb = cb_getvar,
 	}, {
-		.cmd = "download:",
-		.cb = cb_download,
-	}, {
 		.cmd = "boot",
 		.cb = cb_boot,
 	}, {
 		.cmd = "continue",
 		.cb = cb_continue,
-	}, {
+	},
+#ifdef CONFIG_FASTBOOT_WRITING_CMD
+	{
+		.cmd = "download:",
+		.cb = cb_download,
+	},
+#ifndef CONFIG_NO_FASTBOOT_FLASHING
+	{
 		.cmd = "flashing",
 		.cb = cb_flashing,
 	},
+#endif
 #ifdef CONFIG_FASTBOOT_FLASH
 	{
 		.cmd = "flash",
@@ -1632,6 +1945,10 @@ static const struct cmd_dispatch_info cmd_dispatch_info[] = {
 		.cb = cb_download,
 	},
 	{
+		.cmd = "fetch",
+		.cb = cb_fetch,
+	},
+	{
 		.cmd = "flashall",
 		.cb = cb_flashall,
 	},
@@ -1639,6 +1956,7 @@ static const struct cmd_dispatch_info cmd_dispatch_info[] = {
 		.cmd = "erase",
 		.cb = cb_erase,
 	},
+#endif
 	{
 		.cmd = "devices",
 		.cb = cb_devices,
@@ -1652,6 +1970,12 @@ static const struct cmd_dispatch_info cmd_dispatch_info[] = {
 		.cb = cb_reboot,
 	},
 	{
+		.cmd = "reboot-recovery",
+		.cb = cb_reboot,
+	},
+
+#ifdef CONFIG_FASTBOOT_WRITING_CMD
+	{
 		.cmd = "set_active",
 		.cb = cb_set_active,
 	},
@@ -1663,6 +1987,7 @@ static const struct cmd_dispatch_info cmd_dispatch_info[] = {
 		.cmd = "snapshot-update",
 		.cb  = cb_snapshot_update_cmd,
 	}
+#endif
 };
 
 //cb for out_req->complete
@@ -1699,3 +2024,180 @@ static void rx_handler_command(struct usb_ep *ep, struct usb_request *req)
 		usb_ep_queue(ep, req, 0);
 	}
 }
+
+#ifdef CONFIG_FASTBOOT_WRITING_CMD
+static struct {
+	unsigned int totalBytes;
+	unsigned int transferredBytes; //transferredBytes <= totalBytes
+	unsigned int dataCheckAlg;
+	void *priv;//now for backup req->buf
+} _mreadInfo = {0};
+
+static u64 my_ato11(const char *str)
+{
+	u64 result = 0;
+	int len, i;
+
+	len = strlen(str);
+	for (i = 0; i < len; i++) {
+		if (*str >= '0' && *str <= '9')
+			result = result * 16 + (*str - '0');
+		else if (*str >= 'A' && *str <= 'F')
+			result = result * 16 + (*str - 'A') + 10;
+		else if (*str >= 'a' && *str <= 'f')
+			result = result * 16 + (*str - 'a') + 10;
+		str++;
+	}
+
+	return result;
+}
+
+static void tx_handler_mread(struct usb_ep *inep, struct usb_request *inreq)
+{
+	const unsigned int transfer_size = inreq->actual;
+
+	if (inreq->status != 0) {
+		printf("in req Bad status: %d\n", inreq->status);
+		return;
+	}
+
+	if (fastboot_func->in_req != inreq) {
+		printf("exception, bogus req\n");
+		return;
+	}
+
+	_mreadInfo.transferredBytes += transfer_size;
+
+	/* Check if transfer is done */
+	if (_mreadInfo.transferredBytes >= _mreadInfo.totalBytes) {
+		printf("mread 0x%x bytes end\n", _mreadInfo.transferredBytes);
+		/*write ended and return to receive command*/
+		inreq->complete = fastboot_complete;
+		inreq->length = EP_BUFFER_SIZE;
+		if (_mreadInfo.priv)
+			inreq->buf  = (char *)_mreadInfo.priv;
+		//should return to rx next command
+		fastboot_tx_write_str("OKAY");
+	} else {
+		const unsigned int leftLen = _mreadInfo.totalBytes
+			- _mreadInfo.transferredBytes;
+
+		if (leftLen > EP_BUFFER_SIZE)
+			inreq->length = EP_BUFFER_SIZE;
+		else
+			inreq->length = leftLen;
+		inreq->buf   += transfer_size;//remove copy
+
+		inreq->actual = 0;
+		usb_ep_queue(inep, inreq, 0);
+	}
+}
+
+static void cb_fetch(struct usb_ep *outep, struct usb_request *outreq)
+{
+	char *cmd = outreq->buf;
+	char *cmd_parameter = outreq->buf;
+	u64 size = 0;
+	int len, ret;
+	int i = 0;
+	char name[32] = {0};
+	u64 offset = 0;
+	u64 read_size = 0;
+	struct partitions *pPartition;
+
+	if (check_lock()) {
+		error("device is locked, can not run this cmd\n");
+		fastboot_tx_write_str("FAILlocked device");
+		return;
+	}
+
+	len = strlen(cmd);
+	while (strsep(&cmd, ":"))
+		i++;
+
+	for (cmd = cmd_parameter, i = 0; cmd < (cmd_parameter + len); i++) {
+		/* Skip to next assignment */
+		if (i == 1) {
+			strncpy(name, cmd, 31);
+			strcat(name, "\0");
+		} else if (i == 2) {
+			offset = my_ato11(cmd);
+		} else if (i == 3) {
+			read_size = my_ato11(cmd);
+		}
+
+		for (cmd += strlen(cmd); cmd < (cmd_parameter + len) && !*cmd;)
+			cmd++;
+	}
+
+	if (strncmp("vendor_boot", name, strlen("vendor_boot")) != 0) {
+		printf("We can only fetch vendor_boot\n");
+		fastboot_tx_write_str("FAILFetch is only allowed on vendor_boot");
+		return;
+	}
+
+	pPartition = find_mmc_partition_by_name(name);
+	if (pPartition) {
+		size = pPartition->size;
+	} else {
+		printf("find_mmc_partition_by_name fail\n");
+		fastboot_tx_write_str("FAILget partition size error");
+	}
+
+	if (offset > size) {
+		printf("Invalid offset: 0x%llx, part_size is 0x%llx\n",
+			offset, size);
+		fastboot_fail("Invalid offset");
+		return;
+	}
+
+	if (read_size == 0 || read_size > size - offset ||
+			read_size > kMaxFetchSizeDefault) {
+		printf("Invalid read_size: 0x%llx, part_size is 0x%llx\n",
+			offset, size);
+		fastboot_fail("Invalid read size");
+		return;
+	}
+
+	printf("Start read %s partition datas!\n", name);
+	unsigned char *buffer = NULL;
+	char str[RESPONSE_LEN] = {0};
+
+	buffer = (unsigned char *)CONFIG_USB_FASTBOOT_BUF_ADDR;
+	sprintf(str, "DATA%12llx", read_size);
+	len = strlen(str);
+	printf("str:%s, len: %d\n", str, len);
+	memcpy(buffer, str, strlen(str));
+
+	if (store_read_ops((unsigned char *)name,
+		(unsigned char *)(buffer + len), offset, read_size) < 0) {
+		printf("failed to store read %s.\n", name);
+		fastboot_fail("read partition data error");
+		return;
+	}
+
+	_mreadInfo.transferredBytes = 0;
+	_mreadInfo.totalBytes = read_size + len;
+	struct usb_ep *inep = fastboot_func->in_ep;
+	struct usb_request *inreq = fastboot_func->in_req;
+
+	inreq->complete = tx_handler_mread;//handle for download complete
+	const unsigned int leftLen = _mreadInfo.totalBytes - _mreadInfo.transferredBytes;
+
+	if (leftLen > EP_BUFFER_SIZE)
+		inreq->length = EP_BUFFER_SIZE;
+	else
+		inreq->length = leftLen;
+	if (!_mreadInfo.priv)
+		_mreadInfo.priv = inreq->buf;//backup command buf
+	inreq->buf = buffer;//to remove copy
+	//printf("upload buf=%p, leftLen 0x%x, req len 0x%x\n",
+	//	inreq->buf, leftLen, inreq->length);
+	ret = usb_ep_queue(inep, inreq, 0);
+	if (ret)
+		printf("Error %d on queue\n", ret);
+
+	fastboot_tx_write_str(str);
+}
+#endif
+

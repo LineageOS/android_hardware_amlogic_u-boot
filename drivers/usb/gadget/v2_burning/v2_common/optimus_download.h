@@ -1,23 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
-
+ * drivers/usb/gadget/v2_burning/v2_common/optimus_download.h
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #ifndef __OPTIMUS_DOWNLOAD_H__
 #define __OPTIMUS_DOWNLOAD_H__
@@ -46,12 +33,12 @@ int optimus_media_download_verify(const int argc, char * const argv[], char *inf
 u32 optimus_dump_storage_data(u8* pBuf, const u32 wantSz, char* errInfo);
 
 
-//for key opearations
+//for key operations
 //
 int v2_key_command(const int argc, char * const argv[], char *info);
 
 /*
- *This fucntion called by mread command, mread= bulkcmd "upload key .." + n * upload transfer, for key n==1
+ *called by mread command, mread= bulkcmd "upload key .." + n * upload transfer, for key n==1
  *Attentions: return 0 if success, else failed
  *@keyName: key name in null-terminated c style string
  *@keyVal: the buffer to read back the key value
@@ -61,10 +48,10 @@ int v2_key_command(const int argc, char * const argv[], char *info);
 int v2_key_read(const char* keyName, u8* keyVal, const unsigned keyValLen, char* errInfo, unsigned* fmtLen);
 
 /*
- *This fucntion called by mwrite command, mread= bulkcmd "download key .." + n * download transfer, for key n==1
- *Attentions: return value is the key length if burn sucess
+ *called by mwrite command, mread= bulkcmd "download key .." + n * download transfer, for key n==1
+ *Attentions: return value is the key length if burn success
  *@keyName: key name in null-terminated c style string
- *@keyVal: key value download from USB, "the value for sepecial keyName" may need de-encrypt by user code
+ *@keyVal: key value download from USB, "the value for special keyName" may need de-encrypt by user code
  *@keyValLen: the key value downloaded from usb transfer!
  *@errInfo: start it with success if burned ok, or format error info into it tell pc burned failed
  */
@@ -116,7 +103,7 @@ unsigned v2_key_burn(const char* keyName, const u8* keyVal, const unsigned keyVa
 #define OPTIMUS_DOWNLOAD_DISPLAY_BUF            (OPTIMUS_BURN_PKG_HEAD_BUF_ADDR + OPTIMUS_BURN_PKG_HEAD_BUF_SZ)
 #define OPTIMUS_DOWNLOAD_BUF_FREE_USE           (OPTIMUS_DOWNLOAD_DISPLAY_BUF + (10U<<20))//free buffer not used by downloading, 2 + 64 + 2 + 10
 
-#define OPTIMUS_VFAT_IMG_WRITE_BACK_SZ          (OPTIMUS_DOWNLOAD_SLOT_SZ*1)//update complete alogrithm if change it
+#define OPTIMUS_VFAT_IMG_WRITE_BACK_SZ          (OPTIMUS_DOWNLOAD_SLOT_SZ * 1)
 #define OPTIMUS_SIMG_WRITE_BACK_SZ              OPTIMUS_DOWNLOAD_TRANSFER_BUF_TOTALSZ
 #define OPTIMUS_MEMORY_WRITE_BACK_SZ            (0X2U<<30)//2GBytes
 #define OPTIMUS_BOOTLOADER_MAX_SZ               (2U<<20)//max size is 2M ??
@@ -145,7 +132,7 @@ unsigned v2_key_burn(const char* keyName, const u8* keyVal, const unsigned keyVa
 #define OPTIMUS_MEDIA_TYPE_NAND         0   //nand is default
 #define OPTIMUS_MEDIA_TYPE_SDMMC        1
 #define OPTIMUS_MEDIA_TYPE_SPIFLASH     2
-#define OPTIMUS_MEDIA_TYPE_STORE        3   //store stands for one of nand/emmc/spi, which smart identified by stoarge driver
+#define OPTIMUS_MEDIA_TYPE_STORE        3   //store stands for one of nand/emmc/spi, which smart identified by storage driver
 #define OPTIMUS_MEDIA_TYPE_MEM          4   //memory, dram and sram
 #define OPTIMUS_MEDIA_TYPE_KEY_UNIFY    5
 
@@ -159,7 +146,7 @@ int optimus_sparse_back_info_probe(void);
 
 unsigned add_sum(const void* pBuf, const unsigned size);//Add-sum used for 64K transfer
 
-//outStr will be null-terminater after format
+//outStr will be null-terminated after format
 int optimus_hex_data_2_ascii_str(const unsigned char* hexData, const unsigned nBytes, char* outStr, const unsigned strSz);
 
 //for prompting step info
@@ -176,7 +163,7 @@ int optimus_update_progress(const unsigned thisBurnSz);
 //common internal function
 int optimus_erase_bootloader(const char* extBootDev);
 void optimus_reset(const int cfgFlag);
-int optimus_storage_init(int toErase);//init dest burning staorge
+int optimus_storage_init(int toErase);//init dest burning storage
 int optimus_storage_exit(void);
 int is_optimus_storage_inited(void);
 void optimus_poweroff(void);
@@ -191,6 +178,8 @@ int platform_busy_increase_un_reported_size(const unsigned nBytes);
 #define OPTIMUS_WORK_MODE_SDC_UPDATE      (0xefe7)
 #define OPTIMUS_WORK_MODE_SDC_PRODUCE     (0xefe8)
 #define OPTIMUS_WORK_MODE_SYS_RECOVERY    (0xefe9)
+#define OPTIMUS_WORK_MODE_UDISK_UPDATE    (0xefea)
+#define OPTIMUS_WORK_MODE_UDISK_PRODUCE   (0xefeb)
 int optimus_work_mode_get(void);
 int optimus_work_mode_set(int workmode);
 
@@ -204,7 +193,9 @@ int optimus_work_mode_set(int workmode);
 
 //ENV for auto jump into producing
 #define _ENV_TIME_OUT_TO_AUTO_BURN "identifyWaitTime"
+#ifndef AML_SYS_RECOVERY_PART
 #define AML_SYS_RECOVERY_PART      "aml_sysrecovery"
+#endif// #ifndef AML_SYS_RECOVERY_PART
 
 #if defined(CONFIG_AML_MTD) && (defined(UBIFS_IMG) || defined(CONFIG_CMD_UBIFS))
 #define OPTIMUS_BURN_TARGET_SUPPORT_UBIFS       1
@@ -212,7 +203,7 @@ int optimus_work_mode_set(int workmode);
 #define OPTIMUS_BURN_TARGET_SUPPORT_UBIFS       0
 #endif// #if defined(CONFIG_AML_MTD) && (defined(UBIFS_IMG) || defined(CONFIG_CMD_UBIFS))
 
-//getenv wrapper to avoid coverity tained string error
+//getenv wrapper to avoid coverity stained string error
 //cannot called nested as it shares the same buffer
 const char* getenv_optimus(const char* name);
 

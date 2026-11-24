@@ -1,23 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
  * board/amlogic/configs/gxtvbb_9023_skt_v1.h
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #ifndef __GXTVBB_9023_SKT_V1_H__
 #define __GXTVBB_9023_SKT_V1_H__
@@ -41,7 +28,7 @@
 #define CONFIG_CEC_OSD_NAME		"Mbox"
 #define CONFIG_CEC_WAKEUP
 
-/* SMP Definitinos */
+/* SMP Definitions */
 #define CPU_RELEASE_ADDR		secondary_boot_func
 
 /* Serial config */
@@ -66,6 +53,9 @@
 /*config the default parameters for adc power key*/
 #define CONFIG_ADC_POWER_KEY_CHAN   2  /*channel range: 0-7*/
 #define CONFIG_ADC_POWER_KEY_VAL    0  /*sample value range: 0-1023*/
+
+/*smc*/
+#define CONFIG_ARM_SMCCC       1
 
 /* args/envs */
 #define CONFIG_SYS_MAXARGS  64
@@ -166,7 +156,7 @@
 	#define CONFIG_SPI_FLASH
 	#define CONFIG_DM_SPI_FLASH
 	#define CONFIG_CMD_SF
-	/* SPI flash surpport list */
+	/* SPI flash support list */
 	#define CONFIG_SPI_FLASH_ATMEL // to test
 	#define CONFIG_SPI_FLASH_EON // to test
 	#define CONFIG_SPI_FLASH_GIGADEVICE // to test
@@ -306,6 +296,7 @@
 #endif //CONFIG_AML_SECURE_UBOOT
 
 #define CONFIG_SECURE_STORAGE 1
+#define CONFIG_AML_KASLR_SEED
 
 #endif
 

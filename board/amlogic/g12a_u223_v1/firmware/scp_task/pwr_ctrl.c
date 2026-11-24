@@ -1,23 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * board/amlogic/txl_skt_v1/firmware/scp_task/pwr_ctrl.c
+ * board/amlogic/g12a_u223_v1/firmware/scp_task/pwr_ctrl.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #include <gpio.h>
 #include "pwm_ctrl.h"
@@ -25,10 +12,13 @@
 #ifdef CONFIG_CEC_WAKEUP
 #include <hdmi_cec_arc.h>
 #endif
+#include <gpio.c>
 #define ON 1
 #define OFF 0
 
 #define ARRAY_SIZE(x) (sizeof(x) / sizeof((x)[0]))
+
+unsigned char gpio_groups[] = {};
 
 static void set_vddee_voltage(unsigned int target_voltage)
 {
@@ -66,11 +56,14 @@ static void set_vddee_voltage(unsigned int target_voltage)
 
 static void power_off_at_24M(unsigned int suspend_from)
 {
+	gpio_state_backup(gpio_groups, ARRAY_SIZE(gpio_groups));
 	return;
 }
 
 static void power_on_at_24M(unsigned int suspend_from)
 {
+	_udelay(10000);
+	gpio_state_restore(gpio_groups, ARRAY_SIZE(gpio_groups));
 	return;
 	set_vddee_voltage(CONFIG_VDDEE_INIT_VOLTAGE);
 }
@@ -84,7 +77,7 @@ void get_wakeup_source(void *response, unsigned int suspend_from)
 
 	p->status = RESPONSE_OK;
 	val = (POWER_KEY_WAKEUP_SRC | AUTO_WAKEUP_SRC | REMOTE_WAKEUP_SRC |
-	      BT_WAKEUP_SRC | CECB_WAKEUP_SRC);
+	      BT_WAKEUP_SRC | CEC_WAKEUP_SRC | CECB_WAKEUP_SRC);
 	p->sources = val;
 	p->gpio_info_count = i;
 

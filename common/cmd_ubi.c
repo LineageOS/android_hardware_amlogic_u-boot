@@ -35,7 +35,6 @@
 /* Private own data */
 static struct ubi_device *ubi;
 static int curr_dev = -1;
-static int all_dev = 0;
 static char buffer[80];
 static int ubi_initialized;
 
@@ -438,14 +437,14 @@ static int ubi_dev_scan(struct mtd_info *info, char *ubidev,
 	mtd_part.name = buffer;
 	mtd_part.size = part->size;
 	mtd_part.offset = part->offset;
-#ifndef CONFIFG_AML_MTDPART
+#ifndef CONFIG_AML_MTDPART
 	add_mtd_partitions(info, &mtd_part, 1);
 #endif
 	strcpy(ubi_mtd_param_buffer, buffer);
 	if (vid_header_offset)
 		sprintf(ubi_mtd_param_buffer, "mtd=%d,%s", pnum,
 				vid_header_offset);
-#ifdef CONFIFG_AML_MTDPART
+#ifdef CONFIG_AML_MTDPART
 	err = ubi_mtd_param_parse(ubidev, NULL);
 #else
 	err = ubi_mtd_param_parse(ubi_mtd_param_buffer, NULL);
@@ -466,10 +465,15 @@ static int ubi_dev_scan(struct mtd_info *info, char *ubidev,
 	return 0;
 }
 
+#ifdef CONFIG_AML_MTDPART
+	extern int __initdata mtd_devs;
+#endif
 int ubi_part(char *part_name, const char *vid_header_offset)
 {
 	int err = 0;
-	// char mtd_dev[16];
+#ifndef	CONFIG_AML_MTDPART
+	char mtd_dev[16];
+#endif
 	struct mtd_device *dev;
 	struct part_info *part;
 	u8 pnum;
@@ -510,7 +514,7 @@ int ubi_part(char *part_name, const char *vid_header_offset)
 		return 1;
 	}
 
-#ifndef CONFIFG_AML_MTDPART
+#ifndef CONFIG_AML_MTDPART
 	sprintf(mtd_dev, "%s%d", MTD_DEV_TYPE(dev->id->type), dev->id->num);
 	ubi_dev.mtd_info = get_mtd_device_nm(mtd_dev);
 	if (IS_ERR(ubi_dev.mtd_info)) {
@@ -538,10 +542,11 @@ int ubi_part(char *part_name, const char *vid_header_offset)
 		return err;
 	}
 	//ubi = ubi_devices[0];
-	all_dev++;
-	curr_dev = all_dev - 1;
+#ifdef	CONFIG_AML_MTDPART
+	curr_dev = mtd_devs - 1;
 	ubi = ubi_devices[curr_dev];
 	ubi_msg("current ubi device %d\n", curr_dev);
+#endif
 	return 0;
 }
 
@@ -555,28 +560,32 @@ static int do_ubi(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 
 	if (strcmp(argv[1], "device") == 0) {
 		/* list all attached ubi device*/
+#ifdef	CONFIG_AML_MTDPART
 		if (argc == 2) {
 			int i = 0;
-			if (0 == all_dev) {
+			if (0 == mtd_devs) {
 				ubi_msg("no ubi device attached!\n");
 				return 0;
 			}
-			for (i = 0; i < all_dev; i++) {
+			for (i = 0; i < mtd_devs; i++) {
 					ubi_msg("device %d:\n", i);
 					display_ubi_info(ubi_devices[i]);
 			}
 			ubi_msg("\n\n %d device attached, current device %d, %s\n",
-				all_dev, curr_dev, ubi->mtd->name);
+				mtd_devs, curr_dev, ubi->mtd->name);
 			return 0;
 		}
+#endif
 		/* select device if it exist */
 		if (argc == 3) {
 			int dev = (int)simple_strtoul(argv[2], NULL, 10);
-			if (dev >= all_dev) {
+#ifdef	CONFIG_AML_MTDPART
+			if (dev >= mtd_devs) {
 				ubi_msg("check cmd plz, current device %d, %s\n",
 						curr_dev, ubi->mtd->name);
 				return 1;
 			}
+#endif
 			if (dev != curr_dev) {
 				if (ubi_devices[dev]) {
 					curr_dev = dev;
@@ -607,9 +616,6 @@ static int do_ubi(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 			       ubi_dev.nr, ubi_dev.mtd_info->name, ubi_dev.part_name);
 			return 0;
 		}
-
-		if (argc < 3)
-			return CMD_RET_USAGE;
 
 		if (argc > 3)
 			vid_header_offset = argv[3];

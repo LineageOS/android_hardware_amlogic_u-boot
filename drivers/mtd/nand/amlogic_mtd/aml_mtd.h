@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * drivers/mtd/nand/amlogic_mtd/aml_mtd.h
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #ifndef AMLMTD_H_INCLUDED
 #define AMLMTD_H_INCLUDED
@@ -98,7 +86,7 @@ typedef struct _ext_info{
 	 */
 	uint32_t boot_num;
 	uint32_t each_boot_pages;
-	/* for comptible reason */
+	/* for compatible reason */
 	uint32_t bbt_occupy_pages;
 	uint32_t bbt_start_block;
 } ext_info_t;
@@ -165,7 +153,7 @@ typedef union nand_core_clk {
 /* This depends on uboot size */
 #define BOOT_PAGES_PER_COPY (1024)
 #define BOOT_COPY_NUM (BOOT_TOTAL_PAGES / BOOT_PAGES_PER_COPY)
-/*it also means normal device start addrress */
+/*it also means normal device start address */
 
 /* reserved region info */
 #define NAND_GAP_BLOCK_NUM 4
@@ -621,7 +609,7 @@ struct parameter_page {
 	unsigned short blk_edurce_g_v_blk;
 	unsigned char progm_perpage;
 	unsigned char prt_prog_att;//obsolete
-	unsigned char bits_ECC_corretable;
+	unsigned char bits_ECC_correctable;
 	/*0-3: number of interleaved address bits*/
 	unsigned char bits_intleav_addr;
 	/*6-7 Reserved (0)
@@ -797,5 +785,6 @@ int aml_nand_get_fbb_issue(void);
 
 void aml_nand_check_fbb_issue(u8 *dev_id);
 
+int amlnf_key_read(u8 *buf, int len, uint32_t *actual_length);
+int amlnf_key_write(u8 *buf, int len, uint32_t *actual_length);
 #endif
-

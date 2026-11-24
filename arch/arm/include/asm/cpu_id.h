@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
  * arch/arm/include/asm/cpu_id.h
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #define MESON_CPU_MAJOR_ID_M6		0x16
 #define MESON_CPU_MAJOR_ID_M6TV		0x17
@@ -40,6 +28,9 @@
 #define MESON_CPU_MAJOR_ID_SM1		0x2B
 #define MESON_CPU_MAJOR_ID_TL1		0x2E
 #define MESON_CPU_MAJOR_ID_TM2		0x2F
+#define MESON_CPU_MAJOR_ID_T5		0x34
+#define MESON_CPU_MAJOR_ID_T5D		0x35
+#define MESON_CPU_MAJOR_ID_T5W		0x3b
 
 #define MESON_CPU_PACKAGE_ID_905D	0X00
 #define MESON_CPU_PACKAGE_ID_905M	0x20
@@ -52,6 +43,13 @@
 
 #define MESON_CPU_PACKAGE_ID_A113X	0x37
 #define MESON_CPU_PACKAGE_ID_A113D	0xD0
+
+#define MESON_CPU_PACKAGE_ID_T963	0x01
+#define MESON_CPU_PACKAGE_ID_T963S	0x02
+
+#define MESON_CPU_PACKAGE_ID_T921D	0x01
+#define MESON_CPU_PACKAGE_ID_T950D4	0x02
+#define MESON_CPU_PACKAGE_ID_T950X4	0x03
 
 #define MESON_CPU_CHIP_REVISION_A	0xA
 #define MESON_CPU_CHIP_REVISION_B	0xB

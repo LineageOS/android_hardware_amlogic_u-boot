@@ -30,6 +30,13 @@
 //#define LCD_EXT_I2C_PORT_INIT     /* no need init i2c port default */
 
 static struct lcd_extern_config_s *ext_config;
+static struct aml_lcd_extern_driver_s *ext_driver;
+
+static unsigned char check_state[4] = {0, 0, 0, 0};
+static unsigned char check_flag;
+static unsigned char check_offset;
+static unsigned char check_len;
+
 
 static void set_lcd_csb(unsigned int v)
 {
@@ -177,11 +184,147 @@ static int lcd_extern_reg_write(unsigned char *buf, unsigned int len)
 	return ret;
 }
 
+static void lcd_extern_init_reg_check(unsigned char i2c_bus,
+				      unsigned char i2c_addr,
+				      unsigned char type,
+				      unsigned char *raw_table,
+				      unsigned char data_len)
+{
+	unsigned char *chk_table, *chk_buf, *raw_buf;
+	unsigned char index;
+	unsigned char temp_flag = check_flag;
+	int ret = 0;
+
+	/* if not need to check return */
+	if (check_flag == 0)
+		return;
+
+	index = type & 0x0f;
+	if ((index >= 4) || (data_len < 1) || (!raw_table))
+		goto parameter_err0;
+	check_state[index] = 0;
+	check_flag = 0;
+	chk_table = malloc(data_len * sizeof(unsigned char));
+	if (!chk_table)
+		goto parameter_err0;
+	memset(chk_table, 0, data_len);
+	if (((type & 0xf0) == LCD_EXT_CMD_TYPE_CMD) ||
+	    ((type & 0xf0) == LCD_EXT_CMD_TYPE_CMD_BIN)) {
+		if (data_len < 2)
+			goto parameter_err1;
+		chk_table[0] = raw_table[0];
+		data_len--;
+		raw_table++;
+	}
+	ret = aml_lcd_extern_i2c_read(i2c_bus, i2c_addr, chk_table, data_len);
+	if (!check_len || (check_len > data_len))
+		check_len = data_len;
+	if (check_offset > data_len)
+		check_offset = 0;
+	if ((ret) || (check_offset + check_len) > data_len)
+		goto parameter_err1;
+	chk_buf = chk_table + check_offset;
+	raw_buf = raw_table + check_offset;
+	ret = memcmp(chk_buf, raw_buf, check_len);
+	if (ret == 0)
+		check_state[index] = temp_flag;
+	if (lcd_debug_print_flag)
+		EXTERR("%s: ret : %d\n", __func__, ret);
+	free(chk_table);
+	return;
+parameter_err1:
+	free(chk_table);
+parameter_err0:
+	EXTERR("%s: error parameters\n", __func__);
+}
+
+static void lcd_extern_init_reg_check2(unsigned char i2c_bus,
+				      unsigned char i2c_addr,
+				      unsigned char type,
+				      unsigned char *raw_table,
+				      unsigned char data_len)
+{
+	unsigned char *chk_table, *chk_buf, *raw_buf;
+	unsigned char index;
+	unsigned char temp_flag = check_flag;
+	int ret = 0;
+
+	/* if not need to check return */
+	if (check_flag == 0)
+		return;
+
+	index = type & 0x0f;
+	if ((index >= 4) || (data_len < 1) || (!raw_table))
+		goto parameter_err0;
+	check_state[index] = 0;
+	check_flag = 0;
+	chk_table = malloc(data_len * sizeof(unsigned char));
+	if (!chk_table)
+		goto parameter_err0;
+	memset(chk_table, 0, data_len);
+	ret = aml_lcd_extern_i2c_read(i2c_bus, i2c_addr, chk_table,
+				      check_offset + data_len);
+	if (!check_len || (check_len > data_len))
+		check_len = data_len;
+	if (ret)
+		goto parameter_err1;
+	chk_buf = chk_table + check_offset;
+	raw_buf = raw_table + 1;
+	ret = memcmp(chk_buf, raw_buf, check_len);
+	if (ret == 0)
+		check_state[index] = temp_flag;
+	if (lcd_debug_print_flag)
+		EXTPR("%s: ret : %d\n", __func__, ret);
+	free(chk_table);
+	return;
+parameter_err1:
+	free(chk_table);
+parameter_err0:
+	EXTERR("%s: error parameters\n", __func__);
+}
+
+static int lcd_extern_cmd_multi_id(struct aml_lcd_extern_driver_s *edrv,
+				   unsigned char multi_id)
+{
+	struct aml_lcd_drv_s *pdrv;
+	struct lcd_extern_multi_list_s *temp_list;
+	unsigned int frame_rate, frame_rate_max, frame_rate_min;
+
+	pdrv = aml_lcd_get_driver();
+	if (!pdrv)
+		return -1;
+
+	frame_rate = pdrv->lcd_config->lcd_timing.act_timing.frame_rate;
+
+	temp_list = edrv->multi_list_header;
+	while (temp_list) {
+		if (multi_id == temp_list->index) {
+			if (temp_list->type == LCD_EXT_CMD_TYPE_MULTI_FR) {
+				frame_rate_min = temp_list->data_buf[0];
+				frame_rate_max = temp_list->data_buf[1];
+				LCDPR("%s id:%d, rate_min=%d, rate_max=%d ,set_rate=%d\n",
+				__func__, temp_list->index, frame_rate_min,
+				frame_rate_max, (int)frame_rate);
+				if (frame_rate < frame_rate_min ||
+				    frame_rate > frame_rate_max) {
+					return -1;
+				}
+				EXTPR("%s: multi_id=%d, type=0x%x, framerate=%d\n",
+				__func__, temp_list->index, temp_list->type, frame_rate);
+				return 0;
+			}
+		}
+		temp_list = temp_list->next;
+	}
+	return -1;
+}
+
 static int lcd_extern_power_cmd_dynamic_size(unsigned char *table, int flag)
 {
 	int i = 0, j = 0, max_len = 0, step = 0;
-	unsigned char type, cmd_size;
+	unsigned char type, temp, size, i2c_bus, i2c_addr;
 	int delay_ms, ret = 0;
+	i2c_bus = ext_config->i2c_bus;
 
 	if (flag)
 		max_len = ext_config->table_init_on_cnt;
@@ -192,117 +335,397 @@ static int lcd_extern_power_cmd_dynamic_size(unsigned char *table, int flag)
 	case LCD_EXTERN_I2C:
 		while ((i + 1) < max_len) {
 			type = table[i];
+			size = table[i+1];
 			if (type == LCD_EXT_CMD_TYPE_END)
 				break;
 			if (lcd_debug_print_flag) {
-				EXTPR("%s: step %d: type=0x%02x, cmd_size=%d\n",
-					__func__, step, type, table[i+1]);
+				EXTPR("%s: step %d: type=0x%02x, size=%d\n",
+					__func__, step, type, size);
 			}
-			cmd_size = table[i+1];
-			if (cmd_size == 0)
+			if (size == 0)
 				goto power_cmd_dynamic_i2c_next;
-			if ((i + 2 + cmd_size) > max_len)
+			if ((i + 2 + size) > max_len)
 				break;
 
 			if (type == LCD_EXT_CMD_TYPE_NONE) {
 				/* do nothing */
 			} else if (type == LCD_EXT_CMD_TYPE_GPIO) {
-				if (cmd_size < 2) {
-					EXTERR("step %d: invalid cmd_size %d for GPIO\n",
-						step, cmd_size);
+				if (size < 2) {
+					EXTERR("step %d: invalid size %d for GPIO\n",
+						step, size);
 					goto power_cmd_dynamic_i2c_next;
 				}
 				aml_lcd_extern_gpio_set(table[i+2], table[i+3]);
-				if (cmd_size > 2) {
+				if (size > 2) {
 					if (table[i+4] > 0)
 						mdelay(table[i+4]);
 				}
 			} else if (type == LCD_EXT_CMD_TYPE_DELAY) {
 				delay_ms = 0;
-				for (j = 0; j < cmd_size; j++)
+				for (j = 0; j < size; j++)
 					delay_ms += table[i+2+j];
 				if (delay_ms > 0)
 					mdelay(delay_ms);
+			} else if (type == LCD_EXT_CMD_TYPE_CHECK) {
+				if (size == 1) {
+					check_flag = table[i + 2];
+					check_offset = 0;
+					check_len = 0;
+				} else if (size == 3) {
+					check_flag = table[i + 2];
+					check_offset = table[i + 3];
+					check_len = table[i + 4];
+				} else {
+					check_flag = 0;
+				}
 			} else if ((type == LCD_EXT_CMD_TYPE_CMD) ||
-				   (type == LCD_EXT_CMD_TYPE_CMD_BIN)) {
-				ret = aml_lcd_extern_i2c_write(ext_config->i2c_bus,
-					ext_config->i2c_addr,
-					&table[i+2], cmd_size);
+				   (type == LCD_EXT_CMD_TYPE_CMD_BIN) ||
+				   (type == LCD_EXT_CMD_TYPE_CMD_BIN_DATA)) {
+				i2c_addr = ext_config->i2c_addr;
+				lcd_extern_init_reg_check(i2c_bus,
+							  i2c_addr,
+							  type,
+							  &table[i + 2],
+							  size);
+				if (check_state[0] == 1)
+					goto power_cmd_dynamic_i2c_next;
+				ret = aml_lcd_extern_i2c_write(i2c_bus,
+							       i2c_addr,
+							       &table[i + 2],
+							       size);
+				if (ret)
+					goto power_cmd_dynamic_err;
+			} else if (type == LCD_EXT_CMD_TYPE_CMD_BIN2) {
+				i2c_addr = ext_config->i2c_addr;
+				lcd_extern_init_reg_check2(i2c_bus,
+							   i2c_addr,
+							   type,
+							   &table[i + 2],
+							   size);
+				if (check_state[0] == 1)
+					goto power_cmd_dynamic_i2c_next;
+				ret = aml_lcd_extern_i2c_write(i2c_bus,
+							       i2c_addr,
+							       &table[i + 2],
+							       size);
+				if (ret)
+					goto power_cmd_dynamic_err;
 			} else if ((type == LCD_EXT_CMD_TYPE_CMD2) ||
-				   (type == LCD_EXT_CMD_TYPE_CMD2_BIN)) {
-				ret = aml_lcd_extern_i2c_write(ext_config->i2c_bus,
-					ext_config->i2c_addr2,
-					&table[i+2], cmd_size);
+				   (type == LCD_EXT_CMD_TYPE_CMD2_BIN) ||
+				   (type == LCD_EXT_CMD_TYPE_CMD2_BIN_DATA)) {
+				i2c_addr = ext_config->i2c_addr2;
+				lcd_extern_init_reg_check(i2c_bus,
+							  i2c_addr,
+							  type,
+							  &table[i + 2],
+							  size);
+				if (check_state[1] == 1)
+					goto power_cmd_dynamic_i2c_next;
+				ret = aml_lcd_extern_i2c_write(i2c_bus,
+							       i2c_addr,
+							       &table[i + 2],
+							       size);
+				if (ret)
+					goto power_cmd_dynamic_err;
+			} else if (type == LCD_EXT_CMD_TYPE_CMD2_BIN2) {
+				i2c_addr = ext_config->i2c_addr2;
+				lcd_extern_init_reg_check2(i2c_bus,
+							   i2c_addr,
+							   type,
+							   &table[i + 2],
+							   size);
+				if (check_state[1] == 1)
+					goto power_cmd_dynamic_i2c_next;
+				ret = aml_lcd_extern_i2c_write(i2c_bus,
+							       i2c_addr,
+							       &table[i + 2],
+							       size);
+				if (ret)
+					goto power_cmd_dynamic_err;
+			} else if ((type == LCD_EXT_CMD_TYPE_CMD3) ||
+				   (type == LCD_EXT_CMD_TYPE_CMD3_BIN) ||
+				   (type == LCD_EXT_CMD_TYPE_CMD3_BIN_DATA)) {
+				i2c_addr = ext_config->i2c_addr3;
+				lcd_extern_init_reg_check(i2c_bus,
+							  i2c_addr,
+							  type,
+							  &table[i + 2],
+							  size);
+				if (check_state[2] == 1)
+					goto power_cmd_dynamic_i2c_next;
+				ret = aml_lcd_extern_i2c_write(i2c_bus,
+							       i2c_addr,
+							       &table[i + 2],
+							       size);
+				if (ret)
+					goto power_cmd_dynamic_err;
+			} else if (type == LCD_EXT_CMD_TYPE_CMD3_BIN2) {
+				i2c_addr = ext_config->i2c_addr3;
+				lcd_extern_init_reg_check2(i2c_bus,
+							   i2c_addr,
+							   type,
+							   &table[i + 2],
+							   size);
+				if (check_state[2] == 1)
+					goto power_cmd_dynamic_i2c_next;
+				ret = aml_lcd_extern_i2c_write(i2c_bus,
+							       i2c_addr,
+							       &table[i + 2],
+							       size);
+				if (ret)
+					goto power_cmd_dynamic_err;
+			} else if ((type == LCD_EXT_CMD_TYPE_CMD4) ||
+				   (type == LCD_EXT_CMD_TYPE_CMD4_BIN) ||
+				   (type == LCD_EXT_CMD_TYPE_CMD4_BIN_DATA)) {
+				i2c_addr = ext_config->i2c_addr4;
+				lcd_extern_init_reg_check(i2c_bus,
+							  i2c_addr,
+							  type,
+							  &table[i + 2],
+							  size);
+				if (check_state[3] == 1)
+					goto power_cmd_dynamic_i2c_next;
+				ret = aml_lcd_extern_i2c_write(i2c_bus,
+							       i2c_addr,
+							       &table[i + 2],
+							       size);
+				if (ret)
+					goto power_cmd_dynamic_err;
+			} else if (type == LCD_EXT_CMD_TYPE_CMD4_BIN2) {
+				i2c_addr = ext_config->i2c_addr4;
+				lcd_extern_init_reg_check2(i2c_bus,
+							   i2c_addr,
+							   type,
+							   &table[i + 2],
+							   size);
+				if (check_state[3] == 1)
+					goto power_cmd_dynamic_i2c_next;
+				ret = aml_lcd_extern_i2c_write(i2c_bus,
+							       i2c_addr,
+							       &table[i + 2],
+							       size);
+				if (ret)
+					goto power_cmd_dynamic_err;
+			} else if (type == LCD_EXT_CMD_TYPE_MULTI_FR) {
+				;
+			} else if (type == LCD_EXT_CMD_TYPE_CMD_MULTI) {
+				if (!ext_driver)
+					goto power_cmd_dynamic_i2c_next;
+
+				ret = lcd_extern_cmd_multi_id(ext_driver, table[i + 2]);
+				if (ret)
+					goto power_cmd_dynamic_i2c_next;
+
+				i2c_addr = ext_config->i2c_addr;
+				temp = table[i + 3] << 4;
+				if (temp == LCD_EXT_CMD_TYPE_CMD_BIN2)
+					lcd_extern_init_reg_check2(i2c_bus,
+							   i2c_addr,
+							   temp,
+							   &table[i + 4],
+							   size - 2);
+				else
+					lcd_extern_init_reg_check(i2c_bus,
+							   i2c_addr,
+							   temp,
+							   &table[i + 4],
+							   size - 2);
+
+				if (check_state[0] == 1)
+					goto power_cmd_dynamic_i2c_next;
+				ret = aml_lcd_extern_i2c_write(i2c_bus,
+							       i2c_addr,
+							       &table[i + 4],
+							       size - 2);
+				if (ret)
+					goto power_cmd_dynamic_err;
+			} else if (type == LCD_EXT_CMD_TYPE_CMD2_MULTI) {
+				if (!ext_driver)
+					goto power_cmd_dynamic_i2c_next;
+
+				ret = lcd_extern_cmd_multi_id(ext_driver, table[i + 2]);
+				if (ret)
+					goto power_cmd_dynamic_i2c_next;
+
+				i2c_addr = ext_config->i2c_addr2;
+				temp = (table[i + 3] << 4) | (1 << 0);
+				if (temp == LCD_EXT_CMD_TYPE_CMD2_BIN2)
+					lcd_extern_init_reg_check2(i2c_bus,
+							   i2c_addr,
+							   temp,
+							   &table[i + 4],
+							   size - 2);
+				else
+					lcd_extern_init_reg_check(i2c_bus,
+							   i2c_addr,
+							   temp,
+							   &table[i + 4],
+							   size - 2);
+
+				if (check_state[1] == 1)
+					goto power_cmd_dynamic_i2c_next;
+				ret = aml_lcd_extern_i2c_write(i2c_bus,
+							       i2c_addr,
+							       &table[i + 4],
+							       size - 2);
+				if (ret)
+					goto power_cmd_dynamic_err;
+			} else if (type == LCD_EXT_CMD_TYPE_CMD3_MULTI) {
+				if (!ext_driver)
+					goto power_cmd_dynamic_i2c_next;
+
+				ret = lcd_extern_cmd_multi_id(ext_driver, table[i + 2]);
+				if (ret)
+					goto power_cmd_dynamic_i2c_next;
+
+				i2c_addr = ext_config->i2c_addr3;
+				temp = (table[i + 3] << 4) | (2 << 0);
+				if (temp == LCD_EXT_CMD_TYPE_CMD3_BIN2)
+					lcd_extern_init_reg_check2(i2c_bus,
+							   i2c_addr,
+							   temp,
+							   &table[i + 4],
+							   size - 2);
+				else
+					lcd_extern_init_reg_check(i2c_bus,
+							   i2c_addr,
+							   temp,
+							   &table[i + 4],
+							   size - 2);
+
+				if (check_state[2] == 1)
+					goto power_cmd_dynamic_i2c_next;
+				ret = aml_lcd_extern_i2c_write(i2c_bus,
+							       i2c_addr,
+							       &table[i + 4],
+							       size - 2);
+				if (ret)
+					goto power_cmd_dynamic_err;
+			} else if (type == LCD_EXT_CMD_TYPE_CMD4_MULTI) {
+				if (!ext_driver)
+					goto power_cmd_dynamic_i2c_next;
+
+				ret = lcd_extern_cmd_multi_id(ext_driver, table[i + 2]);
+				if (ret)
+					goto power_cmd_dynamic_i2c_next;
+
+				i2c_addr = ext_config->i2c_addr4;
+				temp = (table[i + 3] << 4) | (3 << 0);
+				if (temp == LCD_EXT_CMD_TYPE_CMD4_BIN2)
+					lcd_extern_init_reg_check2(i2c_bus,
+							   i2c_addr,
+							   temp,
+							   &table[i + 4],
+							   size - 2);
+				else
+					lcd_extern_init_reg_check(i2c_bus,
+							   i2c_addr,
+							   temp,
+							   &table[i + 4],
+							   size - 2);
+
+				if (check_state[3] == 1)
+					goto power_cmd_dynamic_i2c_next;
+				ret = aml_lcd_extern_i2c_write(i2c_bus,
+							       i2c_addr,
+							       &table[i + 4],
+							       size - 2);
+				if (ret)
+					goto power_cmd_dynamic_err;
 			} else if (type == LCD_EXT_CMD_TYPE_CMD_DELAY) {
 				ret = aml_lcd_extern_i2c_write(ext_config->i2c_bus,
 					ext_config->i2c_addr,
-					&table[i+2], (cmd_size-1));
-				if (table[i+1+cmd_size] > 0)
-					mdelay(table[i+1+cmd_size]);
+					&table[i+2], (size-1));
+				if (ret)
+					goto power_cmd_dynamic_err;
+				if (table[i+1+size] > 0)
+					mdelay(table[i+1+size]);
 			} else if (type == LCD_EXT_CMD_TYPE_CMD2_DELAY) {
 				ret = aml_lcd_extern_i2c_write(ext_config->i2c_bus,
 					ext_config->i2c_addr2,
-					&table[i+2], (cmd_size - 1));
-				if (table[i+1+cmd_size] > 0)
-					mdelay(table[i+1+cmd_size]);
+					&table[i+2], (size-1));
+				if (ret)
+					goto power_cmd_dynamic_err;
+				if (table[i+1+size] > 0)
+					mdelay(table[i+1+size]);
+			} else if (type == LCD_EXT_CMD_TYPE_CMD3_DELAY) {
+				ret = aml_lcd_extern_i2c_write(ext_config->i2c_bus,
+					ext_config->i2c_addr3,
+					&table[i+2], (size-1));
+				if (ret)
+					goto power_cmd_dynamic_err;
+				if (table[i+1+size] > 0)
+					mdelay(table[i+1+size]);
+			} else if (type == LCD_EXT_CMD_TYPE_CMD4_DELAY) {
+				ret = aml_lcd_extern_i2c_write(ext_config->i2c_bus,
+					ext_config->i2c_addr4,
+					&table[i+2], (size - 1));
+				if (ret)
+					goto power_cmd_dynamic_err;
+				if (table[i+1+size] > 0)
+					mdelay(table[i+1+size]);
 			} else {
 				EXTERR("%s: %s(%d): type 0x%02x invalid\n",
 					__func__, ext_config->name,
 					ext_config->index, type);
 			}
 power_cmd_dynamic_i2c_next:
-			i += (cmd_size + 2);
+			i += (size + 2);
 			step++;
 		}
 		break;
 	case LCD_EXTERN_SPI:
 		while ((i + 1) < max_len) {
 			type = table[i];
+			size = table[i+1];
 			if (type == LCD_EXT_CMD_TYPE_END)
 				break;
 			if (lcd_debug_print_flag) {
-				EXTPR("%s: step %d: type=0x%02x, cmd_size=%d\n",
-					__func__, step, type, table[i+1]);
+				EXTPR("%s: step %d: type=0x%02x, size=%d\n",
+					__func__, step, type, size);
 			}
-			cmd_size = table[i+1];
-			if (cmd_size == 0)
+			if (size == 0)
 				goto power_cmd_dynamic_spi_next;
-			if ((i + 2 + cmd_size) > max_len)
+			if ((i + 2 + size) > max_len)
 				break;
 
 			if (type == LCD_EXT_CMD_TYPE_NONE) {
 				/* do nothing */
 			} else if (type == LCD_EXT_CMD_TYPE_GPIO) {
-				if (cmd_size < 2) {
-					EXTERR("step %d: invalid cmd_size %d for GPIO\n",
-						step, cmd_size);
+				if (size < 2) {
+					EXTERR("step %d: invalid size %d for GPIO\n",
+						step, size);
 					goto power_cmd_dynamic_spi_next;
 				}
 				aml_lcd_extern_gpio_set(table[i+2], table[i+3]);
-				if (cmd_size > 2) {
+				if (size > 2) {
 					if (table[i+4] > 0)
 						mdelay(table[i+4]);
 				}
 			} else if (type == LCD_EXT_CMD_TYPE_DELAY) {
 				delay_ms = 0;
-				for (j = 0; j < cmd_size; j++)
+				for (j = 0; j < size; j++)
 					delay_ms += table[i+2+j];
 				if (delay_ms > 0)
 					mdelay(delay_ms);
 			} else if ((type == LCD_EXT_CMD_TYPE_CMD) ||
 				   (type == LCD_EXT_CMD_TYPE_CMD_BIN)) {
-				ret = lcd_extern_spi_write(&table[i+2], cmd_size);
+				ret = lcd_extern_spi_write(&table[i+2], size);
+				if (ret)
+					goto power_cmd_dynamic_err;
 			} else if (type == LCD_EXT_CMD_TYPE_CMD_DELAY) {
-				ret = lcd_extern_spi_write(&table[i+2], (cmd_size-1));
-				if (table[i+1+cmd_size] > 0)
-					mdelay(table[i+1+cmd_size]);
+				ret = lcd_extern_spi_write(&table[i+2], (size-1));
+				if (ret)
+					goto power_cmd_dynamic_err;
+				if (table[i+1+size] > 0)
+					mdelay(table[i+1+size]);
 			} else {
 				EXTERR("%s: %s(%d): type 0x%02x invalid\n",
 					__func__, ext_config->name,
 					ext_config->index, type);
 			}
 power_cmd_dynamic_spi_next:
-			i += (cmd_size + 2);
+			i += (size + 2);
 			step++;
 		}
 		break;
@@ -313,7 +736,10 @@ power_cmd_dynamic_spi_next:
 		break;
 	}
 
-	return ret;
+	return 0;
+
+power_cmd_dynamic_err:
+	return -1;
 }
 
 static int lcd_extern_power_cmd_fixed_size(unsigned char *table, int flag)
@@ -358,25 +784,67 @@ static int lcd_extern_power_cmd_fixed_size(unsigned char *table, int flag)
 				if (delay_ms > 0)
 					mdelay(delay_ms);
 			} else if ((type == LCD_EXT_CMD_TYPE_CMD) ||
-				   (type == LCD_EXT_CMD_TYPE_CMD_BIN)) {
+				   (type == LCD_EXT_CMD_TYPE_CMD_BIN) ||
+				   (type == LCD_EXT_CMD_TYPE_CMD_BIN_DATA)) {
 				ret = aml_lcd_extern_i2c_write(ext_config->i2c_bus,
 					ext_config->i2c_addr,
 					&table[i+1], (cmd_size-1));
+				if (ret)
+					goto power_cmd_fixed_err;
 			} else if ((type == LCD_EXT_CMD_TYPE_CMD2) ||
-				   (type == LCD_EXT_CMD_TYPE_CMD2_BIN)) {
+				   (type == LCD_EXT_CMD_TYPE_CMD2_BIN) ||
+				   (type == LCD_EXT_CMD_TYPE_CMD2_BIN_DATA)) {
 				ret = aml_lcd_extern_i2c_write(ext_config->i2c_bus,
 					ext_config->i2c_addr2,
 					&table[i+1], (cmd_size-1));
+				if (ret)
+					goto power_cmd_fixed_err;
+			} else if ((type == LCD_EXT_CMD_TYPE_CMD3) ||
+				   (type == LCD_EXT_CMD_TYPE_CMD3_BIN) ||
+				   (type == LCD_EXT_CMD_TYPE_CMD3_BIN_DATA)) {
+				ret = aml_lcd_extern_i2c_write(ext_config->i2c_bus,
+					ext_config->i2c_addr3,
+					&table[i+1], (cmd_size-1));
+				if (ret)
+					goto power_cmd_fixed_err;
+			} else if ((type == LCD_EXT_CMD_TYPE_CMD4) ||
+				   (type == LCD_EXT_CMD_TYPE_CMD4_BIN) ||
+				   (type == LCD_EXT_CMD_TYPE_CMD4_BIN_DATA)) {
+				ret = aml_lcd_extern_i2c_write(ext_config->i2c_bus,
+					ext_config->i2c_addr4,
+					&table[i+1], (cmd_size-1));
+				if (ret)
+					goto power_cmd_fixed_err;
 			} else if (type == LCD_EXT_CMD_TYPE_CMD_DELAY) {
 				ret = aml_lcd_extern_i2c_write(ext_config->i2c_bus,
 					ext_config->i2c_addr,
 					&table[i+1], (cmd_size-2));
+				if (ret)
+					goto power_cmd_fixed_err;
 				if (table[i+cmd_size-1] > 0)
 					mdelay(table[i+cmd_size-1]);
 			} else if (type == LCD_EXT_CMD_TYPE_CMD2_DELAY) {
 				ret = aml_lcd_extern_i2c_write(ext_config->i2c_bus,
 					ext_config->i2c_addr2,
 					&table[i+1], (cmd_size-2));
+				if (ret)
+					goto power_cmd_fixed_err;
+				if (table[i+cmd_size-1] > 0)
+					mdelay(table[i+cmd_size-1]);
+			} else if (type == LCD_EXT_CMD_TYPE_CMD3_DELAY) {
+				ret = aml_lcd_extern_i2c_write(ext_config->i2c_bus,
+					ext_config->i2c_addr3,
+					&table[i+1], (cmd_size-2));
+				if (ret)
+					goto power_cmd_fixed_err;
+				if (table[i+cmd_size-1] > 0)
+					mdelay(table[i+cmd_size-1]);
+			} else if (type == LCD_EXT_CMD_TYPE_CMD4_DELAY) {
+				ret = aml_lcd_extern_i2c_write(ext_config->i2c_bus,
+					ext_config->i2c_addr4,
+					&table[i+1], (cmd_size-2));
+				if (ret)
+					goto power_cmd_fixed_err;
 				if (table[i+cmd_size-1] > 0)
 					mdelay(table[i+cmd_size-1]);
 			} else {
@@ -414,8 +882,12 @@ static int lcd_extern_power_cmd_fixed_size(unsigned char *table, int flag)
 			} else if ((type == LCD_EXT_CMD_TYPE_CMD) ||
 				   (type == LCD_EXT_CMD_TYPE_CMD_BIN)) {
 				ret = lcd_extern_spi_write(&table[i+1], (cmd_size-1));
+				if (ret)
+					goto power_cmd_fixed_err;
 			} else if (type == LCD_EXT_CMD_TYPE_CMD_DELAY) {
 				ret = lcd_extern_spi_write(&table[i+1], (cmd_size-2));
+				if (ret)
+					goto power_cmd_fixed_err;
 				if (table[i+cmd_size-1] > 0)
 					mdelay(table[i+cmd_size-1]);
 			} else {
@@ -434,7 +906,10 @@ static int lcd_extern_power_cmd_fixed_size(unsigned char *table, int flag)
 		break;
 	}
 
-	return ret;
+	return 0;
+
+power_cmd_fixed_err:
+	return -1;
 }
 
 static int lcd_extern_power_ctrl(int flag)
@@ -496,7 +971,7 @@ static int lcd_extern_power_on(void)
 {
 	int ret;
 
-	aml_lcd_extern_pinmux_set(1);
+	aml_lcd_extern_pinmux_set(ext_config, 1);
 	ret = lcd_extern_power_ctrl(1);
 	return ret;
 }
@@ -506,7 +981,7 @@ static int lcd_extern_power_off(void)
 	int ret;
 
 	ret = lcd_extern_power_ctrl(0);
-	aml_lcd_extern_pinmux_set(0);
+	aml_lcd_extern_pinmux_set(ext_config, 0);
 
 	return ret;
 }
@@ -539,7 +1014,7 @@ int aml_lcd_extern_default_probe(struct aml_lcd_extern_driver_s *ext_drv)
 
 	ext_config = ext_drv->config;
 	ret = lcd_extern_driver_update(ext_drv);
-
+	ext_driver = ext_drv;
 	if (lcd_debug_print_flag)
 		EXTPR("%s: %d\n", __func__, ret);
 	return ret;

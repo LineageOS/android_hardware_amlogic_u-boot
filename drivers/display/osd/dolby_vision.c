@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * drivers/display/dolby_vision.c
+ * drivers/display/osd/dolby_vision.c
  *
- * Copyright (C) 2018 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * Author: AMLOGIC dolby_vision driver
- *
-*/
-
+ */
 
 #include <common.h>
 #include <asm/arch/io.h>
@@ -53,7 +41,7 @@ static unsigned int dolby_vision_target_max[3][3] = {
 	{ 600, 1000, 100 },  /* SDR =>  DOVI/HDR/SDR */
 };
 static unsigned int dolby_vision_target_graphics_max[3] = {
-	300, 300, 100
+	300, 375, 100
 }; /* DOVI/HDR/SDR */
 
 /* 0: video priority 1: graphic priority */
@@ -65,6 +53,9 @@ static unsigned int vinfo_duration_num = 60;
 static unsigned int vinfo_field_height = 1080;
 static bool dolby_vision_on;
 static char *dolby_status;
+
+static bool dv_fw_valid = true;
+
 #define COEFF_NORM(a) ((int)((((a) * 2048.0) + 1) / 2))
 #define MATRIX_5x3_COEF_SIZE 24
 
@@ -216,7 +207,10 @@ int is_dolby_enable(void)
 	if (!dolby_status)
 		dolby_status = getenv("dolby_status");
 
-	printf("dolby_status %s\n", dolby_status);
+	printf("dolby_status %s %d\n", dolby_status, dv_fw_valid);
+
+	if (!dv_fw_valid || !dolby_status)
+		return 0;
 	if (!strcmp(dolby_status, DOLBY_VISION_SET_STD) ||
 		!strcmp(dolby_status, DOLBY_VISION_SET_LL_YUV) ||
 		!strcmp(dolby_status, DOLBY_VISION_SET_LL_RGB))
@@ -229,6 +223,9 @@ bool request_ll_mode(void)
 	if (!dolby_status)
 		dolby_status = getenv("dolby_status");
 
+	if (!dolby_status)
+		return false;
+
 	if (!strcmp(dolby_status, DOLBY_VISION_SET_LL_RGB) ||
 		!strcmp(dolby_status, DOLBY_VISION_SET_LL_YUV)) {
 		printf("request LL mode\n");
@@ -240,7 +237,8 @@ bool check_dolby_vision_on(void)
 {
 	if ((get_cpu_id().family_id == MESON_CPU_MAJOR_ID_G12A) ||
 		(get_cpu_id().family_id == MESON_CPU_MAJOR_ID_G12B) ||
-		(get_cpu_id().family_id == MESON_CPU_MAJOR_ID_SM1)) {
+		(get_cpu_id().family_id == MESON_CPU_MAJOR_ID_SM1) ||
+		(get_cpu_id().family_id == MESON_CPU_MAJOR_ID_TM2)) {
 		if (READ_VPP_REG(DOLBY_CORE3_SWAP_CTRL0) & 0x1)
 			return true;
 	}
@@ -265,7 +263,7 @@ static int check_tv_has_changed(struct hdmitx_dev* hdmitx_device)
 
 static int check_tv_hpd_status(struct hdmitx_dev* hdmitx_device)
 {
-	return hdmitx_device->HWOp.get_hpd_state();
+	return hdmitx_get_hpd_state_ext();
 }
 
 
@@ -431,12 +429,47 @@ static int check_tv_dv_mode(struct hdmitx_dev *hdmitx_device)
 }
 #endif
 
+/*true: attr match with dv_moder*/
+/*false: attr not match with dv_mode*/
+static bool is_attr_match(void)
+{
+	char *attr = getenv("colorattribute");
+
+	/*two case use std mode: */
+	/*1.user not requeset LL mode*/
+	/*2.user request LL mode but sink not support LL mode*/
+	if (dovi_mode.dv_rgb_444_8bit &&
+		(!request_ll_mode() || dovi_mode.ll_ycbcr_422_12bit == 0)) { /*STD*/
+		if (strncmp(attr, "444,8bit", strlen("444,8bit"))) {
+			printf("expect output DV, but attr is %s\n", attr);
+			return false;
+		}
+	} else if (dovi_mode.ll_ycbcr_422_12bit) { /*LL YUV*/
+		if (strncmp(attr, "422,12bit", strlen("422,12bit"))) {
+			printf("expect output LL YUV, but attr is %s\n", attr);
+			dovi_setting.dst_format = FORMAT_SDR;
+			return false;
+		}
+	} else if (dovi_mode.ll_rgb_444_10bit) {  /*LL RGB*/
+		if (strncmp(attr, "444,10bit", strlen("444,10bit"))) {
+			printf("expect output LL RGB, but attr is %s\n", attr);
+			dovi_setting.dst_format = FORMAT_SDR;
+			return false;
+		}
+	}
+	return true;
+}
 static int check_tv_support(struct hdmitx_dev *hdmitx_device)
 {
 	if (check_tv_support_dv(hdmitx_device)) {
-		dovi_setting.dst_format = FORMAT_DOVI;
-		printf("output dovi mode: mode is : %s  attr: %s\n",
-			getenv("outputmode"), getenv("colorattribute"));
+		if (is_attr_match()) {
+			dovi_setting.dst_format = FORMAT_DOVI;
+			printf("output dovi mode: mode is : %s  attr: %s\n",
+				getenv("outputmode"), getenv("colorattribute"));
+		} else {
+			dovi_setting.dst_format = FORMAT_SDR;
+			printf("attr is not match, change to output SDR\n");
+		}
 	} else if (check_tv_support_hdr(hdmitx_device)) {
 		dovi_setting.dst_format = FORMAT_HDR10;
 		printf("output hdr mode: mode is : %s  attr: %s\n",
@@ -508,21 +541,22 @@ static void dolby_vision_get_vinfo(struct hdmitx_dev *hdmitx_device)
 
 }
 
-static void dolby_vision_parse(struct hdmitx_dev *hdmitx_device)
+static int dolby_vision_parse(struct hdmitx_dev *hdmitx_device)
 {
-	enum signal_format_e src_format = FORMAT_SDR;
-	enum signal_format_e dst_format = dovi_setting.dst_format;
+	enum signal_format_enum src_format = FORMAT_SDR;
+	enum signal_format_enum dst_format = dovi_setting.dst_format;
 	unsigned int graphic_min = 50;
 	unsigned int graphic_max = 100;
 	unsigned int target_max = 100;
 	unsigned int w = 3840;
 	unsigned int h = 2160;
+	int ret = 0;
 
 	dolby_vision_get_vinfo(hdmitx_device);
 	dovi_setting.vout_width = vinfo_width;
 	dovi_setting.vout_height= vinfo_height;
 	dovi_setting.g_bitdepth = 8;
-	dovi_setting.g_format = GF_SDR_RGB;
+	dovi_setting.g_format = G_SDR_RGB;
 	dovi_setting.video_width = w << 16;
 	dovi_setting.video_height = h << 16;
 
@@ -567,7 +601,7 @@ static void dolby_vision_parse(struct hdmitx_dev *hdmitx_device)
 		(dst_format >= 0 && dst_format <= 2))
 		target_max = dolby_vision_target_max[src_format][dst_format];
 
-	DV_func.control_path(
+	ret = control_path(
 		src_format, dst_format,
 		NULL, 0,
 		NULL, 0,
@@ -579,6 +613,7 @@ static void dolby_vision_parse(struct hdmitx_dev *hdmitx_device)
 		target_max * 10000, 1,
 		NULL,
 		&dovi_setting);
+	return ret;
 }
 
 static bool need_skip_cvm(unsigned int is_graphic) {
@@ -1013,7 +1048,7 @@ int apply_stb_core_settings(void)
 	if (dovi_setting.dst_format == FORMAT_INVALID)
 		return 0;
 
-	printf("apply_stb_core_settings\n");
+	printf("%s\n", __func__);
 	if (dovi_setting.dst_format == FORMAT_DOVI) {
 		if (dovi_setting.dovi_ll_enable) {
 			if (dovi_setting.diagnostic_enable) {
@@ -1044,9 +1079,9 @@ int apply_stb_core_settings(void)
 
 static int  enable_dolby_vision(void)
 {
-	printf("enable_dolby_vision\n");
-	if (is_meson_g12()) {
-		hdr_func(OSD1_HDR, HDR_OFF);
+	printf("%s\n", __func__);
+	if (is_meson_g12() || is_meson_tm2_stbmode()) {
+		hdr_func(OSD1_HDR, HDR_BYPASS);
 
 		/*enable core3*/
 		WRITE_VPP_REG_BITS(VPP_DOLBY_CTRL, 1, 3, 1);
@@ -1107,50 +1142,46 @@ static int  enable_dolby_vision(void)
 static int prepare_drm_pkt(struct master_display_info_s *data,
 	struct dovi_setting_s *setting, const struct hdmitx_dev *hdmitx_device)
 {
-	struct hdr_10_infoframe_s *p_hdr;
-	p_hdr = &(setting->hdr_info);
+	struct hdr10_infoframe *p_hdr;
 
+	p_hdr = &setting->hdr_info;
 	if (!data || !hdmitx_device || !setting)
 		return -1;
 
 	data->features = (1 << 29) | (5 << 26) | (0 << 25) | (1 << 24)
 			| (9 << 16) | (0x10 << 8) | (10 << 0);
-	data->primaries[0][0] =
-		(p_hdr->display_primaries_x_1_MSB << 8)
-		| p_hdr->display_primaries_x_1_LSB;
-	data->primaries[0][1] =
-		(p_hdr->display_primaries_y_1_MSB << 8)
-		| p_hdr->display_primaries_y_1_LSB;
-	data->primaries[1][0] =
-		(p_hdr->display_primaries_x_2_MSB << 8)
-		| p_hdr->display_primaries_x_2_LSB;
-	data->primaries[1][1] =
-		(p_hdr->display_primaries_y_2_MSB << 8)
-		| p_hdr->display_primaries_y_2_LSB;
-	data->primaries[2][0] =
-		(p_hdr->display_primaries_x_0_MSB << 8)
-		| p_hdr->display_primaries_x_0_LSB;
-	data->primaries[2][1] =
-		(p_hdr->display_primaries_y_0_MSB << 8)
-		| p_hdr->display_primaries_y_0_LSB;
-	data->white_point[0] =
-		(p_hdr->white_point_x_MSB << 8)
-		| p_hdr->white_point_x_LSB;
-	data->white_point[1] =
-		(p_hdr->white_point_y_MSB << 8)
-		| p_hdr->white_point_y_LSB;
+
+	/* ko return primaries in RGB order, uboot send pkt in RGB order, */
+	/* to keep same with kernel*/
+	data->primaries[0][0] = (p_hdr->primaries_x_0_msb << 8)
+	| p_hdr->primaries_x_0_lsb;
+	data->primaries[0][1] = (p_hdr->primaries_y_0_msb << 8)
+	| p_hdr->primaries_y_0_lsb;
+	data->primaries[1][0] = (p_hdr->primaries_x_1_msb << 8)
+	| p_hdr->primaries_x_1_lsb;
+	data->primaries[1][1] = (p_hdr->primaries_y_1_msb << 8)
+	| p_hdr->primaries_y_1_lsb;
+	data->primaries[2][0] = (p_hdr->primaries_x_2_msb << 8)
+		| p_hdr->primaries_x_2_lsb;
+	data->primaries[2][1] = (p_hdr->primaries_y_2_msb << 8)
+		| p_hdr->primaries_y_2_lsb;
+	data->white_point[0] = (p_hdr->white_point_x_msb << 8)
+		| p_hdr->white_point_x_lsb;
+	data->white_point[1] = (p_hdr->white_point_y_msb << 8)
+		| p_hdr->white_point_y_lsb;
 	data->luminance[0] =
-		(p_hdr->max_display_mastering_luminance_MSB << 8)
-		| p_hdr->max_display_mastering_luminance_LSB;
+		(p_hdr->max_display_mastering_lum_msb << 8)
+		| p_hdr->max_display_mastering_lum_lsb;
 	data->luminance[1] =
-		(p_hdr->min_display_mastering_luminance_MSB << 8)
-		| p_hdr->min_display_mastering_luminance_LSB;
+		(p_hdr->min_display_mastering_lum_msb << 8)
+		| p_hdr->min_display_mastering_lum_lsb;
+
 	data->max_content =
-		(p_hdr->max_content_light_level_MSB << 8)
-		| p_hdr->max_content_light_level_LSB;
+		(p_hdr->max_content_light_level_msb << 8)
+		| p_hdr->max_content_light_level_lsb;
 	data->max_frame_average =
-		(p_hdr->max_frame_average_light_level_MSB << 8)
-		| p_hdr->max_frame_average_light_level_LSB;
+		(p_hdr->max_frame_avg_light_level_msb << 8)
+		| p_hdr->max_frame_avg_light_level_lsb;
 	return 0;
 }
 
@@ -1161,30 +1192,30 @@ static int prepare_vsif_pkt(struct dv_vsif_para *vsif,
 			return -1;
 	vsif->vers.ver2.low_latency = setting->dovi_ll_enable;
 	vsif->vers.ver2.dobly_vision_signal = 1;
-	if (hdmitx_device->RXCap.dv_info.sup_backlight_control
-		&& (setting->ext_md.available_level_mask
-		& EXT_MD_AVAIL_LEVEL_2)) {
+	if (hdmitx_device->RXCap.dv_info.sup_backlight_control &&
+		(setting->ext_md.avail_level_mask &
+		EXT_MD_LEVEL_2)) {
 		vsif->vers.ver2.backlt_ctrl_MD_present = 1;
 		vsif->vers.ver2.eff_tmax_PQ_hi =
-			setting->ext_md.level_2.target_max_PQ_hi & 0xf;
+			setting->ext_md.level_2.target_max_pq_h & 0xf;
 			vsif->vers.ver2.eff_tmax_PQ_low =
-			setting->ext_md.level_2.target_max_PQ_lo;
+			setting->ext_md.level_2.target_max_pq_l;
 	} else {
 		vsif->vers.ver2.backlt_ctrl_MD_present = 0;
 		vsif->vers.ver2.eff_tmax_PQ_hi = 0;
 		vsif->vers.ver2.eff_tmax_PQ_low = 0;
 	}
 
-	if (setting->dovi_ll_enable
-		&& (setting->ext_md.available_level_mask
-		& EXT_MD_AVAIL_LEVEL_255)) {
+	if (setting->dovi_ll_enable &&
+		(setting->ext_md.avail_level_mask &
+		EXT_MD_LEVEL_255)) {
 		vsif->vers.ver2.auxiliary_MD_present = 1;
 		vsif->vers.ver2.auxiliary_runmode =
-			setting->ext_md.level_255.dm_run_mode;
+			setting->ext_md.level_255.run_mode;
 		vsif->vers.ver2.auxiliary_runversion =
-			setting->ext_md.level_255.dm_run_version;
+			setting->ext_md.level_255.run_version;
 		vsif->vers.ver2.auxiliary_debug0 =
-			setting->ext_md.level_255.dm_debug0;
+			setting->ext_md.level_255.dm_debug_0;
 	} else {
 		vsif->vers.ver2.auxiliary_MD_present = 0;
 		vsif->vers.ver2.auxiliary_runmode = 0;
@@ -1194,6 +1225,13 @@ static int prepare_vsif_pkt(struct dv_vsif_para *vsif,
 	return 0;
 }
 
+static const char *output_str[4] = {
+	"DOVI",
+	"HDR10",
+	"SDR",
+	"DOVI_LL"
+};
+
 void send_hdmi_pkt(void)
 {
 	struct dv_vsif_para vsif;
@@ -1202,7 +1240,11 @@ void send_hdmi_pkt(void)
 	if (!is_dolby_enable())
 		return;
 
-	printf("apply_stb_core_settings\n");
+	printf("send hdmi pkt %d [%s] dovi_setting.dst_format = %d\n",
+		dovi_setting.dst_format,
+		(dovi_setting.dst_format >= 0 && dovi_setting.dst_format < 4) ?
+		output_str[dovi_setting.dst_format] : "NULL",
+		dovi_setting.dst_format);
 
 	if (dovi_setting.dst_format == FORMAT_DOVI) {
 		memset(&vsif, 0, sizeof(vsif));
@@ -1254,18 +1296,31 @@ void dolby_vision_process(void)
 	}
 	if (dovi_setting.dst_format == FORMAT_INVALID) {
 		printf("dolby_vision_process: dst_format = FORMAT_INVALID\n");
+		setenv("dolby_vision_on", "0");
+		run_command("saveenv", 0);
 		return;
 	}
-	dolby_vision_parse(&hdmitx_device);
-	apply_stb_core_settings();
-	enable_dolby_vision();
+	if (dolby_vision_parse(&hdmitx_device) == 0) {
+		apply_stb_core_settings();
+		enable_dolby_vision();
+	} else {
+		printf("dolby_vision_process: control path failed\n");
+		dovi_setting.dst_format = FORMAT_INVALID;
+		dv_fw_valid = false;
+		setenv("dolby_vision_on", "0");
+		run_command("saveenv", 0);
+		return;
+	}
 	/*dv send hdmi vsif after hdmi set mode*/
 	/* so we add another cmd to send this hdmi package solely*/
 }
 void dolbyvision_dump_setting() {
 	int i;
 	uint32_t *p;
-
+	if (!is_dolby_enable()) {
+		printf("dv is disabled\n");
+		return;
+	}
 	printf("core2\n");
 	p = (uint32_t *)&dovi_setting.dm_reg2;
 	for (i = 0; i < 24; i++)
@@ -1282,27 +1337,27 @@ void dolbyvision_dump_setting() {
 			i, READ_VPP_REG(i));
 
 	printf("\ncore2lut\n");
-	p = (uint32_t *)&dovi_setting.dm_lut2.TmLutI;
+	p = (uint32_t *)&dovi_setting.dm_lut2.tm_lut_i;
 	for (i = 0; i < 64; i++)
 		printf("%08x, %08x, %08x, %08x\n",
 			p[i*4+3], p[i*4+2], p[i*4+1], p[i*4]);
 	printf("\n");
-	p = (uint32_t *)&dovi_setting.dm_lut2.TmLutS;
+	p = (uint32_t *)&dovi_setting.dm_lut2.tm_lut_s;
 	for (i = 0; i < 64; i++)
 		printf("%08x, %08x, %08x, %08x\n",
 			p[i*4+3], p[i*4+2], p[i*4+1], p[i*4]);
 	printf("\n");
-	p = (uint32_t *)&dovi_setting.dm_lut2.SmLutI;
+	p = (uint32_t *)&dovi_setting.dm_lut2.sm_lut_i;
 	for (i = 0; i < 64; i++)
 		printf("%08x, %08x, %08x, %08x\n",
 			p[i*4+3], p[i*4+2], p[i*4+1], p[i*4]);
 	printf("\n");
-	p = (uint32_t *)&dovi_setting.dm_lut2.SmLutS;
+	p = (uint32_t *)&dovi_setting.dm_lut2.sm_lut_s;
 	for (i = 0; i < 64; i++)
 		printf("%08x, %08x, %08x, %08x\n",
 			p[i*4+3], p[i*4+2], p[i*4+1], p[i*4]);
 	printf("\n");
-	p = (uint32_t *)&dovi_setting.dm_lut2.G2L;
+	p = (uint32_t *)&dovi_setting.dm_lut2.g_2_l;
 	for (i = 0; i < 64; i++)
 		printf("%08x, %08x, %08x, %08x\n",
 			p[i*4+3], p[i*4+2], p[i*4+1], p[i*4]);

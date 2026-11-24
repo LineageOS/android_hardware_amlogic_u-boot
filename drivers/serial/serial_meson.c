@@ -1,33 +1,11 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * drivers/serial/serial_meson.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
-/*******************************************************************
- *
- *  Copyright C 2010 by Amlogic, Inc. All Rights Reserved.
- *
- *  Description: Serial driver.
- *
- *  Author: Jerry Yu
- *  Created: 2009-3-12
- *
- *******************************************************************/
 
 #include <config.h>
 #include <common.h>
@@ -44,7 +22,7 @@ int serial_set_pin_port(unsigned long port_base);
 static void serial_putc_port (unsigned long port_base,const char c);
 
 //static unsigned port_base_addrs[]={UART_PORT_0,UART_PORT_1};
-#if 0 // due to errror
+#if 0 // due to error
 static void serial_clr_err (unsigned port_base)
 {
     /* write to the register */
@@ -55,7 +33,7 @@ static void serial_clr_err (unsigned port_base)
 #endif
 
 /*
- * Sets baudarate
+ * Sets baud rate
  */
 static void serial_setbrg_port (unsigned long port_base)
 {
@@ -170,7 +148,7 @@ static void serial_reset_port(unsigned long port_base) {
 }
 
 /*
- * Intialise the serial port with given baudrate
+ * Initialise the serial port with given baudrate
  */
 
 static int serial_init_port (unsigned long port_base)
@@ -216,6 +194,8 @@ static int serial_init_port (unsigned long port_base)
 static void serial_putc_port (unsigned long port_base,const char c)
 {
 
+//#ifndef CONFIG_SILENT_CONSOLE
+#ifndef CONFIG_AML_PRODUCT_MODE
     if (c == '\n')
         serial_putc_port(port_base,'\r');
 
@@ -227,6 +207,7 @@ static void serial_putc_port (unsigned long port_base,const char c)
 #if !defined (CONFIG_VLSI_EMULATOR)
     while (!(readl(P_UART_STATUS(port_base)) & UART_STAT_MASK_TFIFO_EMPTY)) ;
 #endif //CONFIG_VLSI_EMULATOR
+#endif
 
 }
 
@@ -251,6 +232,8 @@ static int serial_getc_port (unsigned long port_base)
 {
     unsigned char ch;
 
+//#ifndef CONFIG_SILENT_CONSOLE
+#ifndef CONFIG_AML_PRODUCT_MODE
     /* Wait till character is placed in fifo */
 	while ((readl(P_UART_STATUS(port_base)) & UART_STAT_MASK_RFIFO_CNT) == 0) ;
 	ch = readl(P_UART_RFIFO(port_base)) & 0x00ff;
@@ -262,8 +245,11 @@ static int serial_getc_port (unsigned long port_base)
 
     }
 
-
     return ((int)ch);
+#else
+    ch = 0;
+    return ((int)ch);
+#endif
 
 }
 

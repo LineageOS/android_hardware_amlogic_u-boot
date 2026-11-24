@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * drivers/mtd/nand/amlogic_mtd/aml_nand.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include <common.h>
 #include <environment.h>
@@ -30,8 +18,9 @@ Description:
 #include <asm/cpu_id.h>
 
 #include "aml_mtd.h"
+#define AML_NAND_DEBUG	0
 
-#if  0
+#if  AML_NAND_DEBUG
 #define aml_nand_debug(a...) \
 	{ printk("%s()[%s,%d]",__func__,__FILE__,__LINE__); printk(a); }
 #else
@@ -314,7 +303,7 @@ int8_t aml_nand_get_20nm_OTP_value(struct aml_nand_chip *aml_chip,
 			break;
 	}
 	if (check_flag) {
-		printk("%s %d 20nm flash default vaule abnormal,chip[%d]\n",
+		printf("%s %d 20nm flash default value abnormal,chip[%d]\n",
 			__func__, __LINE__, chipnr);
 		BUG();
 	} else {
@@ -394,7 +383,7 @@ for (j = 0; j < aml_chip->new_nand_info.read_rety_info.retry_cnt; j++)
 	}
 	for (i = 0;i < 32; i++)
 		if (retry_value_sta[i] == 0) {
-			printk("  chip[%d] flash %d vaule abnormal not safe\n",
+			printf("  chip[%d] flash %d value abnormal not safe\n",
 				chipnr, i);
 			return 1;
 		}
@@ -629,7 +618,7 @@ int aml_nand_slcprog_1ynm_hynix(struct mtd_info *mtd,
 		aml_oob_ops.oobbuf = oob_buf;
 		op_add = next_msb_page*mtd->writesize;
 		mtd->_write_oob(mtd, op_add, &aml_oob_ops);
-		printk("Eneter 1y nm SLC mode ,must fill 0xff data into %d\n",
+		printf("Enter 1y nm SLC mode ,must fill 0xff data into %d\n",
 			next_msb_page);
 		next_msb_page++;
 	}
@@ -641,7 +630,7 @@ int aml_nand_slcprog_1ynm_hynix(struct mtd_info *mtd,
 	aml_oob_ops.oobbuf = oob_buf;
 	op_add = op_page_add*mtd->writesize;
 	error = mtd->_write_oob(mtd, op_add, &aml_oob_ops);
-	printk("Eneter 1y nm SLC mode ,write systerm data into %d\n",
+	printf("Enter 1y nm SLC mode ,write system data into %d\n",
 		op_page_add);
 	if (error) {
 		printk("blk check good but write failed: %llx, %d\n",
@@ -907,7 +896,7 @@ void aml_nand_save_read_default_value_hynix(struct mtd_info *mtd)
 for (j = 0; j < aml_chip->new_nand_info.read_rety_info.reg_cnt; j++)
 	if ((aml_chip->new_nand_info.read_rety_info.reg_default_value[i][j]<0x18)
 ||(aml_chip->new_nand_info.read_rety_info.reg_default_value[i][j] > 0xd8)) {
-		printk("%s %d def vaule abnormal not safe refuse to save!\n",
+		printf("%s %d def value abnormal not safe refuse to save!\n",
 			__func__, __LINE__);
 		return;
 	}
@@ -1793,7 +1782,7 @@ static int aml_nand_add_partition(struct aml_nand_chip *aml_chip)
 				offset = adjust_offset + start_blk *
 					mtd->erasesize;
 				error = mtd->_block_isbad(mtd, offset);
-				if (error) {
+				if (error == FACTORY_BAD_BLOCK_ERROR) {
 					pr_info("%s:%d factory bad addr=%llx\n",
 						__func__, __LINE__,
 					(uint64_t)(offset >>
@@ -1879,13 +1868,14 @@ static void inline nand_get_chip(void )
 		if (cpu_id.family_id == MESON_CPU_MAJOR_ID_G12A) {
 			if (cpu_id.chip_rev == 0xA)
 				writel(0x55555555, P_PAD_DS_REG0A);
-			else if (cpu_id.chip_rev == 0xB)
+			else if (cpu_id.chip_rev >= 0xB)
 				writel(0xFFFFFFFF, P_PAD_DS_REG0A);
 		} else
 			writel(0xFFFFFFFF, P_PAD_DS_REG0A);
 	} else if ((cpu_id.family_id == MESON_CPU_MAJOR_ID_TL1) ||
-			(cpu_id.family_id == MESON_CPU_MAJOR_ID_TM2)) {
-
+			(cpu_id.family_id == MESON_CPU_MAJOR_ID_TM2) ||
+			(cpu_id.family_id == MESON_CPU_MAJOR_ID_T5D) ||
+			(cpu_id.family_id == MESON_CPU_MAJOR_ID_T5W)) {
 		AMLNF_SET_REG_MASK(P_PAD_PULL_UP_EN_REG0, 0x1FFF);
 		AMLNF_SET_REG_MASK(P_PAD_PULL_UP_REG0,
 			((AMLNF_READ_REG(P_PAD_PULL_UP_REG0) & (~0x1FFF))
@@ -1894,7 +1884,7 @@ static void inline nand_get_chip(void )
 		AMLNF_WRITE_REG(P_PERIPHS_PIN_MUX_0, 0x11111111);
 		AMLNF_WRITE_REG(P_PERIPHS_PIN_MUX_1,
 			((AMLNF_READ_REG(P_PERIPHS_PIN_MUX_1) & (~0xFFFFF)) | 0x22222));
-		writel(0xFFFFFFFF, P_PAD_DS_REG0A);
+		writel(readl(P_PAD_DS_REG0A) | 0x3FFFFFF, P_PAD_DS_REG0A);
 	} else {
 		printk("%s() %d: cpuid 0x%x not support yet!\n",
 			__func__, __LINE__, cpu_id.family_id);
@@ -2057,7 +2047,7 @@ retry_status:
 				status[i] = (int)chip->read_byte(mtd);
 			//printk("s:%x\n", status[i]);
 			if ((read_status++ < 3) && (!(status[i] & NAND_STATUS_READY))) {
-				printk("after wirte,read %d status =%d fail\n",
+				printf("after write,read %d status =%d fail\n",
 					read_status,status[i]);
 				goto retry_status;
 			}
@@ -2742,8 +2732,8 @@ int aml_nand_write_page_raw(struct mtd_info *mtd,
 					NAND_CMD_PAGEPROG,
 					-1, -1, i);
 
-				oob_buf += nand_oob_size;
-				buf += nand_page_size;
+			oob_buf += nand_oob_size;
+			buf += nand_page_size;
 			} else {
 				error = -ENODEV;
 				goto exit;
@@ -3768,7 +3758,9 @@ int aml_nand_init(struct aml_nand_chip *aml_chip)
 	if ((cpu_id.family_id == MESON_CPU_MAJOR_ID_AXG) ||
 	    (cpu_id.family_id == MESON_CPU_MAJOR_ID_TXHD) ||
 		(cpu_id.family_id == MESON_CPU_MAJOR_ID_TL1) ||
-		(cpu_id.family_id == MESON_CPU_MAJOR_ID_TM2))
+		(cpu_id.family_id == MESON_CPU_MAJOR_ID_TM2) ||
+		(cpu_id.family_id == MESON_CPU_MAJOR_ID_T5D) ||
+		(cpu_id.family_id == MESON_CPU_MAJOR_ID_T5W))
 		aml_chip->bch_info = NAND_ECC_BCH8_1K;
 
 	chip->options = 0;

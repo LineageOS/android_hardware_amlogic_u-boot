@@ -1,35 +1,27 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * drivers/usb/gadget/v2_burning/v2_sdc_burn/optimus_sdc_burn.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include "optimus_sdc_burn_i.h"
 #include "optimus_led.h"
 #include <asm/arch/secure_apb.h>
 #include <asm/io.h>
-
+#include <emmc_partitions.h>
 #include <amlogic/aml_efuse.h>
 
 static int is_bootloader_old(void)
 {
-    int sdc_boot = is_tpl_loaded_from_ext_sdmmc();
+    if (is_tpl_loaded_from_ext_sdmmc()) return 0;
 
-    return !sdc_boot;
+    if (OPTIMUS_WORK_MODE_UDISK_PRODUCE == optimus_work_mode_get()) {
+        return !getenv_hex("usbDiskNewBoot", 0);//default old
+    }
+
+    return 0;
 }
 
 int get_burn_parts_from_img(HIMAGE hImg, ConfigPara_t* pcfgPara)
@@ -276,8 +268,8 @@ int optimus_sdc_burn_partitions(ConfigPara_t* pCfgPara, HIMAGE hImg, __hdle hUiP
         DWN_DBG("Data part num %d\n", burnNum);
     }
     if (!burnNum) {
-        DWN_ERR("Data part num is 0!!\n");
-        return __LINE__;
+        DWN_WRN("Data part num is 0!!\n");
+        /*return __LINE__;*/
     }
 
     for (i = 0; i < burnNum; i++)
@@ -301,7 +293,7 @@ int optimus_sdc_burn_media_partition(const char* mediaImgPath, const char* verif
     return optimus_burn_partition_image("media", mediaImgPath, "normal", verifyFile, 0);
 }
 
-int optimus_burn_bootlader(HIMAGE hImg)
+int optimus_burn_bootloader(HIMAGE hImg)
 {
     int rcode = 0;
     int NeedVerify = 1;
@@ -393,6 +385,7 @@ int optimus_sdc_burn_dtb_load(HIMAGE hImg)
         rc = (wrLen == itemSz) ? 0 : __LINE__;
     }
 
+	//will decrypt dt image after store init okay,so CANNOT decrypt here
     return rc;
 }
 
@@ -481,22 +474,13 @@ static int sdc_check_key_need_to_burn(const char* keyName, const int keyOverWrit
 }
 
 //burn the amlogic keys like USB_Burning_Tool
-static int sdc_burn_aml_keys(HIMAGE hImg, const int keyOverWrite)
+int sdc_burn_aml_keys(HIMAGE hImg, const int keyOverWrite, int licenseKey, int imgKey)
 {
         int rc = 0;
         const char* *keysName = NULL;
         unsigned keysNum = 0;
         const char** pCurKeysName = NULL;
         unsigned index = 0;
-
-        if (strcmp("1", getenv("usb_update")))
-            rc = run_command("aml_key_burn probe vfat sdc", 0);
-        else
-            rc = run_command("aml_key_burn probe vfat udisk", 0);
-        if (rc) {
-                DWN_ERR("Fail in probe for aml_key_burn\n");
-                return __LINE__;
-        }
 
         {
                 unsigned random32 = 0;
@@ -520,7 +504,17 @@ static int sdc_burn_aml_keys(HIMAGE hImg, const int keyOverWrite)
                 DWN_ERR("Fail to parse keys.conf, rc =%d\n", rc);
                 return __LINE__;
         }
-        DWN_MSG("keys.conf:\n");
+        if (keysNum > 0) {
+            if (strcmp("1", getenv("usb_update")))
+                rc = run_command("aml_key_burn probe vfat sdc", 0);
+            else
+                rc = run_command("aml_key_burn probe vfat udisk", 0);
+            if (rc) {
+                DWN_ERR("Fail in probe for aml_key_burn\n");
+                return __LINE__;
+            }
+            DWN_MSG("keys.conf:\n");
+        }
         for (index = 0; index < keysNum; ++index)printf("\tkey[%d]\t%s\n", index, keysName[index]) ;
 
         rc =  optimus_sdc_keysprovider_init();
@@ -576,6 +570,40 @@ static int sdc_burn_aml_keys(HIMAGE hImg, const int keyOverWrite)
                 }
         }
 
+        const char* mainTypeKey = "AML_KEY";
+        const int nrItems = get_subtype_nr(hImg, mainTypeKey);
+        for (index = 0; index < nrItems; ++index)
+        {
+            const char* keyName = NULL;
+            if (get_subtype_nm_by_index(hImg, mainTypeKey, &keyName, index)) {
+                DWN_ERR("fail in get key[%d] subtype\n", index);
+                return -__LINE__;
+            }
+            DWN_MSG("Now burn IMG key <---- [%s] ----> %d \n", keyName, index);
+            rc = sdc_check_key_need_to_burn(keyName, keyOverWrite);
+            if (rc < 0) {
+                DWN_ERR("Fail when when check stauts for key(%s)\n", keyName);
+                /*return __LINE__;*/
+            }
+            if (!rc) continue;//not need to burn this key
+
+            //1,using cmd_keysprovider to read a key to memory
+            char* keyValue = (char*)OPTIMUS_DOWNLOAD_TRANSFER_BUF_ADDR;
+            int keySz = OPTIMUS_DOWNLOAD_SLOT_SZ;//buffer size
+            rc = optimus_img_item2buf(hImg, mainTypeKey, keyName, keyValue, &keySz);
+            if (rc) {
+                DWN_ERR("Fail to get value for key[%s]\n", keyName);
+                return __LINE__;
+            }
+
+            //3, burn the key
+            rc = optimus_keysburn_onekey(keyName, (u8*)keyValue, keySz);
+            if (rc) {
+                DWN_ERR("Fail in burn the key[%s] at addr=%p, sz=%d\n", keyName, keyValue, keySz);
+                return __LINE__;
+            }
+        }
+
         rc = optimus_sdc_keysprovider_exit();
         if (rc) {
                 DWN_ERR("Fail in optimus_sdc_keysprovider_exit\n");
@@ -612,6 +640,8 @@ int optimus_burn_with_cfg_file(const char* cfgFile)
     int hasBootloader = 0;
     u64 datapartsSz = 0;
     int eraseFlag = pSdcCfgPara->custom.eraseFlash;
+	int eraseBootloader = pSdcCfgPara->custom.eraseBootloader;
+    const int usbDiskUpgrade = (OPTIMUS_WORK_MODE_UDISK_PRODUCE == optimus_work_mode_get());
 
     optimus_buf_manager_init(16*1024);
     hImg = image_open("mmc", "0", "1", cfgFile);
@@ -624,41 +654,64 @@ int optimus_burn_with_cfg_file(const char* cfgFile)
         }
     } else {//cfg path is valid aml pkg
         DWN_MSG("cfg %s is valid aml pkg\n", cfgFile);
-        ret = check_cfg_burn_parts(pSdcCfgPara);
-        if (ret) {
-            DWN_ERR("Fail in check burn parts.\n");
-            ret = __LINE__; goto _finish;
+
+        ret = parse_ini_cfg_from_item(hImg);
+        if (ITEM_NOT_EXIST == ret) {
+            ret = check_cfg_burn_parts(pSdcCfgPara);
+            if (ret) {
+                DWN_ERR("Fail in check burn parts.\n");
+                ret = __LINE__; goto _finish;
+            }
+            extern int print_sdc_burn_para(const ConfigPara_t* pCfgPara);
+            print_sdc_burn_para(pSdcCfgPara);
         }
-        extern int print_sdc_burn_para(const ConfigPara_t* pCfgPara);
-        print_sdc_burn_para(pSdcCfgPara);
         memcpy((void*)pkgPath, cfgFile, strnlen(cfgFile, 128));
     }
 
-    if (pSdcCfgPara->custom.eraseBootloader && strcmp("1", getenv("usb_update")))
+    hImg = hImg ? hImg : image_open("mmc", "0", "1", pkgPath);
+    if (!hImg) {
+        DWN_ERR("Fail to open image %s\n", pkgPath);
+        ret = __LINE__; goto _finish;
+    }
+	eraseBootloader = pSdcCfgPara->custom.eraseBootloader;
+	eraseFlag = pSdcCfgPara->custom.eraseFlash;
+	DWN_MSG("eraseBootloader %d, is old %d, %d\n",
+		eraseBootloader, is_bootloader_old(), eraseFlag);
+    if (eraseBootloader && is_bootloader_old())
     {
-        if (is_bootloader_old())
-        {
+        if (usbDiskUpgrade) {//upgrade new bootloader
+		if (optimus_burn_bootloader(hImg)) {
+			DWN_ERR("Fail in burn new bootloader from usb disk\n");
+			goto _finish;
+		}
+            setenv("usbDiskNewBoot", "1");
+            setenv("sdcburncfg", cfgFile);
+            setenv("usbDiskUpgrade", "run init_display; usb_burn $sdcburncfg");
+            setenv("preboot", "printenv usbDiskUpgrade; run usbDiskUpgrade");
+            run_command("saveenv", 0);
+        } else
+        {//sdc_burn
             DWN_MSG("To erase OLD bootloader !\n");
             ret = optimus_erase_bootloader("sdc");
             if (ret) {
                 DWN_ERR("Fail to erase bootloader\n");
                 ret = __LINE__; goto _finish;
             }
+        }
 
 #if defined(CONFIG_VIDEO_AMLLCD)
-            //axp to low power off LCD, no-charging
-            DWN_MSG("To close LCD\n");
-            ret = run_command("video dev disable", 0);
-            if (ret) {
-                printf("Fail to close back light\n");
-                /*return __LINE__;*/
-            }
+        //axp to low power off LCD, no-charging
+        DWN_MSG("To close LCD\n");
+        ret = run_command("video dev disable", 0);
+        if (ret) {
+            printf("Fail to close back light\n");
+            /*return __LINE__;*/
+        }
 #endif// #if defined(CONFIG_VIDEO_AMLLCD)
 
-            DWN_MSG("Reset to load NEW uboot from ext-mmc!\n");
-            optimus_reset(OPTIMUS_BURN_COMPLETE__REBOOT_SDC_BURN);
-            return __LINE__;//should never reach here!!
-        }
+        DWN_MSG("Reset to load NEW uboot from ext-mmc!\n");
+        optimus_reset(OPTIMUS_BURN_COMPLETE__REBOOT_SDC_BURN);
+        return __LINE__;//should never reach here!!
     }
 
     if (OPTIMUS_WORK_MODE_SDC_PRODUCE == optimus_work_mode_get()) //led not depend on image res, can init early
@@ -670,13 +723,6 @@ int optimus_burn_with_cfg_file(const char* cfgFile)
         optimus_led_show_in_process_of_burning();
     }
 
-    if (!hImg) {
-        hImg = image_open("mmc", "0", "1", pkgPath);
-        if (!hImg) {
-            DWN_ERR("Fail to open image %s\n", pkgPath);
-            ret = __LINE__; goto _finish;
-        }
-    }
     //update dtb for burning drivers
     ret = optimus_sdc_burn_dtb_load(hImg);
     if (ITEM_NOT_EXIST != ret && ret) {
@@ -704,18 +750,28 @@ int optimus_burn_with_cfg_file(const char* cfgFile)
             DWN_MSG("Disable erase as data parts size is 0\n");
     }
     if (eraseFlag && !strcmp("1", getenv("usb_update"))) {
+	char *protect_parts[] = {"env"};
         ret = optimus_storage_init(0);
         if (ret) {
             DWN_ERR("FAil in init flash for usb upgrade\n");
-            return __LINE__;
+            ret = __LINE__; goto _finish;
         }
-        ret = run_command("store erase data", 0);//erase after bootloader
+	/*ret = run_command("store erase data", 0);//erase after bootloader for usb disk*/
+	ret = _usb_burn_erase_mmc(ARRAY_SIZE(protect_parts), protect_parts);
     }
     else
         ret = optimus_storage_init(eraseFlag);
     if (ret) {
-        DWN_ERR("Fail to init stoarge for sdc burn\n");
+        DWN_ERR("Fail to init storage for sdc burn\n");
         ret = __LINE__; goto _finish;
+    }
+    if (pSdcCfgPara->custom.eraseDdrPara) {
+        extern int store_ddr_parameter_erase(void);
+        DWN_MSG("to erase ddr parameters\n");
+        if (store_ddr_parameter_erase()) {
+            DWN_ERR("Fail in erase ddr parameters\n");
+            ret = __LINE__; goto _finish;
+        }
     }
 
     optimus_progress_ui_direct_update_progress(hUiProgress, UPGRADE_STEPS_AFTER_DISK_INIT_OK);
@@ -750,30 +806,30 @@ int optimus_burn_with_cfg_file(const char* cfgFile)
     optimus_progress_ui_direct_update_progress(hUiProgress, UPGRADE_STPES_AFTER_BURN_DATA_PARTS_OK);
 
     //TO burn nandkey/securekey/efusekey
-    ret = sdc_burn_aml_keys(hImg, pSdcCfgPara->custom.keyOverwrite);
+    ret = sdc_burn_aml_keys(hImg, pSdcCfgPara->custom.keyOverwrite, 1, 1);
     if (ret) {
             DWN_ERR("Fail in sdc_burn_aml_keys\n");
             ret = __LINE__;goto _finish;
     }
 
-#if 1
     if (hasBootloader)
     {//burn bootloader
-            ret = optimus_burn_bootlader(hImg);
+        if (usbDiskUpgrade && getenv_hex("usbDiskNewBoot", 0)) {//already upgrade bootloader from pkg
+            ;
+        } else {
+		ret = optimus_burn_bootloader(hImg);
             if (ret) {
-                    DWN_ERR("Fail in burn bootloader\n");
-                    goto _finish;
+                DWN_ERR("Fail in burn bootloader\n");
+                goto _finish;
             }
-            else
-            {//update bootloader ENV only when bootloader image is burned
-                    ret = optimus_set_burn_complete_flag();
-                    if (ret) {
-                            DWN_ERR("Fail in set_burn_complete_flag\n");
-                            ret = __LINE__; goto _finish;
-                    }
-            }
+        }
+        //update bootloader ENV only when bootloader image is burned
+        ret = optimus_set_burn_complete_flag();
+        if (ret) {
+            DWN_ERR("Fail in set_burn_complete_flag\n");
+            ret = __LINE__; goto _finish;
+        }
     }
-#endif
     optimus_progress_ui_direct_update_progress(hUiProgress, UPGRADE_STEPS_AFTER_BURN_BOOTLOADER_OK);
 
 _finish:

@@ -1,28 +1,11 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
-
-
-/*
+ * include/amlogic/aml_efuse.h
  *
- * Copyright (C) 2018 Amlogic, Inc. All rights reserved.
-*/
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
+
 
 #ifndef __BL2_EFUSE_H__
 #define __BL2_EFUSE_H__
@@ -86,5 +69,10 @@ Description:
 //EFUSE_LICX	--> AO_SEC_SD_CFG10/9 --> EFUSE mirror
 int IS_FEAT_BOOT_VERIFY(void);
 int IS_FEAT_BOOT_ENCRYPT(void);
+
+int efuse_read_cali(char *buf, size_t count, uint32_t offset);
+int efuse_get_cali_cvbs(void);
+int efuse_get_cali_item(char *str);
+int efuse_check_pattern_item(char *str);
 
 #endif /* __BL2_EFUSE_H__ */

@@ -1,19 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
  * drivers/display/lcd/lcd_tv/lcd_drv.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
-*/
+ */
 
 #include <common.h>
 #include <malloc.h>
@@ -46,10 +37,27 @@ static int lcd_type_supported(struct lcd_config_s *pconf)
 
 static void lcd_encl_tcon_set(struct lcd_config_s *pconf)
 {
+	struct aml_lcd_drv_s *lcd_drv = aml_lcd_get_driver();
+	unsigned int reg_rgb_base, reg_rgb_coeff, reg_pol_ctrl, reg_dith_ctrl;
 	unsigned int lcd_bits;
 
-	lcd_vcbus_write(L_RGB_BASE_ADDR, 0);
-	lcd_vcbus_write(L_RGB_COEFF_ADDR, 0x400);
+	switch (lcd_drv->chip_type) {
+	case LCD_CHIP_T5W:
+		reg_rgb_base = LCD_RGB_BASE_ADDR;
+		reg_rgb_coeff = LCD_RGB_COEFF_ADDR;
+		reg_pol_ctrl = LCD_POL_CNTL_ADDR;
+		reg_dith_ctrl = LCD_DITH_CNTL_ADDR;
+		break;
+	default:
+		reg_rgb_base = L_RGB_BASE_ADDR;
+		reg_rgb_coeff = L_RGB_COEFF_ADDR;
+		reg_pol_ctrl = L_POL_CNTL_ADDR;
+		reg_dith_ctrl = L_DITH_CNTL_ADDR;
+		break;
+	}
+
+	lcd_vcbus_write(reg_rgb_base, 0);
+	lcd_vcbus_write(reg_rgb_coeff, 0x400);
 
 	switch (pconf->lcd_basic.lcd_type) {
 	case LCD_MLVDS:
@@ -61,30 +69,35 @@ static void lcd_encl_tcon_set(struct lcd_config_s *pconf)
 		break;
 	}
 
-	switch (lcd_bits) {
-	case 6:
-		lcd_vcbus_write(L_DITH_CNTL_ADDR,  0x600);
-		break;
-	case 8:
-		lcd_vcbus_write(L_DITH_CNTL_ADDR,  0x400);
-		break;
-	case 10:
-	default:
-		lcd_vcbus_write(L_DITH_CNTL_ADDR,  0x0);
-		break;
+	if (pconf->lcd_basic.lcd_type != LCD_P2P &&
+		pconf->lcd_basic.lcd_type != LCD_MLVDS) {
+		switch (lcd_bits) {
+		case 6:
+			lcd_vcbus_write(reg_dith_ctrl,  0x600);
+			break;
+		case 8:
+			lcd_vcbus_write(reg_dith_ctrl,  0x400);
+			break;
+		case 10:
+		default:
+			lcd_vcbus_write(reg_dith_ctrl,  0x0);
+			break;
+		}
+	} else {
+		lcd_vcbus_write(reg_dith_ctrl,  0x0);
 	}
 
 	switch (pconf->lcd_basic.lcd_type) {
 	case LCD_LVDS:
-		lcd_vcbus_setb(L_POL_CNTL_ADDR, 1, 0, 1);
-		if (pconf->lcd_timing.vsync_pol)
-			lcd_vcbus_setb(L_POL_CNTL_ADDR, 1, 1, 1);
+		lcd_vcbus_setb(reg_pol_ctrl, 1, 0, 1);
+		if (pconf->lcd_timing.act_timing.vsync_pol)
+			lcd_vcbus_setb(reg_pol_ctrl, 1, 1, 1);
 		break;
 	case LCD_VBYONE:
-		if (pconf->lcd_timing.hsync_pol)
-			lcd_vcbus_setb(L_POL_CNTL_ADDR, 1, 0, 1);
-		if (pconf->lcd_timing.vsync_pol)
-			lcd_vcbus_setb(L_POL_CNTL_ADDR, 1, 1, 1);
+		if (pconf->lcd_timing.act_timing.hsync_pol)
+			lcd_vcbus_setb(reg_pol_ctrl, 1, 0, 1);
+		if (pconf->lcd_timing.act_timing.vsync_pol)
+			lcd_vcbus_setb(reg_pol_ctrl, 1, 1, 1);
 		break;
 	default:
 		break;
@@ -97,15 +110,16 @@ static void lcd_venc_set(struct lcd_config_s *pconf)
 {
 	unsigned int h_active, v_active;
 	unsigned int video_on_pixel, video_on_line;
+	unsigned int pre_vde, pre_de_vs = 0, pre_de_ve = 0, pre_de_hs = 0, pre_de_he = 0;
 	struct aml_lcd_drv_s *lcd_drv = aml_lcd_get_driver();
 
 	if (lcd_debug_print_flag)
 		LCDPR("%s\n", __func__);
 
-	h_active = pconf->lcd_basic.h_active;
-	v_active = pconf->lcd_basic.v_active;
-	video_on_pixel = pconf->lcd_timing.video_on_pixel;
-	video_on_line = pconf->lcd_timing.video_on_line;
+	h_active = pconf->lcd_timing.act_timing.h_active;
+	v_active = pconf->lcd_timing.act_timing.v_active;
+	video_on_pixel = pconf->lcd_timing.hstart;
+	video_on_line = pconf->lcd_timing.vstart;
 
 	lcd_vcbus_write(ENCL_VIDEO_EN, 0);
 
@@ -114,22 +128,36 @@ static void lcd_venc_set(struct lcd_config_s *pconf)
 
 	// bypass filter
 	lcd_vcbus_write(ENCL_VIDEO_FILT_CTRL, 0x1000);
-	lcd_vcbus_write(ENCL_VIDEO_MAX_PXCNT, pconf->lcd_basic.h_period - 1);
-	lcd_vcbus_write(ENCL_VIDEO_MAX_LNCNT, pconf->lcd_basic.v_period - 1);
+	lcd_vcbus_write(ENCL_VIDEO_MAX_PXCNT, pconf->lcd_timing.act_timing.h_period - 1);
+	lcd_vcbus_write(ENCL_VIDEO_MAX_LNCNT, pconf->lcd_timing.act_timing.v_period - 1);
 	lcd_vcbus_write(ENCL_VIDEO_HAVON_BEGIN, video_on_pixel);
 	lcd_vcbus_write(ENCL_VIDEO_HAVON_END,   h_active - 1 + video_on_pixel);
 	lcd_vcbus_write(ENCL_VIDEO_VAVON_BLINE, video_on_line);
 	lcd_vcbus_write(ENCL_VIDEO_VAVON_ELINE, v_active - 1  + video_on_line);
-	switch (pconf->lcd_basic.lcd_type) {
-	case LCD_P2P:
-	case LCD_MLVDS:
-		lcd_vcbus_write(ENCL_VIDEO_V_PRE_DE_BLINE, video_on_line - 1 - 4);
-		lcd_vcbus_write(ENCL_VIDEO_V_PRE_DE_ELINE, video_on_line - 1);
-		lcd_vcbus_write(ENCL_VIDEO_H_PRE_DE_BEGIN, video_on_pixel + PRE_DE_DELAY);
-		lcd_vcbus_write(ENCL_VIDEO_H_PRE_DE_END, h_active - 1 + video_on_pixel + PRE_DE_DELAY);
-		break;
-	default:
-		break;
+	if ((pconf->lcd_basic.lcd_type == LCD_P2P) ||
+	    (pconf->lcd_basic.lcd_type == LCD_MLVDS)) {
+		switch (lcd_drv->chip_type) {
+		case LCD_CHIP_TXHD:
+		case LCD_CHIP_TL1:
+		case LCD_CHIP_TM2:
+			pre_vde = pconf->lcd_timing.pre_de_v ? pconf->lcd_timing.pre_de_v : 5;
+			pre_de_vs = video_on_line - pre_vde;
+			pre_de_ve = pre_de_vs + 4;
+			pre_de_hs = video_on_pixel + PRE_DE_DELAY;
+			pre_de_he = h_active - 1 + pre_de_hs;
+			break;
+		default:
+			pre_vde = pconf->lcd_timing.pre_de_v ? pconf->lcd_timing.pre_de_v : 8;
+			pre_de_vs = video_on_line - pre_vde;
+			pre_de_ve = v_active + pre_de_vs;
+			pre_de_hs = video_on_pixel + PRE_DE_DELAY;
+			pre_de_he = h_active - 1 + pre_de_hs;
+			break;
+		}
+		lcd_vcbus_write(ENCL_VIDEO_V_PRE_DE_BLINE, pre_de_vs);
+		lcd_vcbus_write(ENCL_VIDEO_V_PRE_DE_ELINE, pre_de_ve);
+		lcd_vcbus_write(ENCL_VIDEO_H_PRE_DE_BEGIN, pre_de_hs);
+		lcd_vcbus_write(ENCL_VIDEO_H_PRE_DE_END, pre_de_he);
 	}
 
 	lcd_vcbus_write(ENCL_VIDEO_HSO_BEGIN, pconf->lcd_timing.hs_hs_addr);
@@ -143,6 +171,9 @@ static void lcd_venc_set(struct lcd_config_s *pconf)
 	switch (lcd_drv->chip_type) {
 	case LCD_CHIP_TL1:
 	case LCD_CHIP_TM2:
+	case LCD_CHIP_T5:
+	case LCD_CHIP_T5D:
+	case LCD_CHIP_T5W:
 		/*[15:14]: 2'b10 or 2'b01*/
 		lcd_vcbus_write(ENCL_INBUF_CNTL1, (2 << 14) | (h_active - 1));
 		lcd_vcbus_write(ENCL_INBUF_CNTL0, 0x200);
@@ -151,15 +182,33 @@ static void lcd_venc_set(struct lcd_config_s *pconf)
 		break;
 	}
 
-	/* default black pattern */
-	lcd_vcbus_write(ENCL_TST_MDSEL, 0);
-	lcd_vcbus_write(ENCL_TST_Y, 0);
-	lcd_vcbus_write(ENCL_TST_CB, 0);
-	lcd_vcbus_write(ENCL_TST_CR, 0);
-	lcd_vcbus_write(ENCL_TST_EN, 1);
-	lcd_vcbus_setb(ENCL_VIDEO_MODE_ADV, 0, 3, 1);
-
 	lcd_vcbus_write(ENCL_VIDEO_EN, 1);
+
+	if (lcd_drv->chip_type == LCD_CHIP_T5W) {
+		/*
+		 * bit31: lvds enable
+		 * bit30: vx1 enable
+		 * bit29: hdmitx enable
+		 * bit28: dsi_edp enable
+		 */
+		switch (pconf->lcd_basic.lcd_type) {
+		case LCD_LVDS:
+			lcd_vcbus_write(VPU_DISP_VIU0_CTRL, (1 << 31) |
+							    (0 << 30) |
+							    (0 << 29) |
+							    (0 << 28));
+			break;
+		case LCD_VBYONE:
+			lcd_vcbus_write(VPU_DISP_VIU0_CTRL, (0 << 31) |
+							    (1 << 30) |
+							    (0 << 29) |
+							    (0 << 28));
+			break;
+		default:
+			break;
+		}
+		lcd_vcbus_write(VPU_VENC_CTRL, 2);
+	}
 }
 
 static void lcd_lvds_clk_util_set(struct lcd_config_s *pconf)
@@ -179,6 +228,9 @@ static void lcd_lvds_clk_util_set(struct lcd_config_s *pconf)
 	switch (lcd_drv->chip_type) { /* pn swap */
 	case LCD_CHIP_TL1:
 	case LCD_CHIP_TM2:
+	case LCD_CHIP_T5:
+	case LCD_CHIP_T5D:
+	case LCD_CHIP_T5W:
 		lcd_hiu_setb(HHI_LVDS_TX_PHY_CNTL0, 1, 2, 1);
 		break;
 	default:
@@ -298,6 +350,7 @@ static void lcd_lvds_control_set(struct lcd_config_s *pconf)
 		break;
 	case LCD_CHIP_TL1:
 	case LCD_CHIP_TM2:
+	case LCD_CHIP_T5W:
 		/* lvds channel:    //tx 12 channels
 		 *    0: d0_a
 		 *    1: d1_a
@@ -329,6 +382,39 @@ static void lcd_lvds_control_set(struct lcd_config_s *pconf)
 			}
 		}
 		break;
+	case LCD_CHIP_T5:
+	case LCD_CHIP_T5D:
+		/* lvds channel:    //tx 12 channels
+		 *    0: d0_a
+		 *    1: d1_a
+		 *    2: d2_a
+		 *    3: clk_a
+		 *    4: d3_a
+		 *    5: d4_a
+		 *    6: d0_b
+		 *    7: d1_b
+		 *    8: d2_b
+		 *    9: clk_b
+		 *    a: d3_b
+		 *    b: d4_b */
+		if (port_swap) {
+			if (lane_reverse) {
+				lcd_vcbus_write(P2P_CH_SWAP0, 0x345789ab);
+				lcd_vcbus_write(P2P_CH_SWAP1, 0x0612);
+			} else {
+				lcd_vcbus_write(P2P_CH_SWAP0, 0x210a9876);
+				lcd_vcbus_write(P2P_CH_SWAP1, 0x5b43);
+			}
+		} else {
+			if (lane_reverse) {
+				lcd_vcbus_write(P2P_CH_SWAP0, 0xab12345);
+				lcd_vcbus_write(P2P_CH_SWAP1, 0x60789);
+			} else {
+				lcd_vcbus_write(P2P_CH_SWAP0, 0x87643210);
+				lcd_vcbus_write(P2P_CH_SWAP1, 0xb5a9);
+			}
+		}
+		break;
 	default:
 		lcd_vcbus_setb(LCD_PORT_SWAP, port_swap, 12, 1);
 		if (lane_reverse)
@@ -336,15 +422,18 @@ static void lcd_lvds_control_set(struct lcd_config_s *pconf)
 		break;
 	}
 
-	lcd_vcbus_write(LVDS_GEN_CNTL, (lcd_vcbus_read(LVDS_GEN_CNTL) | (1 << 4) | (fifo_mode << 0)));
+	lcd_vcbus_setb(LVDS_GEN_CNTL, 1, 4, 1);
+	lcd_vcbus_setb(LVDS_GEN_CNTL, fifo_mode, 0, 2);
 	lcd_vcbus_setb(LVDS_GEN_CNTL, 1, 3, 1);
 }
 
 static void lcd_lvds_disable(void)
 {
 	lcd_vcbus_setb(LVDS_GEN_CNTL, 0, 3, 1); /* disable lvds fifo */
+	lcd_vcbus_setb(LVDS_GEN_CNTL, 0, 0, 2);
 }
 
+#ifdef CONFIG_AML_LCD_TCON
 static void lcd_mlvds_control_set(struct lcd_config_s *pconf)
 {
 	struct aml_lcd_drv_s *lcd_drv = aml_lcd_get_driver();
@@ -375,6 +464,9 @@ static void lcd_mlvds_control_set(struct lcd_config_s *pconf)
 	switch (lcd_drv->chip_type) {
 	case LCD_CHIP_TL1:
 	case LCD_CHIP_TM2:
+	case LCD_CHIP_T5:
+	case LCD_CHIP_T5D:
+	case LCD_CHIP_T5W:
 		/* pn swap[2] */
 		lcd_hiu_setb(HHI_LVDS_TX_PHY_CNTL0, 1, 2, 1);
 
@@ -400,10 +492,11 @@ static void lcd_mlvds_control_set(struct lcd_config_s *pconf)
 	lcd_tcon_enable(pconf);
 }
 
-static void lcd_mlvds_disable(void)
+static void lcd_mlvds_disable(struct lcd_config_s *pconf)
 {
-	lcd_tcon_disable();
+	lcd_tcon_disable(pconf);
 }
+#endif
 
 static void lcd_vbyone_sync_pol(int hsync_pol, int vsync_pol)
 {
@@ -444,6 +537,9 @@ static void lcd_vbyone_clk_util_set(struct lcd_config_s *pconf)
 	switch (lcd_drv->chip_type) { /* pn swap */
 	case LCD_CHIP_TL1:
 	case LCD_CHIP_TM2:
+	case LCD_CHIP_T5:
+	case LCD_CHIP_T5D:
+	case LCD_CHIP_T5W:
 		lcd_hiu_setb(HHI_LVDS_TX_PHY_CNTL0, 1, 2, 1);
 		break;
 	default:
@@ -526,6 +622,107 @@ static int lcd_vbyone_lanes_set(int lane_num, int byte_mode, int region_num,
 	return 0;
 }
 
+static void lcd_vbyone_hw_filter(int flag)
+{
+	struct aml_lcd_drv_s *lcd_drv = aml_lcd_get_driver();
+	struct vbyone_config_s *vx1_conf;
+	unsigned int temp, period;
+	unsigned int tick_period[] = {
+		0xfff,
+		0xff,    /* 1: 0.8us */
+		0x1ff,   /* 2: 1.7us */
+		0x3ff,   /* 3: 3.4us */
+		0x7ff,   /* 4: 6.9us */
+		0xfff,   /* 5: 13.8us */
+		0x1fff,  /* 6: 27us */
+		0x3fff,  /* 7: 55us */
+		0x7fff,  /* 8: 110us */
+		0xffff,  /* 9: 221us */
+		0x1ffff, /* 10: 441us */
+		0x3ffff, /* 11: 883us */
+		0x7ffff, /* 12: 1.76ms */
+		0xfffff, /* 13: 3.53ms */
+	};
+
+	vx1_conf = lcd_drv->lcd_config->lcd_control.vbyone_config;
+	switch (lcd_drv->chip_type) {
+	case LCD_CHIP_TL1:
+	case LCD_CHIP_TM2:
+	case LCD_CHIP_T5:
+	case LCD_CHIP_T5D:
+	case LCD_CHIP_T5W:
+		if (flag) {
+			period = vx1_conf->hw_filter_time & 0xff;
+			if (period >=
+				(sizeof(tick_period) / sizeof(unsigned int)))
+				period = tick_period[0];
+			else
+				period = tick_period[period];
+			temp = period & 0xffff;
+			lcd_vcbus_write(VBO_INFILTER_TICK_PERIOD_L, temp);
+			temp = (period >> 16) & 0xf;
+			lcd_vcbus_write(VBO_INFILTER_TICK_PERIOD_H, temp);
+			/* hpd */
+			temp = vx1_conf->hw_filter_cnt & 0xff;
+			if (temp == 0xff) {
+				lcd_vcbus_setb(VBO_INSGN_CTRL, 0, 8, 4);
+			} else {
+				temp = (temp == 0) ? 0x7 : temp;
+				lcd_vcbus_setb(VBO_INSGN_CTRL, temp, 8, 4);
+			}
+			/* lockn */
+			temp = (vx1_conf->hw_filter_cnt >> 8) & 0xff;
+			if (temp == 0xff) {
+				lcd_vcbus_setb(VBO_INSGN_CTRL, 0, 12, 4);
+			} else {
+				temp = (temp == 0) ? 0x7 : temp;
+				lcd_vcbus_setb(VBO_INSGN_CTRL, temp, 12, 4);
+			}
+		} else {
+			temp = (vx1_conf->hw_filter_time >> 8) & 0x1;
+			if (temp) {
+				lcd_vcbus_write(VBO_INFILTER_TICK_PERIOD_L,
+						0xff);
+				lcd_vcbus_write(VBO_INFILTER_TICK_PERIOD_H,
+						0x0);
+				lcd_vcbus_setb(VBO_INSGN_CTRL, 0, 8, 4);
+				lcd_vcbus_setb(VBO_INSGN_CTRL, 0, 12, 4);
+				LCDPR("%s: %d disable for debug\n",
+				      __func__, flag);
+			}
+		}
+		break;
+	default:
+		if (flag) {
+			lcd_vcbus_setb(VBO_INFILTER_CTRL, 0xff, 8, 8);
+			/* hpd */
+			temp = vx1_conf->hw_filter_cnt & 0xff;
+			if (temp == 0xff) {
+				lcd_vcbus_setb(VBO_INFILTER_CTRL, 0, 0, 3);
+			} else {
+				temp = (temp == 0) ? 0x7 : temp;
+				lcd_vcbus_setb(VBO_INFILTER_CTRL, temp, 0, 3);
+			}
+			/* lockn */
+			temp = (vx1_conf->hw_filter_cnt >> 8) & 0xff;
+			if (temp == 0xff) {
+				lcd_vcbus_setb(VBO_INFILTER_CTRL, 0, 4, 3);
+			} else {
+				temp = (temp == 0) ? 0x7 : temp;
+				lcd_vcbus_setb(VBO_INFILTER_CTRL, temp, 4, 3);
+			}
+		} else {
+			temp = (vx1_conf->hw_filter_time >> 8) & 0x1;
+			if (temp) {
+				lcd_vcbus_write(VBO_INFILTER_CTRL, 0xff00);
+				LCDPR("%s: %d disable for debug\n",
+				      __func__, flag);
+			}
+		}
+		break;
+	}
+}
+
 static void lcd_vbyone_sw_reset(void)
 {
 	if (lcd_debug_print_flag)
@@ -603,7 +800,6 @@ static void lcd_vbyone_cdr_training_hold(struct vbyone_config_s *vx1_conf, int f
 
 static void lcd_vbyone_control_set(struct lcd_config_s *pconf)
 {
-	struct aml_lcd_drv_s *lcd_drv = aml_lcd_get_driver();
 	int lane_count, byte_mode, region_num, hsize, vsize;
 	/* int color_fmt; */
 	int vin_color, vin_bpp;
@@ -611,8 +807,8 @@ static void lcd_vbyone_control_set(struct lcd_config_s *pconf)
 	if (lcd_debug_print_flag)
 		LCDPR("%s\n", __func__);
 
-	hsize = pconf->lcd_basic.h_active;
-	vsize = pconf->lcd_basic.v_active;
+	hsize = pconf->lcd_timing.act_timing.h_active;
+	vsize = pconf->lcd_timing.act_timing.v_active;
 	lane_count = pconf->lcd_control.vbyone_config->lane_count; /* 8 */
 	region_num = pconf->lcd_control.vbyone_config->region_num; /* 2 */
 	byte_mode = pconf->lcd_control.vbyone_config->byte_mode; /* 4 */
@@ -675,13 +871,7 @@ static void lcd_vbyone_control_set(struct lcd_config_s *pconf)
 	/* VBO_RGN_GEN clk always on */
 	lcd_vcbus_setb(VBO_GCLK_MAIN, 2, 2, 2);
 
-	/* PAD select: */
-	if ((lane_count == 1) || (lane_count == 2))
-		lcd_vcbus_setb(LCD_PORT_SWAP, 1, 9, 2);
-	else if (lane_count == 4)
-		lcd_vcbus_setb(LCD_PORT_SWAP, 2, 9, 2);
-	else
-		lcd_vcbus_setb(LCD_PORT_SWAP, 0, 9, 2);
+	lcd_vcbus_setb(LCD_PORT_SWAP, 0, 9, 2);
 	/* lcd_vcbus_setb(LCD_PORT_SWAP, 1, 8, 1);//reverse lane output order */
 
 	if (pconf->lcd_control.vbyone_config->vx1_sw_filter_en) {
@@ -696,19 +886,7 @@ static void lcd_vbyone_control_set(struct lcd_config_s *pconf)
 	/* Mux pads in combo-phy: 0 for dsi; 1 for lvds or vbyone; 2 for edp */
 	//lcd_hiu_write(HHI_DSI_LVDS_EDP_CNTL0, 0x1);
 
-	/* set hpd & lockn hw filter */
-	switch (lcd_drv->chip_type) {
-	case LCD_CHIP_TL1:
-	case LCD_CHIP_TM2:
-		lcd_vcbus_write(VBO_INFILTER_TICK_PERIOD_L, 0xff);
-		lcd_vcbus_write(VBO_INFILTER_TICK_PERIOD_H, 0x0);
-		lcd_vcbus_setb(VBO_INSGN_CTRL, 0x7, 8, 4);
-		lcd_vcbus_setb(VBO_INSGN_CTRL, 0x7, 12, 4);
-		break;
-	default:
-		lcd_vcbus_write(VBO_INFILTER_CTRL, 0xff77);
-		break;
-	}
+	lcd_vbyone_hw_filter(1);
 	lcd_vcbus_setb(VBO_INSGN_CTRL, 0, 2, 2);
 
 	lcd_vcbus_setb(VBO_CTRL_L, 1, 0, 1);
@@ -733,6 +911,9 @@ static void lcd_vbyone_disable(void)
 	case LCD_CHIP_TXLX:
 	case LCD_CHIP_TL1:
 	case LCD_CHIP_TM2:
+	case LCD_CHIP_T5:
+	case LCD_CHIP_T5D:
+	case LCD_CHIP_T5W:
 		lcd_vcbus_setb(VBO_INSGN_CTRL, 0, 2, 1);
 		lcd_vcbus_setb(VBO_INSGN_CTRL, 0, 0, 1);
 		break;
@@ -846,6 +1027,9 @@ static void lcd_vbyone_sw_hpd(void)
 	case LCD_CHIP_TXLX:
 	case LCD_CHIP_TL1:
 	case LCD_CHIP_TM2:
+	case LCD_CHIP_T5:
+	case LCD_CHIP_T5D:
+	case LCD_CHIP_T5W:
 		/* hpd */
 		lcd_vcbus_setb(VBO_INSGN_CTRL, 0, 3, 1);
 		lcd_vcbus_setb(VBO_INSGN_CTRL, 1, 2, 1);
@@ -919,16 +1103,18 @@ static void lcd_vbyone_wait_hpd(struct lcd_config_s *pconf)
 	}
 }
 
+#ifdef CONFIG_AML_LCD_TCON
 static void lcd_p2p_control_set(struct lcd_config_s *pconf)
 {
-	unsigned int phy_div;
+	unsigned int phy_div, p2p_type;
 	unsigned int channel_sel0, channel_sel1;
 
 	if (lcd_debug_print_flag)
 		LCDPR("%s\n", __func__);
 
 	/* phy_div: 0=div6, 1=div 7, 2=div8, 3=div10 */
-	switch (pconf->lcd_control.p2p_config->p2p_type) {
+	p2p_type = pconf->lcd_control.p2p_config->p2p_type & 0x1f;
+	switch (p2p_type) {
 	case P2P_CHPI: /* 8/10 coding */
 	case P2P_USIT:
 		phy_div = 3;
@@ -958,10 +1144,11 @@ static void lcd_p2p_control_set(struct lcd_config_s *pconf)
 	lcd_tcon_enable(pconf);
 }
 
-static void lcd_p2p_disable(void)
+static void lcd_p2p_disable(struct lcd_config_s *pconf)
 {
-	lcd_tcon_disable();
+	lcd_tcon_disable(pconf);
 }
+#endif
 
 static unsigned int vbyone_lane_num[] = {
 	1,
@@ -971,12 +1158,12 @@ static unsigned int vbyone_lane_num[] = {
 	8,
 };
 
-#define VBYONE_BIT_RATE_MAX		3100 //MHz
-#define VBYONE_BIT_RATE_MIN		600
+#define VBYONE_BIT_RATE_MAX		3100000000ULL
+#define VBYONE_BIT_RATE_MIN		600000000
 static void lcd_vbyone_config_set(struct lcd_config_s *pconf)
 {
-	unsigned int band_width, bit_rate, pclk, phy_div;
-	unsigned int byte_mode, lane_count, minlane;
+	unsigned long long band_width, bit_rate;
+	unsigned int phy_div, byte_mode, lane_count, minlane;
 	unsigned int temp, i;
 
 	if (lcd_debug_print_flag)
@@ -987,54 +1174,52 @@ static void lcd_vbyone_config_set(struct lcd_config_s *pconf)
 	byte_mode = pconf->lcd_control.vbyone_config->byte_mode;
 	/* byte_mode * byte2bit * 8/10_encoding * pclk =
 	   byte_mode * 8 * 10 / 8 * pclk */
-	pclk = pconf->lcd_timing.lcd_clk / 1000; /* kHz */
-	band_width = byte_mode * 10 * pclk;
+	band_width = pconf->lcd_timing.act_timing.pixel_clk;
+	band_width = byte_mode * 10 * band_width;
 
-	temp = VBYONE_BIT_RATE_MAX * 1000;
-	temp = (band_width + temp - 1) / temp;
+	temp = VBYONE_BIT_RATE_MAX;
+	temp = lcd_do_div((band_width + temp - 1), temp);
 	for (i = 0; i < 4; i++) {
 		if (temp <= vbyone_lane_num[i])
 			break;
 	}
 	minlane = vbyone_lane_num[i];
 	if (lane_count < minlane) {
-		LCDERR("vbyone lane_num(%d) is less than min(%d)\n",
+		LCDERR("vbyone lane_num(%d) is less than min(%d), change to min lane_num\n",
 			lane_count, minlane);
 		lane_count = minlane;
 		pconf->lcd_control.vbyone_config->lane_count = lane_count;
-		LCDPR("change to min lane_num %d\n", minlane);
 	}
 
-	bit_rate = band_width / lane_count;
+	bit_rate = lcd_do_div(band_width, lane_count);
 	phy_div = lane_count / lane_count;
 	if (phy_div == 8) {
 		phy_div /= 2;
-		bit_rate /= 2;
+		bit_rate = lcd_do_div(bit_rate, 2);
 	}
-	if (bit_rate > (VBYONE_BIT_RATE_MAX * 1000)) {
-		LCDERR("vbyone bit rate(%dKHz) is out of max(%dKHz)\n",
-			bit_rate, (VBYONE_BIT_RATE_MAX * 1000));
+	if (bit_rate > VBYONE_BIT_RATE_MAX) {
+		LCDERR("vbyone bit rate(%lldHz) is out of max(%lldHz)\n",
+			bit_rate, VBYONE_BIT_RATE_MAX);
 	}
-	if (bit_rate < (VBYONE_BIT_RATE_MIN * 1000)) {
-		LCDERR("vbyone bit rate(%dKHz) is out of min(%dKHz)\n",
-			bit_rate, (VBYONE_BIT_RATE_MIN * 1000));
+	if (bit_rate < VBYONE_BIT_RATE_MIN) {
+		LCDERR("vbyone bit rate(%lldHz) is out of min(%dHz)\n",
+			bit_rate, VBYONE_BIT_RATE_MIN);
 	}
-	bit_rate = bit_rate * 1000; /* Hz */
 
 	pconf->lcd_control.vbyone_config->phy_div = phy_div;
 	pconf->lcd_timing.bit_rate = bit_rate;
 
 	if (lcd_debug_print_flag) {
-		LCDPR("lane_count=%u, bit_rate = %uMHz, pclk=%u.%03uMhz\n",
-			lane_count, (bit_rate / 1000000),
-			(pclk / 1000), (pclk % 1000));
+		LCDPR("lane_count=%u, bit_rate = %lluHz, pclk=%uhz\n",
+			lane_count, bit_rate, pconf->lcd_timing.act_timing.pixel_clk);
 	}
 }
 
+#ifdef CONFIG_AML_LCD_TCON
 static void lcd_mlvds_config_set(struct lcd_config_s *pconf)
 {
 	struct aml_lcd_drv_s *lcd_drv = aml_lcd_get_driver();
-	unsigned int bit_rate, pclk;
+	unsigned long long band_width, bit_rate;
 	unsigned int lcd_bits, channel_num;
 	unsigned int channel_sel0, channel_sel1, pi_clk_sel = 0;
 	unsigned int i, temp;
@@ -1044,15 +1229,15 @@ static void lcd_mlvds_config_set(struct lcd_config_s *pconf)
 
 	lcd_bits = pconf->lcd_basic.lcd_bits;
 	channel_num = pconf->lcd_control.mlvds_config->channel_num;
-	pclk = pconf->lcd_timing.lcd_clk / 1000;
-	bit_rate = lcd_bits * 3 * pclk / channel_num;
+	band_width = pconf->lcd_timing.act_timing.pixel_clk;
+	band_width = lcd_bits * 3 * band_width;
+	bit_rate = lcd_do_div(band_width, channel_num);
 
-	pconf->lcd_timing.bit_rate = bit_rate * 1000;
+	pconf->lcd_timing.bit_rate = bit_rate;
 
 	if (lcd_debug_print_flag) {
-		LCDPR("channel_num=%u, bit_rate=%u.%03uMHz, pclk=%u.%03uMhz\n",
-			channel_num, (bit_rate / 1000), (bit_rate % 1000),
-			(pclk / 1000), (pclk % 1000));
+		LCDPR("channel_num=%u, bit_rate=%lluHz, pclk=%uhz\n",
+			channel_num, bit_rate, pconf->lcd_timing.act_timing.pixel_clk);
 	}
 
 	/* pi_clk select */
@@ -1106,6 +1291,30 @@ static void lcd_mlvds_config_set(struct lcd_config_s *pconf)
 				pi_clk_sel |= (1 << (i + 8));
 		}
 		break;
+	case LCD_CHIP_T5:
+	case LCD_CHIP_T5D:
+	case LCD_CHIP_T5W:
+		/* mlvds channel:    //tx 8 channels
+		 *    0: d0_a
+		 *    1: d1_a
+		 *    2: d2_a
+		 *    3: clk_a
+		 *    4: d0_b
+		 *    5: d1_b
+		 *    6: d2_b
+		 *    7: clk_b
+		 */
+		for (i = 0; i < 8; i++) {
+			temp = (channel_sel0 >> (i*4)) & 0xf;
+			if ((temp == 3) || (temp == 7))
+				pi_clk_sel |= (1 << i);
+		}
+		for (i = 0; i < 4; i++) {
+			temp = (channel_sel1 >> (i*4)) & 0xf;
+			if ((temp == 3) || (temp == 7))
+				pi_clk_sel |= (1 << (i + 8));
+		}
+		break;
 	default:
 		break;
 	}
@@ -1119,38 +1328,39 @@ static void lcd_mlvds_config_set(struct lcd_config_s *pconf)
 
 static void lcd_p2p_config_set(struct lcd_config_s *pconf)
 {
-	unsigned int bit_rate, pclk;
-	unsigned int lcd_bits, lane_num;
+	unsigned int p2p_type, lcd_bits, lane_num;
+	unsigned long long band_width, bit_rate;
 
 	if (lcd_debug_print_flag)
 		LCDPR("%s\n", __func__);
 
 	lcd_bits = pconf->lcd_basic.lcd_bits;
 	lane_num = pconf->lcd_control.p2p_config->lane_num;
-	pclk = pconf->lcd_timing.lcd_clk / 1000;
-	switch (pconf->lcd_control.p2p_config->p2p_type) {
+	band_width = pconf->lcd_timing.act_timing.pixel_clk;
+	p2p_type = pconf->lcd_control.p2p_config->p2p_type & 0x1f;
+	switch (p2p_type) {
 	case P2P_CEDS:
-		if (pclk >= 600000)
-			bit_rate = pclk * 3 * lcd_bits / lane_num;
+		if (pconf->lcd_timing.act_timing.pixel_clk >= 600000000)
+			band_width = band_width * 3 * lcd_bits;
 		else
-			bit_rate = pclk * (3 * lcd_bits + 4) / lane_num;
+			band_width = band_width * (3 * lcd_bits + 4);
 		break;
 	case P2P_CHPI: /* 8/10 coding */
-		bit_rate = (pclk * 3 * lcd_bits * 10 / 8) / lane_num;
+		band_width = lcd_do_div((band_width * 3 * lcd_bits * 10), 8);
 		break;
 	default:
-		bit_rate = pclk * 3 * lcd_bits / lane_num;
+		band_width = band_width * 3 * lcd_bits;
 		break;
 	}
-
-	pconf->lcd_timing.bit_rate = bit_rate * 1000;
+	bit_rate = lcd_do_div(band_width, lane_num);
+	pconf->lcd_timing.bit_rate = bit_rate;
 
 	if (lcd_debug_print_flag) {
-		LCDPR("lane_num=%u, bit_rate=%u.%03uMHz, pclk=%u.%03uMhz\n",
-			lane_num, (bit_rate / 1000), (bit_rate % 1000),
-			(pclk / 1000), (pclk % 1000));
+		LCDPR("lane_num=%u, bit_rate=%lluHz, pclk=%uhz\n",
+			lane_num, bit_rate, pconf->lcd_timing.act_timing.pixel_clk);
 	}
 }
+#endif
 
 void lcd_tv_config_update(struct lcd_config_s *pconf)
 {
@@ -1159,12 +1369,14 @@ void lcd_tv_config_update(struct lcd_config_s *pconf)
 	case LCD_VBYONE:
 		lcd_vbyone_config_set(pconf);
 		break;
+#ifdef CONFIG_AML_LCD_TCON
 	case LCD_MLVDS:
 		lcd_mlvds_config_set(pconf);
 		break;
 	case LCD_P2P:
 		lcd_p2p_config_set(pconf);
 		break;
+#endif
 	default:
 		break;
 	}
@@ -1212,16 +1424,20 @@ int lcd_tv_driver_init(void)
 		lcd_vbyone_phy_set(pconf, 1);
 		lcd_vbyone_wait_stable(pconf);
 		break;
+#ifdef CONFIG_AML_LCD_TCON
 	case LCD_MLVDS:
+		lcd_tcon_top_init(pconf);
 		lcd_mlvds_control_set(pconf);
 		lcd_pinmux_set(1);
 		lcd_mlvds_phy_set(pconf, 1);
 		break;
 	case LCD_P2P:
+		lcd_tcon_top_init(pconf);
 		lcd_pinmux_set(1);
 		lcd_p2p_phy_set(pconf, 1);
 		lcd_p2p_control_set(pconf);
 		break;
+#endif
 	default:
 		break;
 	}
@@ -1255,16 +1471,18 @@ void lcd_tv_driver_disable(void)
 		lcd_pinmux_set(0);
 		lcd_vbyone_disable();
 		break;
+#ifdef CONFIG_AML_LCD_TCON
 	case LCD_MLVDS:
-		lcd_mlvds_disable();
+		lcd_mlvds_disable(pconf);
 		lcd_mlvds_phy_set(pconf, 0);
 		lcd_pinmux_set(0);
 		break;
 	case LCD_P2P:
-		lcd_p2p_disable();
+		lcd_p2p_disable(pconf);
 		lcd_p2p_phy_set(pconf, 0);
 		lcd_pinmux_set(0);
 		break;
+#endif
 	default:
 		break;
 	}

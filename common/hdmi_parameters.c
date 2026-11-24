@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * common/hdmi_parameters.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include <common.h>
 #include <linux/stddef.h>
@@ -309,7 +297,7 @@ static struct hdmi_format_para fmt_para_3840x2160p60_y420_16x9 = {
 	.progress_mode = 1,
 	.scrambler_en = 1,
 	.tmds_clk_div40 = 1,
-	.tmds_clk = 297000,
+	.tmds_clk = 594000,
 	.timing = {
 		.pixel_freq = 594000,
 		.h_freq = 135000,
@@ -371,7 +359,7 @@ static struct hdmi_format_para fmt_para_3840x2160p50_y420_16x9 = {
 	.progress_mode = 1,
 	.scrambler_en = 1,
 	.tmds_clk_div40 = 1,
-	.tmds_clk = 297000,
+	.tmds_clk = 594000,
 	.timing = {
 		.pixel_freq = 594000,
 		.h_freq = 112500,
@@ -588,7 +576,7 @@ static struct hdmi_format_para fmt_para_4096x2160p50_y420_256x135 = {
 	.progress_mode = 1,
 	.scrambler_en = 1,
 	.tmds_clk_div40 = 1,
-	.tmds_clk = 297000,
+	.tmds_clk = 594000,
 	.timing = {
 		.pixel_freq = 594000,
 		.h_freq = 112500,
@@ -650,7 +638,7 @@ static struct hdmi_format_para fmt_para_4096x2160p60_y420_256x135 = {
 	.progress_mode = 1,
 	.scrambler_en = 1,
 	.tmds_clk_div40 = 1,
-	.tmds_clk = 297000,
+	.tmds_clk = 594000,
 	.timing = {
 		.pixel_freq = 594000,
 		.h_freq = 135000,
@@ -921,6 +909,37 @@ static struct hdmi_format_para fmt_para_1280x720p120_16x9 = {
 	},
 };
 
+static struct hdmi_format_para fmt_para_720x480p60_4x3 = {
+	.vic = HDMI_720x480p60_4x3,
+	.name = "720x480p60hz_4x3",
+	.sname = "480p60hz_4x3",
+	.pixel_repetition_factor = 0,
+	.progress_mode = 1,
+	.scrambler_en = 0,
+	.tmds_clk_div40 = 0,
+	.tmds_clk = 27000,
+	.timing = {
+		.pixel_freq = 27000,
+		.h_freq = 31469,
+		.v_freq = 59940,
+		.vsync_polarity = 0,
+		.hsync_polarity = 0,
+		.h_active = 720,
+		.h_total = 858,
+		.h_blank = 138,
+		.h_front = 16,
+		.h_sync = 62,
+		.h_back = 60,
+		.v_active = 480,
+		.v_total = 525,
+		.v_blank = 45,
+		.v_front = 9,
+		.v_sync = 6,
+		.v_back = 30,
+		.v_sync_ln = 7,
+	},
+};
+
 static struct hdmi_format_para fmt_para_720x480p60_16x9 = {
 	.vic = HDMI_720x480p60_16x9,
 	.name = "720x480p60hz",
@@ -983,6 +1002,37 @@ static struct hdmi_format_para fmt_para_720x480p120_16x9 = {
 	},
 };
 
+static struct hdmi_format_para fmt_para_720x480i60_4x3 = {
+	.vic = HDMI_720x480i60_4x3,
+	.name = "720x480i60hz_4x3",
+	.sname = "480i60hz_4x3",
+	.pixel_repetition_factor = 1,
+	.progress_mode = 0,
+	.scrambler_en = 0,
+	.tmds_clk_div40 = 0,
+	.tmds_clk = 27000,
+	.timing = {
+		.pixel_freq = 27000,
+		.h_freq = 15734,
+		.v_freq = 59940,
+		.vsync_polarity = 0,
+		.hsync_polarity = 0,
+		.h_active = 1440,
+		.h_total = 1716,
+		.h_blank = 276,
+		.h_front = 38,
+		.h_sync = 124,
+		.h_back = 114,
+		.v_active = 480 / 2,
+		.v_total = 525,
+		.v_blank = 45 / 2,
+		.v_front = 4,
+		.v_sync = 3,
+		.v_back = 15,
+		.v_sync_ln = 4,
+	},
+};
+
 static struct hdmi_format_para fmt_para_720x480i60_16x9 = {
 	.vic = HDMI_720x480i60_16x9,
 	.name = "720x480i60hz",
@@ -1004,13 +1054,44 @@ static struct hdmi_format_para fmt_para_720x480i60_16x9 = {
 		.h_front = 38,
 		.h_sync = 124,
 		.h_back = 114,
-		.v_active = 480/2,
+		.v_active = 480 / 2,
 		.v_total = 525,
-		.v_blank = 45/2,
+		.v_blank = 45 / 2,
 		.v_front = 4,
 		.v_sync = 3,
 		.v_back = 15,
 		.v_sync_ln = 4,
+	},
+};
+
+static struct hdmi_format_para fmt_para_720x576p50_4x3 = {
+	.vic = HDMI_720x576p50_4x3,
+	.name = "720x576p50hz_4x3",
+	.sname = "576p50hz_4x3",
+	.pixel_repetition_factor = 0,
+	.progress_mode = 1,
+	.scrambler_en = 0,
+	.tmds_clk_div40 = 0,
+	.tmds_clk = 27000,
+	.timing = {
+		.pixel_freq = 27000,
+		.h_freq = 31250,
+		.v_freq = 50000,
+		.vsync_polarity = 0,
+		.hsync_polarity = 0,
+		.h_active = 720,
+		.h_total = 864,
+		.h_blank = 144,
+		.h_front = 12,
+		.h_sync = 64,
+		.h_back = 68,
+		.v_active = 576,
+		.v_total = 625,
+		.v_blank = 49,
+		.v_front = 5,
+		.v_sync = 5,
+		.v_back = 39,
+		.v_sync_ln = 1,
 	},
 };
 
@@ -1076,6 +1157,37 @@ static struct hdmi_format_para fmt_para_720x576p100_16x9 = {
 	},
 };
 
+static struct hdmi_format_para fmt_para_720x576i50_4x3 = {
+	.vic = HDMI_720x576i50_4x3,
+	.name = "720x576i50hz_4x3",
+	.sname = "576i50hz_4x3",
+	.pixel_repetition_factor = 1,
+	.progress_mode = 0,
+	.scrambler_en = 0,
+	.tmds_clk_div40 = 0,
+	.tmds_clk = 27000,
+	.timing = {
+		.pixel_freq = 27000,
+		.h_freq = 15625,
+		.v_freq = 50000,
+		.vsync_polarity = 0,
+		.hsync_polarity = 0,
+		.h_active = 1440,
+		.h_total = 1728,
+		.h_blank = 288,
+		.h_front = 24,
+		.h_sync = 126,
+		.h_back = 138,
+		.v_active = 576 / 2,
+		.v_total = 625,
+		.v_blank = 49 / 2,
+		.v_front = 2,
+		.v_sync = 3,
+		.v_back = 19,
+		.v_sync_ln = 1,
+	},
+};
+
 static struct hdmi_format_para fmt_para_720x576i50_16x9 = {
 	.vic = HDMI_720x576i50_16x9,
 	.name = "720x576i50hz",
@@ -1097,9 +1209,9 @@ static struct hdmi_format_para fmt_para_720x576i50_16x9 = {
 		.h_front = 24,
 		.h_sync = 126,
 		.h_back = 138,
-		.v_active = 576/2,
+		.v_active = 576 / 2,
 		.v_total = 625,
-		.v_blank = 49/2,
+		.v_blank = 49 / 2,
 		.v_front = 2,
 		.v_sync = 3,
 		.v_back = 19,
@@ -1108,7 +1220,7 @@ static struct hdmi_format_para fmt_para_720x576i50_16x9 = {
 };
 
 static struct hdmi_format_para fmt_para_non_hdmi_fmt = {
-	.vic = HDMI_unkown,
+	.vic = HDMI_unknown,
 	.name = "invalid",
 	.sname = "invalid",
 };
@@ -1144,7 +1256,6 @@ static struct hdmi_format_para fmt_para_vesa_640x480p60_4x3 = {
 	},
 };
 
-
 static struct hdmi_format_para fmt_para_vesa_800x480p60_4x3 = {
 	.vic = HDMIV_800x480p60hz,
 	.name = "800x480p60hz",
@@ -1153,50 +1264,19 @@ static struct hdmi_format_para fmt_para_vesa_800x480p60_4x3 = {
 	.progress_mode = 1,
 	.scrambler_en = 0,
 	.tmds_clk_div40 = 0,
-	.tmds_clk = 29230,
+	.tmds_clk = 29760,
 	.timing = {
-		.pixel_freq = 29230,
+		.pixel_freq = 29760,
 		.h_freq = 30000,
 		.v_freq = 60000,
 		.vsync_polarity = 1,
 		.hsync_polarity = 1,
 		.h_active = 800,
-		.h_total = 928,
-		.h_blank = 128,
-		.h_front = 40,
-		.h_sync = 48,
-		.h_back = 40,
-		.v_active = 480,
-		.v_total = 525,
-		.v_blank = 45,
-		.v_front = 13,
-		.v_sync = 3,
-		.v_back = 29,
-		.v_sync_ln = 1,
-	},
-};
-
-static struct hdmi_format_para fmt_para_vesa_1280x480p60_8x3 = {
-	.vic = HDMIV_1280x480p60hz,
-	.name = "1280x480p60hz",
-	.sname = "1280x480p60hz",
-	.pixel_repetition_factor = 0,
-	.progress_mode = 1,
-	.scrambler_en = 0,
-	.tmds_clk_div40 = 0,
-	.tmds_clk = 43200,
-	.timing = {
-		.pixel_freq = 43200,
-		.h_freq = 30000,
-		.v_freq = 60000,
-		.vsync_polarity = 1,
-		.hsync_polarity = 1,
-		.h_active = 1280,
-		.h_total = 1440,
-		.h_blank = 160,
-		.h_front = 48,
-		.h_sync = 32,
-		.h_back = 80,
+		.h_total = 992,
+		.h_blank = 192,
+		.h_front = 24,
+		.h_sync = 72,
+		.h_back = 96,
 		.v_active = 480,
 		.v_total = 500,
 		.v_blank = 20,
@@ -1206,7 +1286,6 @@ static struct hdmi_format_para fmt_para_vesa_1280x480p60_8x3 = {
 		.v_sync_ln = 1,
 	},
 };
-
 
 static struct hdmi_format_para fmt_para_vesa_800x600p60_4x3 = {
 	.vic = HDMIV_800x600p60hz,
@@ -1218,7 +1297,7 @@ static struct hdmi_format_para fmt_para_vesa_800x600p60_4x3 = {
 	.tmds_clk_div40 = 0,
 	.tmds_clk = 40000,
 	.timing = {
-		.pixel_freq = 40000,
+		.pixel_freq = 66666,
 		.h_freq = 37879,
 		.v_freq = 60317,
 		.vsync_polarity = 1,
@@ -1302,34 +1381,34 @@ static struct hdmi_format_para fmt_para_vesa_854x480p60_427x240 = {
 };
 
 static struct hdmi_format_para fmt_para_vesa_1024x600p60_17x10 = {
-		.vic = HDMIV_1024x600p60hz,
-		.name = "1024x600p60hz",
-		.sname = "1024x600p60hz",
-		.pixel_repetition_factor = 0,
-		.progress_mode = 1,
-		.scrambler_en = 0,
-		.tmds_clk_div40 = 0,
-		.tmds_clk = 44580,
-		.timing = {
-				.pixel_freq = 44580,
-				.h_freq = 37320,
-				.v_freq = 60000,
-				.vsync_polarity = 1,
-				.hsync_polarity = 1,
-				.h_active = 1024,
-				.h_total = 1152,
-				.h_blank = 128,
-				.h_front = 40,
-				.h_sync = 48,
-				.h_back = 40,
-				.v_active = 600,
-				.v_total = 645,
-				.v_blank = 45,
-				.v_front = 13,
-				.v_sync = 3,
-				.v_back = 29,
-				.v_sync_ln = 1,
-		},
+	.vic = HDMIV_1024x600p60hz,
+	.name = "1024x600p60hz",
+	.sname = "1024x600p60hz",
+	.pixel_repetition_factor = 0,
+	.progress_mode = 1,
+	.scrambler_en = 0,
+	.tmds_clk_div40 = 0,
+	.tmds_clk = 51448,
+	.timing = {
+		.pixel_freq = 51448,
+		.h_freq = 38280,
+		.v_freq = 60000,
+		.vsync_polarity = 1,
+		.hsync_polarity = 1,
+		.h_active = 1024,
+		.h_total = 1344,
+		.h_blank = 320,
+		.h_front = 24,
+		.h_sync = 136,
+		.h_back = 160,
+		.v_active = 600,
+		.v_total = 638,
+		.v_blank = 38,
+		.v_front = 3,
+		.v_sync = 6,
+		.v_back = 29,
+		.v_sync_ln = 1,
+	},
 };
 
 static struct hdmi_format_para fmt_para_vesa_1024x768p60_4x3 = {
@@ -1340,9 +1419,9 @@ static struct hdmi_format_para fmt_para_vesa_1024x768p60_4x3 = {
 	.progress_mode = 1,
 	.scrambler_en = 0,
 	.tmds_clk_div40 = 0,
-	.tmds_clk = 650000,
+	.tmds_clk = 65000,
 	.timing = {
-		.pixel_freq = 650000,
+		.pixel_freq = 65000,
 		.h_freq = 48360,
 		.v_freq = 60004,
 		.vsync_polarity = 1,
@@ -1463,9 +1542,9 @@ static struct hdmi_format_para fmt_para_vesa_1280x800p60_8x5 = {
 	.progress_mode = 1,
 	.scrambler_en = 0,
 	.tmds_clk_div40 = 0,
-	.tmds_clk = 83500,
+	.tmds_clk = 71000,
 	.timing = {
-		.pixel_freq = 83500,
+		.pixel_freq = 71000,
 		.h_freq = 49380,
 		.v_freq = 59910,
 		.vsync_polarity = 1,
@@ -1527,7 +1606,7 @@ static struct hdmi_format_para fmt_para_vesa_1280x1024p60_5x4 = {
 	.tmds_clk = 108000,
 	.timing = {
 		.pixel_freq = 108000,
-		.h_freq = 64080,
+		.h_freq = 63981,
 		.v_freq = 60020,
 		.vsync_polarity = 1,
 		.hsync_polarity = 1,
@@ -1803,25 +1882,25 @@ static struct hdmi_format_para fmt_para_vesa_1680x1050p60_8x5 = {
 	.progress_mode = 1,
 	.scrambler_en = 0,
 	.tmds_clk_div40 = 0,
-	.tmds_clk = 1190000,
+	.tmds_clk = 146250,
 	.timing = {
-		.pixel_freq = 1190000,
-		.h_freq = 64673,
-		.v_freq = 59883,
+		.pixel_freq = 146250,
+		.h_freq = 65290,
+		.v_freq = 59954,
 		.vsync_polarity = 1,
 		.hsync_polarity = 1,
 		.h_active = 1680,
-		.h_total = 1840,
-		.h_blank = 160,
-		.h_front = 48,
-		.h_sync = 32,
-		.h_back = 80,
+		.h_total = 2240,
+		.h_blank = 560,
+		.h_front = 104,
+		.h_sync = 176,
+		.h_back = 280,
 		.v_active = 1050,
-		.v_total = 1080,
-		.v_blank = 30,
+		.v_total = 1089,
+		.v_blank = 39,
 		.v_front = 3,
 		.v_sync = 6,
-		.v_back = 21,
+		.v_back = 30,
 		.v_sync_ln = 1,
 	},
 };
@@ -1856,6 +1935,68 @@ static struct hdmi_format_para fmt_para_vesa_1920x1200p60_8x5 = {
 		.v_sync_ln = 1,
 	},
 };
+
+static struct hdmi_format_para fmt_para_vesa_2048x1080p24_256x135 = {
+	.vic = HDMIV_2048x1080p24hz,
+	.name = "2048x1080p24hz",
+	.sname = "2048x1080p24hz",
+	.pixel_repetition_factor = 0,
+	.progress_mode = 1,
+	.scrambler_en = 0,
+	.tmds_clk_div40 = 0,
+	.tmds_clk = 74250,
+	.timing = {
+		.pixel_freq = 74250,
+		.h_freq = 27000,
+		.v_freq = 24000,
+		.vsync_polarity = 1,
+		.hsync_polarity = 1,
+		.h_active = 2048,
+		.h_total = 2750,
+		.h_blank = 702,
+		.h_front = 148,
+		.h_sync = 44,
+		.h_back = 510,
+		.v_active = 1080,
+		.v_total = 1125,
+		.v_blank = 45,
+		.v_front = 4,
+		.v_sync = 5,
+		.v_back = 36,
+		.v_sync_ln = 1,
+	},
+};
+
+static struct hdmi_format_para fmt_para_vesa_3840x1080p60_32x9 = {
+	.vic = HDMIV_3840x1080p60hz,
+	.name = "3840x1080p60hz",
+	.pixel_repetition_factor = 0,
+	.progress_mode = 1,
+	.scrambler_en = 0,
+	.tmds_clk_div40 = 0,
+	.tmds_clk = 297000,
+	.timing = {
+		.pixel_freq = 297000,
+		.h_freq = 67500,
+		.v_freq = 60000,
+		.vsync_polarity = 1,
+		.hsync_polarity = 1,
+		.h_active = 3840,
+		.h_total = 4400,
+		.h_blank = 560,
+		.h_front = 176,
+		.h_sync = 88,
+		.h_back = 296,
+		.v_active = 1080,
+		.v_total = 1125,
+		.v_blank = 45,
+		.v_front = 4,
+		.v_sync = 5,
+		.v_back = 36,
+		.v_sync_ln = 1,
+	},
+};
+
 static struct hdmi_format_para fmt_para_vesa_2160x1200p90_9x5 = {
 	.vic = HDMIV_2160x1200p90hz,
 	.name = "2160x1200p90hz",
@@ -1888,101 +2029,67 @@ static struct hdmi_format_para fmt_para_vesa_2160x1200p90_9x5 = {
 };
 
 static struct hdmi_format_para fmt_para_vesa_2560x1080p60_64x27 = {
-#if 1 /* TODO */
+#if 0 /* TODO */
 	.vic = HDMIV_2560x1080p60hz,
 	.name = "2560x1080p60hz",
-	.sname = "2560x1080p60hz",
 	.pixel_repetition_factor = 0,
 	.progress_mode = 1,
 	.scrambler_en = 0,
 	.tmds_clk_div40 = 0,
-	.tmds_clk = 198000,
+	.tmds_clk = 193250,
 	.timing = {
-		.pixel_freq = 198000,
-		.h_freq = 66000,
+		.pixel_freq = 193250,
+		.h_freq = 74700,
 		.v_freq = 60000,
 		.vsync_polarity = 1,
 		.hsync_polarity = 1,
-	    .h_active = 2560,
-		.h_total = 3000,
-		.h_blank = 440,
-		.h_front = 248,
-		.h_sync = 44,
-		.h_back = 148,
-		.v_active = 1080,
-		.v_total = 1100,
-		.v_blank = 20,
-		.v_front = 4,
-		.v_sync = 5,
-		.v_back = 11,
+		.h_active = 1920,
+		.h_total = 2592,
+		.h_blank = 672,
+		.h_front = 136,
+		.h_sync = 200,
+		.h_back = 336,
+		.v_active = 1200,
+		.v_total = 1245,
+		.v_blank = 45,
+		.v_front = 3,
+		.v_sync = 6,
+		.v_back = 36,
 		.v_sync_ln = 1,
 	},
 #endif
 };
 
 static struct hdmi_format_para fmt_para_vesa_2560x1440p60_16x9 = {
-        .vic = HDMIV_2560x1440p60hz,
-        .name = "2560x1440p60hz",
-        .sname = "2560x1440p60hz",
-        .pixel_repetition_factor = 0,
-        .progress_mode = 1,
-        .scrambler_en = 0,
-        .tmds_clk_div40 = 0,
-        .tmds_clk =  241500,
-        .timing = {
-                .pixel_freq = 241500,
-                .h_freq = 98700,//88790,
-                .v_freq = 60000,
-                .vsync_polarity = 1,
-                .hsync_polarity = 1,
-                .h_active = 2560,
-                .h_total = 2720,
-                .h_blank = 160,
-                .h_front = 48,
-                .h_sync = 32,
-                .h_back = 80,
-                .v_active = 1440,
-                .v_total = 1481,
-                .v_blank = 41,
-                .v_front = 2,
-                .v_sync = 5,
-                .v_back = 34,
-                .v_sync_ln = 1,
-        },
-
-};
-
-
-static struct hdmi_format_para fmt_para_vesa_480x320p60_4x3 = {
-        .vic = HDMIV_480x320p60hz,
-        .name = "480x320p60hz",
-        .sname = "480x320p60hz",
-        .pixel_repetition_factor = 0,
-        .progress_mode = 1,
-        .scrambler_en = 0,
-        .tmds_clk_div40 = 0,
-        .tmds_clk = 25200,
-        .timing = {
-                .pixel_freq = 25200,
-                .h_freq = 31500,
-                .v_freq = 60000,
-                .vsync_polarity = 0, /* -VSync */
-                .hsync_polarity = 0, /* -HSync */
-                .h_active = 480,
-                .h_total = 800,
-                .h_blank = 320,
-                .h_front = 120,
-                .h_sync = 100,
-                .h_back = 100,
-                .v_active = 320,
-                .v_total = 525,
-                .v_blank = 205,
-                .v_front = 8,
-                .v_sync = 8,
-                .v_back = 189,
-                .v_sync_ln = 1,
-        },
-
+#if 0 /* TODO */
+	.vic = HDMIV_2560x1440p60hz,
+	.name = "2560x1440p60hz",
+	.pixel_repetition_factor = 0,
+	.progress_mode = 1,
+	.scrambler_en = 0,
+	.tmds_clk_div40 = 0,
+	.tmds_clk = 193250,
+	.timing = {
+		.pixel_freq = 193250,
+		.h_freq = 74700,
+		.v_freq = 60000,
+		.vsync_polarity = 1,
+		.hsync_polarity = 1,
+		.h_active = 1920,
+		.h_total = 2592,
+		.h_blank = 672,
+		.h_front = 136,
+		.h_sync = 200,
+		.h_back = 336,
+		.v_active = 1200,
+		.v_total = 1245,
+		.v_blank = 45,
+		.v_front = 3,
+		.v_sync = 6,
+		.v_back = 36,
+		.v_sync_ln = 1,
+	},
+#endif
 };
 
 static struct hdmi_format_para fmt_para_vesa_2560x1600p60_8x5 = {
@@ -2016,38 +2123,66 @@ static struct hdmi_format_para fmt_para_vesa_2560x1600p60_8x5 = {
 	},
 };
 
-
-
 static struct hdmi_format_para fmt_para_vesa_3440x1440p60_43x18 = {
-#if 0 /* TODO */
 	.vic = HDMIV_3440x1440p60hz,
 	.name = "3440x1440p60hz",
+	.sname = "3440x1440p60hz",
 	.pixel_repetition_factor = 0,
 	.progress_mode = 1,
 	.scrambler_en = 0,
 	.tmds_clk_div40 = 0,
-	.tmds_clk = 193250,
+	.tmds_clk = 319750,
 	.timing = {
-		.pixel_freq = 193250,
-		.h_freq = 74700,
-		.v_freq = 60000,
-		.vsync_polarity = 1,
-		.hsync_polarity = 1,
-		.h_active = 1920,
-		.h_total = 2592,
-		.h_blank = 672,
-		.h_front = 136,
-		.h_sync = 200,
-		.h_back = 336,
-		.v_active = 1200,
-		.v_total = 1245,
-		.v_blank = 45,
+		.pixel_freq = 319750,
+		.h_freq = 88819,
+		.v_freq = 59973,
+		.vsync_polarity = 1, /* +VSync */
+		.hsync_polarity = 1, /* +HSync */
+		.h_active = 3440,
+		.h_total = 3600,
+		.h_blank = 160,
+		.h_front = 48,
+		.h_sync = 32,
+		.h_back = 80,
+		.v_active = 1440,
+		.v_total = 1481,
+		.v_blank = 41,
 		.v_front = 3,
-		.v_sync = 6,
-		.v_back = 36,
+		.v_sync = 10,
+		.v_back = 28,
 		.v_sync_ln = 1,
 	},
-#endif
+};
+
+static struct hdmi_format_para fmt_para_vesa_2400x1200p90_2x1 = {
+	.vic = HDMIV_2400x1200p90hz,
+	.name = "2400x1200p90hz",
+	.sname = "2400x1200p90hz",
+	.pixel_repetition_factor = 0,
+	.progress_mode = 1,
+	.scrambler_en = 0,
+	.tmds_clk_div40 = 0,
+	.tmds_clk = 280000,
+	.timing = {
+		.pixel_freq = 280000,
+		.h_freq = 112812,
+		.v_freq = 90106,
+		.vsync_polarity = 1,
+		.hsync_polarity = 1,
+		.h_active = 2400,
+		.h_total = 2482,
+		.h_blank = 82,
+		.h_front = 20,
+		.h_sync = 30,
+		.h_back = 32,
+		.v_active = 1200,
+		.v_total = 1252,
+		.v_blank = 52,
+		.v_front = 17,
+		.v_sync = 5,
+		.v_back = 30,
+		.v_sync_ln = 1,
+	},
 };
 
 static struct hdmi_format_para *all_fmt_paras[] = {
@@ -2080,15 +2215,18 @@ static struct hdmi_format_para *all_fmt_paras[] = {
 	&fmt_para_1280x720p50_16x9,
 	&fmt_para_1280x720p100_16x9,
 	&fmt_para_1280x720p120_16x9,
+	&fmt_para_720x480p60_4x3,
 	&fmt_para_720x480p60_16x9,
 	&fmt_para_720x480p120_16x9,
+	&fmt_para_720x480i60_4x3,
 	&fmt_para_720x480i60_16x9,
+	&fmt_para_720x576p50_4x3,
 	&fmt_para_720x576p50_16x9,
 	&fmt_para_720x576p100_16x9,
+	&fmt_para_720x576i50_4x3,
 	&fmt_para_720x576i50_16x9,
 	&fmt_para_vesa_640x480p60_4x3,
 	&fmt_para_vesa_800x480p60_4x3,
-	&fmt_para_vesa_1280x480p60_8x3,
 	&fmt_para_vesa_800x600p60_4x3,
 	&fmt_para_vesa_852x480p60_213x120,
 	&fmt_para_vesa_854x480p60_427x240,
@@ -2110,12 +2248,14 @@ static struct hdmi_format_para *all_fmt_paras[] = {
 	&fmt_para_vesa_1600x1200p60_4x3,
 	&fmt_para_vesa_1680x1050p60_8x5,
 	&fmt_para_vesa_1920x1200p60_8x5,
+	&fmt_para_vesa_2048x1080p24_256x135,
+	&fmt_para_vesa_3840x1080p60_32x9,
 	&fmt_para_vesa_2160x1200p90_9x5,
 	&fmt_para_vesa_2560x1080p60_64x27,
 	&fmt_para_vesa_2560x1440p60_16x9,
 	&fmt_para_vesa_2560x1600p60_8x5,
-	&fmt_para_vesa_480x320p60_4x3,
 	&fmt_para_vesa_3440x1440p60_43x18,
+	&fmt_para_vesa_2400x1200p90_2x1,
 	&fmt_para_non_hdmi_fmt,
 	NULL,
 };
@@ -2190,7 +2330,7 @@ void hdmi_parse_attr(struct hdmi_format_para *para, char const *name)
 }
 
 /*
- * Paramter 'name' can be 1080p60hz, or 1920x1080p60hz
+ * Parameter 'name' can be 1080p60hz, or 1920x1080p60hz
  * or 3840x2160p60hz, 2160p60hz
  * or 3840x2160p60hz420, 2160p60hz420 (Y420 mode)
  */
@@ -2199,11 +2339,11 @@ enum hdmi_vic hdmi_get_fmt_vic(char const *name)
 	int i;
 	unsigned int name_len;
 	char *lname;
-	enum hdmi_vic vic = HDMI_unkown;
+	enum hdmi_vic vic = HDMI_unknown;
 	struct hdmi_format_para *para = NULL;
 
 	if (!name)
-		return HDMI_unkown;
+		return HDMI_unknown;
 	for (i = 0; all_fmt_paras[i] != NULL; i++) {
 		lname = all_fmt_paras[i]->name;
 		if (lname && (strncmp(name, lname, strlen(lname)) == 0)) {
@@ -2216,7 +2356,7 @@ enum hdmi_vic hdmi_get_fmt_vic(char const *name)
 			break;
 		}
 	}
-	if ((vic != HDMI_unkown) && (all_fmt_paras[i] != NULL)) {
+	if (vic != HDMI_unknown && all_fmt_paras[i]) {
 		para = all_fmt_paras[i];
 		memset(&para->ext_name[0], 0, sizeof(para->ext_name));
 		name_len = strlen(name);
@@ -2251,3 +2391,89 @@ struct hdmi_format_para *hdmi_match_dtd_paras(struct dtd *t)
 
 	return NULL;
 }
+
+static struct hdmi_format_para tst_para;
+static inline void copy_para(struct hdmi_format_para *des,
+	struct hdmi_format_para *src)
+{
+	if (!des || !src)
+		return;
+	memcpy(des, src, sizeof(struct hdmi_format_para));
+}
+
+bool pre_process_str(char *name)
+{
+	int i;
+	unsigned int flag = 0;
+	char *color_format[4] = {"444", "422", "420", "rgb"};
+
+	for (i = 0 ; i < 4 ; i++) {
+		if (strstr(name, color_format[i]) != NULL)
+			flag++;
+	}
+	if (flag >= 2)
+		return false;
+	else
+		return true;
+}
+
+struct hdmi_format_para *hdmi_tst_fmt_name(char const *name, char const *attr)
+{
+	int i;
+	char *lname;
+	enum hdmi_vic vic = HDMI_unknown;
+	unsigned int copy_len;
+
+	copy_para(&tst_para, &fmt_para_non_hdmi_fmt);
+	if (!name)
+		return &tst_para;
+
+	for (i = 0; all_fmt_paras[i]; i++) {
+		lname = all_fmt_paras[i]->name;
+		if (lname && (strncmp(name, lname, strlen(lname)) == 0)) {
+			vic = all_fmt_paras[i]->vic;
+			break;
+		}
+		lname = all_fmt_paras[i]->sname;
+		if (lname && (strncmp(name, lname, strlen(lname)) == 0)) {
+			vic = all_fmt_paras[i]->vic;
+			break;
+		}
+	}
+	if (vic != HDMI_unknown && (i != sizeof(all_fmt_paras) /
+		sizeof(struct hdmi_format_para *))) {
+		copy_para(&tst_para, all_fmt_paras[i]);
+		memset(&tst_para.ext_name[0], 0, sizeof(tst_para.ext_name));
+		copy_len = strlen(name);
+		if (copy_len >= sizeof(tst_para.ext_name))
+			copy_len = sizeof(tst_para.ext_name) - 1;
+		memcpy(&tst_para.ext_name[0], name, copy_len);
+		hdmi_parse_attr(&tst_para, name);
+		hdmi_parse_attr(&tst_para, attr);
+	} else {
+		copy_para(&tst_para, &fmt_para_non_hdmi_fmt);
+		hdmi_parse_attr(&tst_para, name);
+		hdmi_parse_attr(&tst_para, attr);
+	}
+	if (strstr(name, "420"))
+		tst_para.cs = HDMI_COLOR_FORMAT_420;
+
+	/* only 2160p60/50hz smpte60/50hz have Y420 mode */
+	if (tst_para.cs == HDMI_COLOR_FORMAT_420) {
+		switch ((tst_para.vic) & 0xff) {
+		case HDMI_3840x2160p50_16x9:
+		case HDMI_3840x2160p60_16x9:
+		case HDMI_4096x2160p50_256x135:
+		case HDMI_4096x2160p60_256x135:
+		case HDMI_3840x2160p50_64x27:
+		case HDMI_3840x2160p60_64x27:
+			break;
+		default:
+			copy_para(&tst_para, &fmt_para_non_hdmi_fmt);
+			break;
+		}
+	}
+
+	return &tst_para;
+}
+

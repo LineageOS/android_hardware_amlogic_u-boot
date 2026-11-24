@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * drivers/vpp/hdr2.h
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #ifndef __HDR2_H__
 #define __HDR2_H__
@@ -56,6 +44,8 @@ enum hdr_process_sel {
 	SDR_HLG = 0X40,
 	HDRPLUS_SDR = 0x80,
 	HDR_OFF = 0x100,
+	RGB_BYPASS = 0x200,
+	RGB_OSD = 0x20000000,
 	HDR_p_MAX
 };
 
@@ -78,6 +68,7 @@ struct hdr_proc_mtx_param_s {
 	int mtx_only;
 	int mtx_in[15];
 	int mtx_gamut[9];
+	int mtx_gamut_mode;
 	int mtx_cgain[15];
 	int mtx_ogain[15];
 	int mtx_out[15];

@@ -1,23 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
  * arch/arm/include/asm/arch-gxb/sd_emmc.h
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #ifndef __SD_EMMC_H__
 #define __SD_EMMC_H__
@@ -82,7 +69,7 @@ typedef enum _SD_Error_Status_t {
 	SD_ERROR_DRIVER_FAILURE,
 	SD_ERROR_WRITE_PROTECTED,
 	SD_ERROR_NO_MEMORY,
-	SD_ERROR_SWITCH_FUNCTION_COMUNICATION,
+	SD_ERROR_SWITCH_FUNCTION_COMMUNICATION,
 	SD_ERROR_NO_FUNCTION_SWITCH,
 	SD_ERROR_NO_CARD_INS
 } SD_Error_Status_t;
@@ -106,7 +93,7 @@ typedef struct _SD_Card_Status
 
 	unsigned READY_FOR_DATA: 1;                 //Corresponds to buffer empty signalling on the bus.
 	unsigned CURRENT_STATE: 4;                  //The state of the card when receiving the command.
-	unsigned ERASE_RESET: 1;                    //An erase sequence was cleared beforem executing because an out of erase sequence command was received.
+	unsigned ERASE_RESET: 1;                    //An erase sequence was cleared before executing because an out of erase sequence command was received.
 	unsigned CARD_ECC_DISABLED: 1;              //The command has been executed without using the internal ECC.
 	unsigned WP_ERASE_SKIP: 1;                  //Only partial address space was erased due to existing write protected blocks.
 

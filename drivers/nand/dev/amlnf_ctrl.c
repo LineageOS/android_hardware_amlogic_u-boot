@@ -1,23 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
-
+ * drivers/nand/dev/amlnf_ctrl.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 /*
  * Aml
@@ -166,12 +153,12 @@ struct list_head nf_dev_list;
 
 void *aml_nand_malloc(u32 size)
 {
-	return kmalloc(size, GFP_KERNEL);
+	return malloc(size);
 }
 
 void aml_nand_free(void *ptr)
 {
-	kfree(ptr);
+	free(ptr);
 }
 
 #ifndef AML_NAND_UBOOT
@@ -379,7 +366,7 @@ void nand_get_chip(void *chip)
 		if(cpu_id.family_id == MESON_CPU_MAJOR_ID_G12A) {
 			if (cpu_id.chip_rev == 0xA) {
 				writel(0x55555555, P_PAD_DS_REG0A);
-			} else if (cpu_id.chip_rev == 0xB) {
+			} else if (cpu_id.chip_rev >= 0xB) {
 				writel(0xFFFFFFFF, P_PAD_DS_REG0A);
 			}	
 		} else
@@ -649,9 +636,10 @@ int aml_sys_info_init(struct amlnand_chip *aml_chip)
 
 	buf_size = 0x40000; /*rsv item max size is 256KB*/
 	buf = aml_nand_malloc(buf_size + flash->pagesize);
-	if (!buf)
+	if (!buf) {
 		aml_nand_msg("aml_sys_info_init : malloc failed");
-
+		return -1;
+	}
 	memset(buf, 0x0, buf_size);
 	NAND_LINE
 #if (AML_CFG_KEY_RSV_EN)
@@ -762,7 +750,7 @@ int aml_sys_info_init(struct amlnand_chip *aml_chip)
 #endif
 	NAND_LINE
 exit_error:
-	kfree(buf);
+	aml_nand_free(buf);
 	buf = NULL;
 	return ret;
 }

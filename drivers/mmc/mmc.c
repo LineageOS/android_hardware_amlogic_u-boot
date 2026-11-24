@@ -17,6 +17,9 @@
 #include <linux/list.h>
 #include <div64.h>
 #include "mmc_private.h"
+#include <asm/cpu_id.h>
+#include <asm/arch/cpu_sdio.h>
+#include <asm/arch/sd_emmc.h>
 
 #include <emmc_partitions.h>
 #ifdef CONFIG_STORE_COMPATIBLE
@@ -28,6 +31,11 @@
 #define CONFIG_DISABLE_PERM_USER_WP 1
 #define USER_WP_VALUE  ((1<<4)|(1<<6))
 //#define CONFIG_MMC_TRACE 1
+
+#define stamp_after(a, b) ((int)(b) - (int)(a) < 0)
+
+#define KEY_BACKUP
+
 static struct list_head mmc_devices;
 static int cur_dev_num = -1;
 
@@ -41,12 +49,19 @@ struct aml_pattern aml_pattern_table[] = {
 	AML_PATTERN_ELEMENT(MMC_RANDOM_NAME, RANDOM_PATTERN),
 };
 
+#ifdef KEY_BACKUP
+static struct aml_key_info key_infos[2] = { {0, 0, 0}, {0, 0, 0} };
+#endif
+
 bool emmckey_is_access_range_legal (struct mmc *mmc, ulong start, lbaint_t blkcnt) {
 #ifdef CONFIG_STORE_COMPATIBLE
 	ulong key_start_blk, key_end_blk;
 	u64 key_glb_offset;
 	struct partitions * part = NULL;
 	struct virtual_partition *vpart = NULL;
+#ifdef KEY_BACKUP
+	int cpy = KEY_COPIES;
+#endif
 #endif
 	if (aml_is_emmc_tsd(mmc)) {
 #ifdef CONFIG_STORE_COMPATIBLE
@@ -54,7 +69,11 @@ bool emmckey_is_access_range_legal (struct mmc *mmc, ulong start, lbaint_t blkcn
 		part = aml_get_partition_by_name(MMC_RESERVED_NAME);
 		key_glb_offset = part->offset + vpart->offset;
 		key_start_blk = (key_glb_offset / MMC_BLOCK_SIZE);
+#ifdef KEY_BACKUP
+		key_end_blk = ((key_glb_offset + vpart->size * cpy) / MMC_BLOCK_SIZE - 1) + 2;
+#else
 		key_end_blk = ((key_glb_offset + vpart->size) / MMC_BLOCK_SIZE - 1);
+#endif
 		if (!(info_disprotect & DISPROTECT_KEY)) {
 			if ((key_start_blk <= (start + blkcnt -1))
 				&& (key_end_blk >= start)
@@ -151,7 +170,7 @@ int mmc_send_cmd(struct mmc *mmc, struct mmc_cmd *cmd, struct mmc_data *data)
 			break;
 	}
 #else
-	ret = mmc->cfg->ops->send_cmd(mmc, cmd, data);
+		ret = mmc->cfg->ops->send_cmd(mmc, cmd, data);
 #endif
 	return ret;
 }
@@ -227,7 +246,6 @@ struct mmc *find_mmc_device(int dev_num)
 
 	list_for_each(entry, &mmc_devices) {
 		m = list_entry(entry, struct mmc, link);
-
 		if (m->block_dev.dev == dev_num)
 			return m;
 	}
@@ -253,11 +271,11 @@ __RETRY:
 		cmd.cmdarg = blkcnt & 0xFFFF;
 		cmd.resp_type = MMC_RSP_R1;
 		err = mmc_send_cmd(mmc, &cmd, NULL);
-		if (err) {
+		if (err)
 			printf("mmc set blkcnt failed\n");
-		}
 	}
 #endif
+
 	if (blkcnt > 1)
 		cmd.cmdidx = MMC_CMD_READ_MULTIPLE_BLOCK;
 	else
@@ -289,6 +307,9 @@ __RETRY:
 		}
 	}
 #endif
+	if ((ret || err) && mmc->refix == 1)
+		return 0;
+
 	if (ret || err) {
 		if (err_flag == 0) {
 			err_flag = 1;
@@ -791,10 +812,6 @@ int mmc_hwpart_config(struct mmc *mmc,
 	return 0;
 }
 
-
-
-
-
 u8 ext_csd_w[] = {191, 187, 185, 183, 179, 178, 177, 175,
 					173, 171, 169, 167, 165, 164, 163, 162,
 					161, 156, 155, 143, 140, 136, 134, 133,
@@ -1072,7 +1089,7 @@ retry_scr:
 
 	/*
 	 * If the host doesn't support SD_HIGHSPEED, do not switch card to
-	 * HIGHSPEED mode even if the card support SD_HIGHSPPED.
+	 * HIGHSPEED mode even if the card support SD_HIGHSPEED.
 	 * This can avoid furthur problem when the card runs in different
 	 * mode between the host.
 	 */
@@ -1814,7 +1831,7 @@ int mmc_pattern_check(struct mmc *mmc, struct aml_pattern *table)
 	u32 crc32_s = 0;
 	struct partitions *part = NULL;
 	struct virtual_partition *vpart = NULL;
-	vpart = aml_get_virtual_partition_by_name(MMC_DTB_NAME);
+	vpart = aml_get_virtual_partition_by_name(MMC_KEY_NAME);
 	part = aml_get_partition_by_name(MMC_RESERVED_NAME);
 
 	addr = (void *)malloc(vpart->size);
@@ -1866,17 +1883,275 @@ static int mmc_complete_init(struct mmc *mmc)
 	return err;
 }
 
+#ifdef MMC_WRITE_CHIP_ID
+/* 1. read board chip_id
+ * 2. read chip_id writed on emmc
+ * 3. compare two chip_id
+ * 4. compare vddee
+ *	if same return
+ *	else write chip_id or vddee on emmc
+ */
+int aml_write_chip_id(struct mmc *mmc)
+{
+	struct aml_card_sd_info *aml_priv = mmc->priv;
+	struct tuning_para *para;
+	uint8_t chip_id[16];
+	void *buf;
+	int same_para = 1;
+	int i, blk, off;
+	int n;
+	int para_size;
+	int size;
+	unsigned int vddee = CONFIG_VDDEE_INIT_VOLTAGE;
+
+	para_size = sizeof(struct tuning_para);
+	blk = (para_size - 1) / 512 + 1;
+	size = blk * 512;
+
+	buf = (void *)malloc(size);
+	if (!buf) {
+		printf("buffer malloc failed\n");
+		return 1;
+	}
+	memset(buf, 0, size);
+
+	if (get_chip_id(&chip_id[0], sizeof(chip_id)) != 0) {
+		printf("get chip id error\n");
+		free(buf);
+		return 1;
+	}
+
+	off = MMC_TUNING_OFFSET;
+	n = mmc->block_dev.block_read(1, off, blk, buf);
+	if (n == blk) {
+		para = (struct tuning_para *)buf;
+		for (i = 0; i < sizeof(chip_id); i++) {
+			if (para->chip_id[i] != chip_id[i]) {
+				same_para = 0;
+				break;
+			}
+		}
+
+		if (vddee != para->vddee)
+			same_para = 0;
+
+		if (same_para == 0) {
+			printf("chip_id is 0x:");
+			memset(para, 0, para_size);
+			para->vddee = vddee;
+			for (i = 0; i < sizeof(chip_id); i++) {
+				para->chip_id[i] = chip_id[i];
+				printf("%02x ", para->chip_id[i]);
+			}
+			printf("\n");
+			mmc->block_dev.block_write(1, off, blk, buf);
+		}
+		aml_priv->para = para;
+	} else {
+		printf("get tuning parameter failed\n");
+		free(buf);
+		return 1;
+	}
+
+	return 0;
+}
+#endif
+
+#ifdef MMC_HS400_MODE
+void reset_all_reg(struct mmc *mmc)
+{
+	struct aml_card_sd_info *aml_priv = mmc->priv;
+	struct sd_emmc_global_regs *sd_emmc_regs = aml_priv->sd_emmc_reg;
+	void *buf;
+	unsigned long  addr;
+	int size;
+	u64 writeval;
+	unsigned long byte;
+
+	if (aml_priv->sd_emmc_port != 2)
+		return;
+	sd_emmc_regs->gclock = 0x1000204;
+	sd_emmc_regs->gcfg = 0x4791;
+	sd_emmc_regs->gadjust = 0;
+	sd_emmc_regs->gdelay = 0;
+	sd_emmc_regs->gdelay1 = 0;
+	sd_emmc_regs->gintf3 = 0;
+
+	aml_priv->cfg.f_max = 40000000;
+
+	size = 4;
+	byte = size;
+	addr = CLKSRC_BASE + 0x25c;
+	writeval = 0x080;
+	buf = map_sysmem(addr, byte);
+	*((u32 *)buf) = (u32)writeval;
+	unmap_sysmem(buf);
+}
+
+static long long para_checksum_calc(struct tuning_para *para)
+{
+	int i = 0;
+	int size = sizeof(struct tuning_para) - 6 * sizeof(unsigned int);
+	unsigned int *buffer;
+	long long checksum = 0;
+
+	size = size >> 2;
+	buffer = (unsigned int *)para;
+	while (i < size)
+		checksum += buffer[i++];
+
+	return checksum;
+}
+
+static int mmc_read_single_block(struct mmc *mmc, void *dst, lbaint_t start)
+{
+	struct mmc_cmd cmd;
+	struct mmc_data data;
+	int ret = 0;
+
+	cmd.cmdidx = MMC_CMD_READ_SINGLE_BLOCK;
+
+	if (mmc->high_capacity)
+		cmd.cmdarg = start;
+	else
+		cmd.cmdarg = start * mmc->read_bl_len;
+
+	cmd.resp_type = MMC_RSP_R1;
+
+	data.dest = dst;
+	data.blocks = 1;
+	data.blocksize = mmc->read_bl_len;
+	data.flags = MMC_DATA_READ;
+
+	ret = mmc_send_cmd(mmc, &cmd, &data);
+	return ret;
+}
+
+/*
+ * check if tuning parameter is exist
+ * check if temperature is in the 0~69
+ * check if the parameter has been tuning
+ *		under the current temperature
+ * check if the data had been broken by  checksum
+ *
+ * if all four condition above is yes, the tuning parameter
+ *		could be use directly
+ * otherwise returning and save parameter
+ */
+int aml_para_is_exist(struct mmc *mmc)
+{
+	int temperature;
+	int temp_index;
+	long long checksum;
+	struct aml_card_sd_info *aml_priv = mmc->priv;
+	int ret;
+	struct tuning_para *para = aml_priv->para;
+
+	if (!para)
+		return 0;
+
+	para->update = 1;
+	ret = r1p1_temp_read(1, &temperature);
+	if (ret == -1) {
+		para->update = 0;
+		printf("get temperature failed\n");
+		return 0;
+	}
+
+	checksum = para_checksum_calc(para);
+	if (checksum != para->checksum) {
+		printf("warning: checksum is not match\n");
+		return 0;
+	}
+
+	if (para->magic != TUNED_MAGIC) {
+		printf("[%s] magic is not match\n", __func__);
+		return 0;
+	}
+
+	if (para->version != TUNED_VERSION) {
+		printf("[%s] VERSION is not match\n", __func__);
+		return 0;
+	}
+
+	printf("current temperature is %d\n", temperature);
+	temp_index = temperature  / 10;
+	para->temperature = temperature;
+	/* temperature range is 0 ~ 69 */
+	if (temp_index < 0 || temp_index > 6) {
+		printf("temperature is out of normal range\n");
+		return 0;
+	}
+
+	if (para->hs4[temp_index].flag != TUNED_FLAG) {
+		printf("current temperature %d degree not tuning yet\n",
+			temperature / 10);
+		return 0;
+	}
+
+	printf("the hs400 parameter is useful\n");
+	para->update = 0;
+	return 1;
+}
+
+/*
+ * read tuning para from reserved partition
+ * and copy it to pdata->para
+ */
+int aml_read_tuning_para(struct mmc *mmc)
+{
+	struct aml_card_sd_info *aml_priv = mmc->priv;
+	struct tuning_para *para = aml_priv->para;
+	int offset, blk;
+	int ret;
+	int para_size;
+	void *addr;
+
+	if (!para)
+		return -1;
+
+	para_size = sizeof(struct tuning_para);
+
+	blk = (para_size - 1) / 512 + 1;
+	offset = MMC_TUNING_OFFSET;
+	addr = malloc(blk * 512);
+	if (!addr)
+		return -1;
+
+	memset(addr, 0, blk * 512);
+
+	if (blk == 1)
+		ret = mmc_read_single_block(mmc, addr, offset);
+	else
+		ret = mmc_bread(1, offset, blk, addr);
+	if (ret) {
+		printf("read tuning parameter failed\n");
+		free(addr);
+		return ret;
+	}
+	memcpy(para, addr, para_size);
+	free(addr);
+	return ret;
+}
+#endif
+
 int mmc_init(struct mmc *mmc)
 {
+	struct aml_card_sd_info *aml_priv = NULL;
 	int err = IN_PROGRESS, i;
 	unsigned start;
 
+	if (!mmc)
+		return -ENODEV;
+
+	aml_priv = mmc->priv;
+
 	if (mmc->has_init)
 		return 0;
-
-#ifdef MMC_HS200_MODE
+#ifdef MMC_HS400_MODE
 	reset_all_reg(mmc);
 #endif
+
 	start = get_timer(0);
 
 	if (!mmc->init_in_progress)
@@ -1906,13 +2181,40 @@ int mmc_init(struct mmc *mmc)
 		}
 	}
 	info_disprotect &= ~DISPROTECT_KEY;
+
 #endif
-#ifdef MMC_HS200_MODE
-	mmc_set_hs200_mode(mmc);
+
+	if (aml_priv->sd_emmc_port != 2)
+		return err;
+
+#ifdef MMC_WRITE_CHIP_ID
+	err = aml_write_chip_id(mmc);
+	if (err)
+		printf("write chip id and vddee failed\n");
+#endif
+
 #ifdef MMC_HS400_MODE
-	mmc_set_hs400_mode(mmc);
+	err = aml_read_tuning_para(mmc);
+	if (err)
+		printf("read tuning parameter failed\n");
+
+#ifdef MMC_SET_TUNING_PARA
+	if (aml_para_is_exist(mmc) == 0)
+		return err;
 #endif
+
+	err = mmc_set_hs200_mode(mmc);
+	if (err) {
+		printf("set hs200 mode failed\n");
+		return err;
+	}
+	err = mmc_set_hs400_mode(mmc);
+	if (err) {
+		printf("set hs400 mode failed\n");
+		return err;
+	}
 #endif
+
 	return err;
 }
 
@@ -1932,6 +2234,10 @@ int mmc_ffu_op(int dev, u64 ffu_ver, void *addr, u64 cnt)
 		ffu_addr = SAMSUNG_FFU_ADDR;
 	} else if ((mmc->cid[0] >> 24) == KINGSTON_MID) {
 		ffu_addr = KINGSTON_FFU_ADDR;
+	} else if ((mmc->cid[0] >> 24) == BIWIN_MID) {
+		ffu_addr = BIWIN_FFU_ADDR;
+	} else if ((mmc->cid[0] >> 24) == TOSHIBA_MID) {
+		ffu_addr = TOSHIBA_FFU_ADDR;
 	} else {
 		printf("FFU update for this manufacturer not support yet\n");
 		return -1;
@@ -1951,8 +2257,11 @@ int mmc_ffu_op(int dev, u64 ffu_ver, void *addr, u64 cnt)
 	fw_cfg = ext_csd_ffu[EXT_CSD_FW_CFG] & 0x1;
 	for (i = 0; i < 8; i++) {
 		fw_ver |= ext_csd_ffu[EXT_CSD_FW_VERSION + 7 - i];
-		fw_ver <<= 8;
+		if (i < 7)
+			fw_ver <<= 8;
 	}
+	if ((mmc->cid[0] >> 24) == BIWIN_MID)
+		fw_ver = ((fw_ver >> 16) & 0xffffffff);
 	printf("old fw_ver = %llx\n", fw_ver);
 	if (!supported_modes || fw_cfg || (fw_ver >= ffu_ver))
 		return -1;
@@ -1978,8 +2287,11 @@ int mmc_ffu_op(int dev, u64 ffu_ver, void *addr, u64 cnt)
 
 	for (i = 0; i < 8; i++) {
 		fw_ver |= ext_csd_ffu[EXT_CSD_FW_VERSION + 7 - i];
-		fw_ver <<= 8;
+		if (i < 7)
+			fw_ver <<= 8;
 	}
+	if ((mmc->cid[0] >> 24) == BIWIN_MID)
+		fw_ver = ((fw_ver >> 16) & 0xffffffff);
 	printf("new fw_ver = %llx\n", fw_ver);
 	if ((mmc->cid[0] >> 24) == SAMSUNG_MID) {
 		/* Set Normal Mode */
@@ -2008,8 +2320,11 @@ int mmc_ffu_op(int dev, u64 ffu_ver, void *addr, u64 cnt)
 	fw_ver = 0;
 	for (i = 0; i < 8; i++) {
 		fw_ver |= ext_csd_ffu[EXT_CSD_FW_VERSION + 7 - i];
-		fw_ver <<= 8;
+		if (i < 7)
+			fw_ver <<= 8;
 	}
+	if ((mmc->cid[0] >> 24) == BIWIN_MID)
+		fw_ver = ((fw_ver >> 16) & 0xffffffff);
 	printf("new fw_ver = %llx\n", fw_ver);
 	if (ffu_status || (fw_ver != ffu_ver))
 		return ffu_status;
@@ -2032,7 +2347,7 @@ int get_boot_size(char *name, uint64_t* size)
 		ret = -1;
 		goto _out;
 	}
-	/* make sure mmc is initilized! */
+	/* make sure mmc is initialized! */
 	ret = mmc_init(mmc);
 	if (ret) {
 		printf("%s() %d: emmc init %d\n", __func__, __LINE__, ret);
@@ -2316,7 +2631,11 @@ static int mmc_reserved_erase(const char *name, int number)
 	part = aml_get_partition_by_name(MMC_RESERVED_NAME);
 	start = part->offset + vpart->offset;
 	start_blk = (start / MMC_BLOCK_SIZE);
+#ifdef KEY_BACKUP
+	blkcnt = (vpart->size / MMC_BLOCK_SIZE) * number + 2;
+#else
 	blkcnt = (vpart->size / MMC_BLOCK_SIZE) * number;
+#endif
 	ret = mmc_berase(dev, start_blk, blkcnt);
 	if (ret) {
 		printf("[%s] %d mmc_berase %s error\n",
@@ -2326,29 +2645,324 @@ static int mmc_reserved_erase(const char *name, int number)
 	return 0;
 }
 
-int mmc_key_read(unsigned char *buf,
-		 unsigned int size, uint32_t *actual_lenth)
+
+#ifdef KEY_BACKUP
+/* unifykey backup distribution */
+
+/*--------------------------------------------------------
+ * offset |  0x12020  |  0x12220  |  0x12420  |  0x12421  |
+ *--------------------------------------------------------
+ *  size  | 200 block | 200 block |  1 block  |  1 block  |
+ *--------------------------------------------------------
+ *content |    key1   |    key2   | checksum1 | checksum2 |
+ *--------------------------------------------------------
+ */
+static u64 _calc_key_checksum(void *addr, int size)
 {
-	int ret;
+	int i = 0;
+	u32 *buffer;
+	u64 checksum = 0;
 
-	info_disprotect |= DISPROTECT_KEY;
-	ret = mmc_reserved_read(MMC_KEY_NAME, buf, size);
-	info_disprotect &= ~DISPROTECT_KEY;
+	if ((u64)addr % 4 != 0)
+		BUG();
 
-	/*key size is 256KB*/
-	*actual_lenth =  0x40000;
+	buffer = (u32 *)addr;
+	size = size >> 2;
+	while (i < size)
+		checksum += buffer[i++];
+
+	return checksum;
+}
+
+static int _key_read(struct mmc *mmc, u64 blk, u64 cnt, void * addr)
+{
+	int dev = EMMC_DTB_DEV;
+	u64 n;
+	n = mmc->block_dev.block_read(dev, blk, cnt, addr);
+	if (n != cnt) {
+		printf("%s: dev # %d, block # %#llx, count # %#llx ERROR!\n",
+				__func__, dev, blk, cnt);
+	}
+
+	return (n != cnt);
+}
+
+static int _verify_key_checksum(struct mmc *mmc, void *addr, int cpy, unsigned int size)
+{
+	u64 checksum;
+	int ret = 0;
+	u64 blk, key_glb_offset;
+	struct partitions * part = NULL;
+	struct virtual_partition *vpart = NULL;
+	char checksum_info[512] = {0};
+
+	vpart = aml_get_virtual_partition_by_name(MMC_KEY_NAME);
+	part = aml_get_partition_by_name(MMC_RESERVED_NAME);
+	key_glb_offset = part->offset + vpart->offset;
+
+	blk = (key_glb_offset + 2 * (vpart->size)) / MMC_BLOCK_SIZE + cpy;
+	ret = _key_read(mmc, blk, 1, (void *)checksum_info);
+	if (ret)
+		return -1;
+
+	memcpy(&key_infos[cpy], checksum_info, sizeof(struct aml_key_info));
+
+	checksum = _calc_key_checksum(addr, size);
+	printf("calc %llx, store %llx\n", checksum, key_infos[cpy].checksum);
+
+	return !(checksum == key_infos[cpy].checksum);
+}
+
+static int update_key_info(struct mmc *mmc, unsigned char *addr, unsigned int size)
+{
+	int ret = 0;
+	u64 blk, cnt, key_glb_offset;
+	int cpy = 1;
+	struct partitions * part = NULL;
+	struct virtual_partition *vpart = NULL;
+	int valid_flag = 0;
+
+	vpart = aml_get_virtual_partition_by_name(MMC_KEY_NAME);
+	part = aml_get_partition_by_name(MMC_RESERVED_NAME);
+	key_glb_offset = part->offset + vpart->offset;
+
+	while (cpy >= 0) {
+		blk = (key_glb_offset + cpy * (vpart->size)) / MMC_BLOCK_SIZE;
+		cnt = size / mmc->read_bl_len;
+		ret = _key_read(mmc, blk, cnt, addr);
+		if (ret) {
+			printf("%s: block # %#llx, cnt # %#llx ERROR!\n",
+				__func__, blk, cnt);
+			return -1;
+		}
+
+		ret = _verify_key_checksum(mmc, addr, cpy, size);
+		if (!ret && key_infos[cpy].magic != 0)
+			valid_flag += cpy + 1;
+		else
+			printf("cpy %d is not valid\n", cpy);
+		cpy--;
+	}
+
+	if (key_infos[0].stamp > key_infos[1].stamp)
+		mmc->key_stamp = key_infos[0].stamp;
+	else
+		mmc->key_stamp = key_infos[1].stamp;
+
+	return valid_flag;
+}
+
+static int _key_write(struct mmc *mmc, u64 blk, u64 cnt, void *addr)
+{
+	int dev = EMMC_KEY_DEV;
+	u32 n;
+	n = mmc->block_dev.block_write(dev, blk, cnt, addr);
+	if (n != cnt) {
+		printf("%s: dev # %d, block # %#llx, count # %#llx ERROR!\n",
+				__func__, dev, blk, cnt);
+	}
+
+	return (n != cnt);
+}
+
+static int write_invalid_key(struct mmc *mmc, void *addr, unsigned int size, int valid_flag)
+{
+	u64 blk, cnt, key_glb_offset;
+	int ret = 0;
+	struct partitions * part = NULL;
+	struct virtual_partition *vpart = NULL;
+	char checksum_info[512] = {0};
+
+	if (valid_flag > 2 || valid_flag < 1)
+		return 1;
+
+	vpart = aml_get_virtual_partition_by_name(MMC_KEY_NAME);
+	part = aml_get_partition_by_name(MMC_RESERVED_NAME);
+	key_glb_offset = part->offset + vpart->offset;
+
+	blk = (key_glb_offset + (valid_flag - 1) * (vpart->size)) / MMC_BLOCK_SIZE;
+	cnt = size / mmc->read_bl_len;
+
+	if (_key_read(mmc, blk, cnt, addr)) {
+		printf("%s: block # %#llx,cnt # %#llx ERROR!\n", __func__, blk, cnt);
+		ret = -2;
+	}
+	/* fixme, update the invalid one - key1 */
+	blk = (key_glb_offset + (valid_flag % 2) * vpart->size) / MMC_BLOCK_SIZE;
+	if (_key_write(mmc, blk, cnt, addr)) {
+		printf("%s: block # %#llx,cnt # %#llx ERROR!\n", __func__, blk, cnt);
+		ret = -4;
+	}
+
+	memcpy(checksum_info, &key_infos[valid_flag - 1], sizeof(struct aml_key_info));
+	blk = (key_glb_offset + 2 * (vpart->size)) / MMC_BLOCK_SIZE + valid_flag % 2;
+	if (_key_write(mmc, blk, 1, checksum_info)) {
+		printf("%s: block # %#llx,cnt # %#llx ERROR!\n", __func__, blk, cnt);
+		ret = -4;
+	}
 
 	return ret;
 }
 
-int mmc_key_write(unsigned char *buf,
-		  unsigned int size, uint32_t *actual_lenth)
+static int update_invalid_key(struct mmc *mmc, void *addr, unsigned int size, int valid_flag)
+{
+	int ret = 0;
+
+	printf("update key%d\n", (valid_flag == 2) ? 1 : 2);
+	ret = write_invalid_key(mmc, addr, size, valid_flag);
+
+	return ret;
+}
+
+int update_old_key(struct mmc *mmc, void *addr, unsigned int size)
+{
+	int ret = 0;
+	int valid_flag;
+
+	if (stamp_after(key_infos[1].stamp, key_infos[0].stamp)) {
+		memcpy(&key_infos[1], &key_infos[0], sizeof(struct aml_key_info));
+		valid_flag = 2;
+	} else if (stamp_after(key_infos[0].stamp, key_infos[1].stamp)) {
+		memcpy(&key_infos[0], &key_infos[1], sizeof(struct aml_key_info));
+		valid_flag = 1;
+	} else {
+		printf("do nothing\n");
+		return ret;
+	}
+
+	ret = write_invalid_key(mmc, addr, size, valid_flag);
+	/*update key*/
+	if (ret)
+		ret = -3;
+	mmc->key_stamp = key_infos[0].stamp;
+	return ret;
+}
+
+static struct mmc *_rsv_init(void)
+{
+	struct mmc *mmc = find_mmc_device(EMMC_KEY_DEV);
+	if (!mmc) {
+		printf("not find mmc\n");
+		return NULL;
+	}
+
+	if (mmc_init(mmc)) {
+		printf("mmc init failed\n");
+		return NULL;
+	}
+
+	return mmc;
+}
+
+static int mmc_key_write_backup(const char *name, unsigned char *addr, unsigned int size)
+{
+	int ret = 0;
+	u64 blk, cnt, key_glb_offset;
+	int cpy;
+	struct mmc * mmc;
+	struct partitions * part = NULL;
+	struct virtual_partition *vpart = NULL;
+	char checksum_info[512] = {0};
+
+	vpart = aml_get_virtual_partition_by_name(MMC_KEY_NAME);
+	part = aml_get_partition_by_name(MMC_RESERVED_NAME);
+	key_glb_offset = part->offset + vpart->offset;
+
+	mmc = _rsv_init();
+	if (mmc == NULL)
+		return -10;
+
+	key_infos[0].stamp =  mmc->key_stamp + 1;
+	key_infos[0].magic = 9;
+	key_infos[0].checksum = _calc_key_checksum(addr, size);
+	printf("new stamp %d, checksum 0x%llx, magic %d\n",
+		key_infos[0].stamp, key_infos[0].checksum, key_infos[0].magic);
+
+	memcpy(checksum_info, &key_infos[0], sizeof(struct aml_key_info));
+
+	for (cpy = 0; cpy < KEY_COPIES; cpy++) {
+		blk = (key_glb_offset + cpy * (vpart->size)) / MMC_BLOCK_SIZE;
+		cnt = size / mmc->read_bl_len;
+		ret |= _key_write(mmc, blk, cnt, addr);
+
+		blk = (key_glb_offset + 2 * (vpart->size)) / MMC_BLOCK_SIZE + cpy;
+		ret |= _key_write(mmc, blk, 1, checksum_info);
+	}
+
+	if (ret) {
+		printf("%s() %d: emmc init %d\n", __func__, __LINE__, ret);
+		ret = -2;
+	}
+
+	return ret;
+}
+
+static int mmc_key_read_backup(const char *name, unsigned char *addr, unsigned int size)
+{
+	int valid = 0;
+	struct mmc *mmc;
+
+	mmc = _rsv_init();
+	if (mmc == NULL)
+		return -10;
+
+	/* check valid key flag , addr save the first key content */
+	valid = update_key_info(mmc, addr, size);
+	switch (valid) {
+		/* none is valid, using the 1st one for compatibility*/
+		case 0:
+			goto _out;
+		break;
+		/* only first is valid, using the first update the second */
+		case 1:
+			update_invalid_key(mmc, addr, size, 1);
+		break;
+		/* only second is valid, using the second */
+		case 2:
+			update_invalid_key(mmc, addr, size, 2);
+		break;
+		case 3:
+		/*update the old key */
+			update_old_key(mmc, addr, size);
+		break;
+		default:
+			printf("impossible valid values.\n");
+			BUG();
+		break;
+	}
+_out:
+	return 0;
+}
+#endif
+
+int mmc_key_write(unsigned char *buf, unsigned int size, uint32_t *actual_length)
 {
 	int ret;
 
 	info_disprotect |= DISPROTECT_KEY;
+#ifdef KEY_BACKUP
+	ret = mmc_key_write_backup(MMC_KEY_NAME, buf, size);
+#else
 	ret = mmc_reserved_write(MMC_KEY_NAME, buf, size);
+#endif
 	info_disprotect &= ~DISPROTECT_KEY;
+	*actual_length = size;
+
+	return ret;
+}
+
+int mmc_key_read(unsigned char *buf, unsigned int size, uint32_t *actual_length)
+{
+	int ret;
+
+	info_disprotect |= DISPROTECT_KEY;
+#ifdef KEY_BACKUP
+	ret = mmc_key_read_backup(MMC_KEY_NAME, buf, size);
+#else
+	ret = mmc_reserved_read(MMC_KEY_NAME, buf, size);
+#endif
+	info_disprotect &= ~DISPROTECT_KEY;
+	*actual_length = size;
 
 	return ret;
 }

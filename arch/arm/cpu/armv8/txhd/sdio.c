@@ -1,15 +1,8 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * Copyright (C) 2017 Amlogic, Inc. All rights reserved.
+ * arch/arm/cpu/armv8/txhd/sdio.c
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
  */
 
@@ -86,5 +79,12 @@ int cpu_sd_emmc_init(unsigned port)
 __weak void sd_emmc_para_config(struct sd_emmc_global_regs *reg,
 		unsigned int clock, unsigned int port)
 {
+	unsigned int clk = reg->gclock;
+
+	if (port == SDIO_PORT_C) {
+		clk &= ~(3 << Cfg_co_phase);
+		clk |= (3 << Cfg_co_phase);
+	}
+	reg->gclock = clk;
 	return;
 }

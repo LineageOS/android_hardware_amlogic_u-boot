@@ -1,25 +1,13 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * include/amlogic/storage_if.h
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
-#ifndef __STOARGE_IF_H__
-#define __STOARGE_IF_H__
+#ifndef __STORAGE_IF_H__
+#define __STORAGE_IF_H__
 
 
 /***
@@ -46,7 +34,7 @@ upgrade_write_ops:
 partition_name: env / logo / recovery /boot / system /cache /media
 
 ***/
-int store_get_partititon_size(unsigned char *partition_name, uint64_t *size);
+int store_get_partition_size(unsigned char *partition_name, uint64_t *size);
 
 
 /***
@@ -77,9 +65,11 @@ int store_dtb_rw(void* buf, unsigned dtbSz, int rwFlag);
 
 //key read/write
 int store_key_read(uint8_t * buffer,
-			uint32_t length, uint32_t *actual_lenth);
+			uint32_t length, uint32_t *actual_length);
 int store_key_write(uint8_t * buffer,
-			uint32_t length, uint32_t *actual_lenth);
+			uint32_t length, uint32_t *actual_length);
 
-#endif//ifndef __STOARGE_IF_H__
+extern int check_valid_dts(unsigned char *buffer, unsigned char **dts);
+
+#endif//ifndef __STORAGE_IF_H__
 

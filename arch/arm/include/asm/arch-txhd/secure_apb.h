@@ -1,15 +1,8 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * Copyright (C) 2017 Amlogic, Inc. All rights reserved.
+ * arch/arm/include/asm/arch-txhd/secure_apb.h
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
  */
 
@@ -218,7 +211,7 @@
 #define SEC_PERIPHS_PIN_MUX_F                                  (0xff634400 + (0x2f << 2))
 #define   P_PERIPHS_PIN_MUX_F                                  (volatile uint32_t *)(0xff634400 + (0x2f << 2))
 // ----------------------------
-// Pad conntrols
+// Pad controls
 // ----------------------------
 #define     PAD_PULL_UP_REG6                                   (0xff634400 + (0x39 << 2))
 #define SEC_PAD_PULL_UP_REG6                                   (0xff634400 + (0x39 << 2))

@@ -5,4 +5,8 @@ endif
 
 ifdef CONFIG_AVB2_KPUB_VENDOR
 PLATFORM_CPPFLAGS += -DCONFIG_AVB2_KPUB_VENDOR=1
+else
+# Default newton build to support both default and vendor public key
+PLATFORM_CPPFLAGS += -DCONFIG_AVB2_KPUB_DEFAULT_VENDOR=1
+PLATFORM_CPPFLAGS += -DCONFIG_AVB2_KPUB_VENDOR=1
 endif

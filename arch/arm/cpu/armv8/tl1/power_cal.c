@@ -1,23 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * arch/arm/cpu/armv8/xx/power_cal.c
+ * arch/arm/cpu/armv8/tl1/power_cal.c
  *
- * Copyright (C) 2016 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #include <common.h>
 #include <asm/arch/gpio.h>
@@ -91,7 +78,6 @@ void aml_set_voltage(unsigned int id, unsigned int voltage, int delt)
 			to = pwm_cal_voltage_table_size - 1;
 		}
 		/*vcck volt set by dvfs and avs*/
-		//writel(pwm_voltage_table[to][0], PWM_PWM_A_ADRESS);
 		_udelay_(200);
 		break;
 

@@ -1,23 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
-
+ * drivers/nand/dev/amlnf_config.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include "../include/amlnf_dev.h"
 #include "../include/phynand.h"
@@ -201,7 +188,7 @@ int amlnand_get_partition_table(struct amlnand_chip *aml_chip)
 	amlnand_config = aml_nand_malloc(config_size);
 	if (!amlnand_config) {
 		aml_nand_dbg("amlnand_config: malloc failed!");
-		ret = -NAND_MALLOC_FAILURE;
+		return -NAND_MALLOC_FAILURE;
 	}
 
 	/* show_partition_table(); */
@@ -212,7 +199,7 @@ int amlnand_get_partition_table(struct amlnand_chip *aml_chip)
 		memcpy(amlnand_config[i].name, part_table[i].name, MAX_PART_NAME_LEN);
 		amlnand_config[i].size = part_table[i].size;
 		amlnand_config[i].offset = part_table[i].offset;
-		amlnand_config[i].mask_flags = part_table[i].mask_flags;
+		amlnand_config[i].mask_flags = (part_table[i].mask_flags & 0x0f);
 
 		if (amlnand_config[i].mask_flags == STORE_CACHE) {
 			aml_chip->h_cache_dev = 1;/*have cache dev*/

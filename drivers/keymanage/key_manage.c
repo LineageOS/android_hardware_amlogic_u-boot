@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * drivers/keymanage/key_manage.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include "key_manage_i.h"
 #include <u-boot/sha1.h>
@@ -164,6 +152,7 @@ static int _read_key_in_type_mac(const char* keyname, char* databuf, const unsig
 {
     int ret = 0;
     int index = 0;
+    int n = 0;
     ssize_t keyDevSz = 0;
 
     if (_UsrMacKeyLen > bufLen) {
@@ -188,12 +177,17 @@ static int _read_key_in_type_mac(const char* keyname, char* databuf, const unsig
         return 0;
     }
 
+    n = 0;
     databuf[0] = '\0';
     for (index = 0; index < keyDevSz; ++index)
     {
         const unsigned byteSum = decryptBuf[index];
 
-        sprintf(databuf, "%s%02x:", databuf, byteSum);
+        //sprintf(databuf, "%s%02x:", databuf, byteSum);  //coverity error
+        n += sprintf(&databuf[n], "%02x:", byteSum);
+        if (n > bufLen) {
+            break;
+        }
     }
 
     return ret;
@@ -211,12 +205,14 @@ static int _burn_key_in_type_sha1(const char* keyname, void* databuf, const unsi
     const unsigned shaSumLen = 20;
     const unsigned licLen = srcKeyLen - shaSumLen;
     const u8* orgSum = (u8*)srcKeyVal + licLen;
-    u8 genSum[shaSumLen];
+	u8 genSum[shaSumLen];
 
     if (srcKeyLen <= 20) {
         KM_ERR("Err key len %d for sha1 fmt\n", srcKeyLen);
         return __LINE__;
     }
+
+	memset(genSum, 0, sizeof(genSum));
 
     sha1_csum((u8*)srcKeyVal, licLen, genSum);
 
@@ -226,12 +222,20 @@ static int _burn_key_in_type_sha1(const char* keyname, void* databuf, const unsi
         char org_sha1Str[fmtStrLen + 2];
         char gen_sha1Str[fmtStrLen + 2];
         int byteIndex = 0;
+        int gen_n,org_n;
 
+        gen_n = org_n = 0;
         org_sha1Str[0] = gen_sha1Str[0] = '\0';
         for (byteIndex = 0; byteIndex < shaSumLen; ++byteIndex)
         {
-            sprintf(org_sha1Str, "%s%02x", org_sha1Str, orgSum[byteIndex]);
-            sprintf(gen_sha1Str, "%s%02x", gen_sha1Str, genSum[byteIndex]);
+            //sprintf(org_sha1Str, "%s%02x", org_sha1Str, orgSum[byteIndex]);  //coverity error
+            //sprintf(gen_sha1Str, "%s%02x", gen_sha1Str, genSum[byteIndex]);  //coverity error
+            org_n += sprintf(&org_sha1Str[org_n], "%02x", orgSum[byteIndex]);
+            gen_n += sprintf(&gen_sha1Str[gen_n], "%02x", genSum[byteIndex]);
+            if ((org_n > (fmtStrLen + 2)) || (gen_n > (fmtStrLen + 2))) {
+                KM_ERR("%s:%d mem is overflow!!!n", __func__, __LINE__);
+                break;
+            }
         }
         KM_ERR("sha1sum, orgSum[%s] != genSum[%s]\n", org_sha1Str, gen_sha1Str);
 
@@ -417,6 +421,11 @@ int key_manage_write(const char* keyname, const void* keydata, const unsigned da
     }
 
     decryptBuf = (char*)malloc(DecryptBufMaxLen);
+	if (!decryptBuf) {
+		KM_ERR("Fail malloc mem\n");
+		return __LINE__;
+	}
+
     switch (srcKeyType)
     {
         case KM_USER_KEY_TYPE_MAC:
@@ -473,8 +482,12 @@ int key_manage_read(const char* keyname, void* keydata, const unsigned bufLen)
     }
 
     decryptBuf = (char*)malloc(DecryptBufMaxLen);
-    switch (srcKeyType)
-    {
+	if (!decryptBuf) {
+		KM_ERR("Fail malloc mem\n");
+		return __LINE__;
+	}
+
+	switch (srcKeyType) {
         case KM_USER_KEY_TYPE_MAC:
             {
                 ret = _read_key_in_type_mac(keyname, (char*)keydata, (unsigned)keysize, decryptBuf);
@@ -633,7 +646,7 @@ static int do_keyman_read(cmd_tbl_t *cmdtp, int flag, int argc, char * const arg
     {
         if (!strcmp("hex", dataFmt))
         {
-            _keyman_buf_to_hex_ascii((uint8_t*)dataBuf, keyLen, NULL);
+            _keyman_buf_to_hex_ascii((uint8_t*)dataBuf, keyLen, NULL, 0);
             return 0;
         }
         else if(!strcmp("str", dataFmt))
@@ -677,6 +690,10 @@ static int do_keyman_write(cmd_tbl_t *cmdtp, int flag, int argc, char * const ar
         dataLen = strlen(databuf) / 2;
 
         tmpBuf = (char*)malloc(dataLen);
+	if (!tmpBuf) {
+		KM_ERR("Fail malloc mem\n");
+		return CMD_RET_FAILURE;
+	}
         ret = _keyman_hex_ascii_to_buf(databuf, tmpBuf, dataLen);
         if (ret) {
             KM_ERR("Fail in change hex argv[3] to bin, err=%d\n", ret);

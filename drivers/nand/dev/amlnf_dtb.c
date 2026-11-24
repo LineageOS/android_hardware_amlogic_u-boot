@@ -1,24 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
-
-
+ * drivers/nand/dev/amlnf_dtb.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include "../include/phynand.h"
 #ifndef AML_NAND_UBOOT
@@ -50,7 +36,7 @@ int amlnf_dtb_save(u8 *buf, int len)
 	}
 
 	if (len > aml_chip_dtb->dtbsize) {
-		aml_nand_msg("warnning!!! %s: length too much", __func__);
+		aml_nand_msg("warning!!! %s: length too much", __func__);
 		len = aml_chip_dtb->dtbsize;
 		/*return -EFAULT;*/
 	}
@@ -76,7 +62,7 @@ int amlnf_dtb_save(u8 *buf, int len)
 exit_err:
 	if (dtb_buf) {
 		/* kfree(dtb_buf); */
-		kfree(dtb_buf);
+		aml_nand_free(dtb_buf);
 		dtb_buf = NULL;
 	}
 	return ret;
@@ -107,7 +93,7 @@ int amlnf_dtb_read(u8 *buf, int len)
 	aml_nand_msg("%s: ####", __func__);
 
 	if (len > aml_chip_dtb->dtbsize) {
-		aml_nand_msg("warnning!!! %s dtd length too much", __func__);
+		aml_nand_msg("warning!!! %s dtd length too much", __func__);
 		len = aml_chip_dtb->dtbsize;
 		/*return -EFAULT;*/
 	}
@@ -146,7 +132,7 @@ int amlnf_dtb_read(u8 *buf, int len)
 exit_err:
 	if (dtb_buf) {
 		/* kfree(dtb_buf); */
-		kfree(dtb_buf);
+		aml_nand_free(dtb_buf);
 		dtb_buf = NULL;
 	}
 	return ret;
@@ -382,7 +368,7 @@ int amlnf_dtb_init(struct amlnand_chip *aml_chip)
 
 	aml_nand_dbg("%s: register dtd cdev OK", __func__);
 
-	kfree(dtb_buf);
+	aml_nand_free(dtb_buf);
 	dtb_buf = NULL;
 
 	return ret;
@@ -398,7 +384,7 @@ exit_err1:
 #endif /* AML_NAND_UBOOT */
 exit_err:
 	if (dtb_buf) {
-		kfree(dtb_buf);
+		aml_nand_free(dtb_buf);
 		dtb_buf = NULL;
 	}
 	return ret;
@@ -436,7 +422,7 @@ int amlnf_dtb_init_partitions(struct amlnand_chip *aml_chip)
 	}
 exit_err:
 	if (dtb_buf) {
-		kfree(dtb_buf);
+		aml_nand_free(dtb_buf);
 		dtb_buf = NULL;
 	}
 	return ret;

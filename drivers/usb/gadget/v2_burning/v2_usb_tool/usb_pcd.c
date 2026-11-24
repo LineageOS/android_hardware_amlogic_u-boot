@@ -1,31 +1,12 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
-
-/* usb pcd driver */
-/*
- * (C) Copyright 2010 Amlogic, Inc
+ * drivers/usb/gadget/v2_burning/v2_usb_tool/usb_pcd.c
  *
- * Victor Wan, victor.wan@amlogic.com,
- * 2010-03-24 @ Shanghai
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
  */
+
+/* usb pcd driver */
 #include "../v2_burning_i.h"
 #include "platform.h"
 #include "usb_ch9.h"
@@ -563,7 +544,7 @@ void do_vendor_request( pcd_struct_t *_pcd, struct usb_ctrlrequest * ctrl)
 	        case AM_REQ_UPLOAD:
 	                {
 	                        _pcd->buf       = _resultInfo;
-	                        _pcd->length    = w_length;//assert that lenght == 16 ????
+				_pcd->length    = w_length;//assert that length == 16 ????
 
 	                        optimus_buf_manager_get_command_data_for_upload_transfer((u8*)_resultInfo, w_length);
 	                }
@@ -925,7 +906,7 @@ void do_bulk_complete( pcd_struct_t *_pcd)
                                 if (leftDataLen) //if earlier packet length is 0, no next xfer here!!
                                 {
                                         if (leftDataLen < 0) {
-                                                DWN_WRN("total 0x%x < tranferred 0x%x\n", _pcd->bulk_data_len, _pcd->bulk_xfer_len);
+                                                DWN_WRN("total 0x%x < transferred 0x%x\n", _pcd->bulk_data_len, _pcd->bulk_xfer_len);
                                                 return ;
                                         }
                                         _pcd->bulk_len     = DWC_BLK_LEN(leftDataLen);
@@ -1097,13 +1078,13 @@ static int cb_usb_bulk_in_reply_busy(void)
     return 0;
 }
 
-//1, add @_timeElaspedBeforeLastReport to remember elapsed time, to avoid depend on long period timer,
+//1,@_timeElapsedBeforeLastReport to remember elapsed time, to avoid depend on long period timer,
 //  i.e, assume that timer is short cycle, such as only 5 seconds a cycle
 //2,
 int platform_busy_increase_un_reported_size(const unsigned nBytes)
 {
     static unsigned long _lastReportTick    = 0;
-    static unsigned      _timeElaspedBeforeLastReport = 0;
+	static unsigned int      _timeElapsedBeforeLastReport;
     const int            ReportTimePeriod   = 16 * 1000;//16 seconds
     //Add @ReportMinLen to 'avoid report busy when data ended', or it blocked in dwc_irq_pcd.c
     const int            ReportMinLen       = OPTIMUS_SHA1SUM_BUFFER_LEN;//8M
@@ -1112,20 +1093,22 @@ int platform_busy_increase_un_reported_size(const unsigned nBytes)
 
     if (!_cbUnReportedSz) {
         _lastReportTick = get_timer(0);//start time re-init
-        _timeElaspedBeforeLastReport = 0;
+	_timeElapsedBeforeLastReport = 0;
     }
     unsigned long timePeriod = get_timer(_lastReportTick);
 
     _cbUnReportedSz                  += nBytes;
     //Maybe timer is not long enough cycle, so add another variable to remember the elapsed period
     if (timePeriod > 2000) {
-        _timeElaspedBeforeLastReport += timePeriod;
+	_timeElapsedBeforeLastReport += timePeriod;
         _lastReportTick              += timePeriod;
     }
-    DWN_DBG("_timeElaspedBeforeLastReport=%u, _unReportedLen=%u\n", _timeElaspedBeforeLastReport, _cbUnReportedSz);
-    if (_timeElaspedBeforeLastReport  < ReportTimePeriod || _cbUnReportedSz < ReportMinLen) return 0;
+	DWN_DBG("_timeElapsedBeforeLastReport=%u, _unReportedLen=%u\n",
+			_timeElapsedBeforeLastReport, _cbUnReportedSz);
+	if (_timeElapsedBeforeLastReport  < ReportTimePeriod || _cbUnReportedSz < ReportMinLen)
+		return 0;
 
-    _timeElaspedBeforeLastReport = 0;
+	_timeElapsedBeforeLastReport = 0;
     _cbUnReportedSz              = 0;
     DWN_DBG("_lastReportTick=%lu\n", _lastReportTick);
     return cb_usb_bulk_in_reply_busy();

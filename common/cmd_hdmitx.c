@@ -2,7 +2,7 @@
  * (C) Copyright 2012
  * Amlogic. Inc. zongdong.jiao@amlogic.com
  *
- * This file is used to prefetch/varify/compare HDCP keys
+ * This file is used to prefetch/verify/compare HDCP keys
  *
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License as
@@ -31,42 +31,25 @@
 #include <amlogic/aml_lcd.h>
 #endif
 
-
-static int vic_priority_table[16] = {
-	HDMI_3840x2160p60_16x9_Y420,
-	HDMI_3840x2160p60_16x9,
-	HDMI_3840x2160p50_16x9_Y420,
-	HDMI_3840x2160p50_16x9,
-	HDMI_1920x1080p60_16x9,
-	HDMI_1920x1080p50_16x9,
-	HDMI_1280x720p60_16x9,
-	HDMI_1280x720p50_16x9,
-	HDMI_3840x2160p30_16x9,
-	HDMI_3840x2160p25_16x9,
-	HDMI_3840x2160p24_16x9,
-	HDMI_1920x1080p30_16x9,
-	HDMI_1920x1080p25_16x9,
-	HDMI_1920x1080p24_16x9,
-	HDMI_720x480p60_16x9,
-	HDMI_720x576p50_16x9,
-};
-
-//vic 2 mode and mode 2 vic conversions
-static struct color_attr_to_string color_attr_lut[] =
+#ifdef CONFIG_AML_LCD
+static unsigned int hdmitx_parse_vout_name(char *name)
 {
-      { COLOR_ATTR_YCBCR444_12BIT,  "444,12bit" },
-      { COLOR_ATTR_YCBCR422_12BIT,  "422,12bit" },
-      { COLOR_ATTR_YCBCR420_12BIT,  "420,12bit" },
-      { COLOR_ATTR_RGB_12BIT,       "rgb,12bit" },
-      { COLOR_ATTR_YCBCR444_10BIT,  "444,10bit" },
-      { COLOR_ATTR_YCBCR422_10BIT,  "422,10bit" },
-      { COLOR_ATTR_YCBCR420_10BIT,  "420,10bit" },
-      { COLOR_ATTR_RGB_10BIT,       "rgb,10bit" },
-      { COLOR_ATTR_YCBCR444_8BIT,   "444,8bit"  },
-      { COLOR_ATTR_YCBCR422_8BIT,   "422,8bit"  },
-      { COLOR_ATTR_YCBCR420_8BIT,   "420,8bit"  },
-      { COLOR_ATTR_RGB_8BIT,        "rgb,8bit"  },
-};
+	char *p, *frac_str;
+	unsigned int frac = 0;
+
+	p = strchr(name, ',');
+	if (!p) {
+		frac = 0;
+	} else {
+		frac_str = p + 1;
+		*p = '\0';
+		if (strcmp(frac_str, "frac") == 0)
+			frac = 1;
+	}
+
+	return frac;
+}
+#endif
 
 static int do_hpd_detect(cmd_tbl_t *cmdtp, int flag, int argc,
 	char *const argv[])
@@ -74,6 +57,7 @@ static int do_hpd_detect(cmd_tbl_t *cmdtp, int flag, int argc,
 #ifdef CONFIG_AML_LCD
 	struct aml_lcd_drv_s *lcd_drv = NULL;
 	char *mode;
+	unsigned int frac;
 #ifdef CONFIG_KHADAS_LCD
 	char *lcd_exist;
 #endif
@@ -82,28 +66,60 @@ static int do_hpd_detect(cmd_tbl_t *cmdtp, int flag, int argc,
 	char* hdmimode;
 	char* cvbsmode;
 	char* colorattribute;
+	int hpd_st = 0;
+	/* some TV sets pull hpd high 1.3S after detect pwr5v high */
+	int loop = 15;
+
+	st = getenv_ulong("hdmitx_hpd_bypass", 10, 0);
+	if (st) {
+		printf("hdmitx_hpd_bypass detect\n");
+		return 0;
+	}
 
 #ifdef CONFIG_AML_LCD
 	lcd_drv = aml_lcd_get_driver();
 	if (lcd_drv) {
 		if (lcd_drv->lcd_outputmode_check) {
-			mode = getenv("outputmode");
-			if (lcd_drv->lcd_outputmode_check(mode) == 0) {
-#ifdef CONFIG_KHADAS_LCD
-				/* only trust a panel outputmode if the panel was detected */
-				lcd_exist = getenv("lcd_exist");
-				if (lcd_exist && strcmp(lcd_exist, "1") == 0)
+			mode = (char *)malloc(64 * sizeof(char));
+			if (!mode) {
+				printf("cmd_hpd: mode malloc falied\n");
+				if (lcd_drv->lcd_outputmode_check(mode, 0) == 0)
 					return 0;
+			} else {
+				memset(mode, 0, sizeof(mode));
+				sprintf(mode, "%s", getenv("outputmode"));
+				frac = hdmitx_parse_vout_name(mode);
+				if (lcd_drv->lcd_outputmode_check(mode, frac) == 0) {
+					free(mode);
+#ifdef CONFIG_KHADAS_LCD
+					/* only trust a panel outputmode if the panel was detected */
+					lcd_exist = getenv("lcd_exist");
+					if (lcd_exist && strcmp(lcd_exist, "1") == 0)
+						return 0;
 #else
-				return 0;
+					return 0;
 #endif
+				} else {
+					free(mode);
+				}
 			}
 		}
 	}
 #endif
 
-	st = hdmitx_device.HWOp.get_hpd_state();
-	printf("hpd_state=%c\n", st ? '1' : '0');
+	hpd_st = hdmitx_device.HWOp.get_hpd_state();
+	if (!hpd_st) {
+		/* For some TV, they cost extra time to pullup HPD after 5V */
+		while (loop--) {
+			mdelay(100);
+			hpd_st = hdmitx_device.HWOp.get_hpd_state();
+			if (hpd_st) {
+				printf("hpd delay %d ms\n", (15 - loop) * 100);
+				break;
+			}
+		}
+	}
+	printf("hpd_state=%d\n", hpd_st);
 
 	/*get hdmi mode and colorattribute from env */
 	hdmimode = getenv("hdmimode");
@@ -115,9 +131,18 @@ static int do_hpd_detect(cmd_tbl_t *cmdtp, int flag, int argc,
 	if (colorattribute)
 		printf("do_hpd_detect: colorattribute=%s\n", colorattribute);
 
-	if (st) {
-		if (hdmimode)
-			setenv("outputmode", hdmimode);
+	if (hdmimode) {
+		if (strstr(hdmimode, "null")) {
+			setenv("hdmimode", "1080p60hz");
+			run_command("saveenv", 0);
+		}
+	} else {
+		setenv("hdmimode", "1080p60hz");
+		run_command("saveenv", 0);
+	}
+	hdmimode = getenv("hdmimode");
+	if (hpd_st && hdmimode) {
+		setenv("outputmode", hdmimode);
 	} else {
 		cvbsmode = getenv("cvbsmode");
 		if (cvbsmode)
@@ -125,7 +150,14 @@ static int do_hpd_detect(cmd_tbl_t *cmdtp, int flag, int argc,
 		setenv("hdmichecksum", "0x00000000");
 		run_command("saveenv", 0);
 	}
-	return st;
+
+	hdmitx_device.hpd_state = hpd_st;
+	return hpd_st;
+}
+
+bool hdmitx_get_hpd_state_ext(void)
+{
+	return hdmitx_device.hpd_state;
 }
 
 static unsigned char edid_raw_buf[256] = {0};
@@ -144,6 +176,13 @@ static void dump_full_edid(const unsigned char *buf)
 
 	if (blk_no > 4)
 		blk_no = 4;
+
+	if (blk_no == 2)
+		if (buf[128 + 4] == 0xe2 && buf[128 + 5] == 0x78)
+			blk_no = buf[128 + 6] + 1;
+	if (blk_no > EDID_BLK_NO)
+		blk_no = EDID_BLK_NO;
+
 	printf("Dump EDID Rawdata\n");
 	for (i = 0; i < blk_no * EDID_BLK_SIZE; i++) {
 		printk("%02x", buf[i]);
@@ -265,6 +304,43 @@ static int do_rx_det(cmd_tbl_t * cmdtp, int flag, int argc, char * const argv[])
 	return st;
 }
 
+static void save_default_720p(void)
+{
+	setenv("hdmimode", "720p60hz");
+	setenv("outputmode", "720p60hz");
+	setenv("colorattribute", "rgb,8bit");
+}
+
+static void hdmitx_mask_rx_info(struct hdmitx_dev *hdev)
+{
+	if (!hdev || !hdev->para)
+		return;
+
+	if (getenv("colorattribute"))
+		hdmi_parse_attr(hdev->para, getenv("colorattribute"));
+
+	/* when current output color depth is 8bit, mask hdr capability */
+	/* refer to SWPL-44445 for more detail */
+	if (hdev->para->cd == HDMI_COLOR_DEPTH_24B)
+		memset(&hdev->RXCap.hdr_info, 0, sizeof(struct hdr_info));
+}
+
+static void hdmitx_config_csc_en(struct hdmitx_dev *hdev)
+{
+	if (!hdev)
+		return;
+
+	if (getenv("config_csc_en")) {
+		if (strncmp("0", getenv("config_csc_en"), 1) == 0)
+			hdev->config_csc_en = 0;
+		else
+			hdev->config_csc_en = 1;
+		printf("config_csc_en:%d\n", hdev->config_csc_en);
+	} else {
+		hdev->config_csc_en = 0;
+	}
+}
+
 static int do_output(cmd_tbl_t *cmdtp, int flag, int argc, char *const argv[])
 {
 	if (argc < 1)
@@ -290,9 +366,32 @@ static int do_output(cmd_tbl_t *cmdtp, int flag, int argc, char *const argv[])
 		hdmi_tx_set(&hdmitx_device);
 		hdmitx_device.HWOp.test_bist(10);
 	} else { /* "output" */
+		if (!edid_parsing_ok(&hdmitx_device)) {
+			/* in SWPL-34712: if EDID parsing error in kernel,
+			 * only forcely output default mode(480p,RGB,8bit)
+			 * in sysctl, not save the default mode to env.
+			 * if uboot follow this rule, will cause issue OTT-19333:
+			 * uboot read edid error and then output default mode,
+			 * without save it mode env. if then kernel edid normal,
+			 * sysctrl/kernel get mode from env, the actual output
+			 * mode differs with outputmode env,it will
+			 * cause display abnormal(such as stretch). so don't
+			 * follow this rule in uboot, that's to say the actual
+			 * output mode needs to stays with the outputmode env.
+			 */
+			printf("edid parsing ng, forcely output 720p, rgb,8bit\n");
+			save_default_720p();
+			hdmitx_device.vic = HDMI_1280x720p60_16x9;
+			hdmitx_device.para =
+				hdmi_get_fmt_paras(hdmitx_device.vic);
+			hdmitx_device.para->cs = HDMI_COLOR_FORMAT_RGB;
+			hdmitx_device.para->cd = HDMI_COLOR_DEPTH_24B;
+			hdmi_tx_set(&hdmitx_device);
+			return CMD_RET_SUCCESS;
+		}
 		hdmitx_device.vic = hdmi_get_fmt_vic(argv[1]);
 		hdmitx_device.para = hdmi_get_fmt_paras(hdmitx_device.vic);
-		if (hdmitx_device.vic == HDMI_unkown) {
+		if (hdmitx_device.vic == HDMI_unknown) {
 			/* Not find VIC */
 			printf("Not find '%s' mapped VIC\n", argv[1]);
 			return CMD_RET_FAILURE;
@@ -345,6 +444,13 @@ static int do_output(cmd_tbl_t *cmdtp, int flag, int argc, char *const argv[])
 			}
 			break;
 		}
+		/* currently, hdmi mode is always set, if
+		 * mode set abort/exit, need to add return
+		 * result of mode setting, so that vout
+		 * driver will pass it to kernel, and do
+		 * mode setting again when vout init in kernel
+		 */
+		hdmitx_config_csc_en(&hdmitx_device);
 		hdmi_tx_set(&hdmitx_device);
 	}
 	return CMD_RET_SUCCESS;
@@ -365,7 +471,7 @@ static int do_blank(cmd_tbl_t *cmdtp, int flag, int argc, char *const argv[])
 
 static int do_off(cmd_tbl_t * cmdtp, int flag, int argc, char * const argv[])
 {
-	hdmitx_device.vic = HDMI_unkown;
+	hdmitx_device.vic = HDMI_unknown;
 	hdmitx_device.HWOp.turn_off();
 	printf("turn off hdmitx\n");
 	return 1;
@@ -388,7 +494,7 @@ static int do_info(cmd_tbl_t * cmdtp, int flag, int argc, char * const argv[])
 	return 1;
 }
 
-static int xtochar(int num, unsigned char* checksum)
+static int xtochar(int num, char *checksum)
 {
 	struct hdmitx_dev *hdev = &hdmitx_device;
 
@@ -403,298 +509,6 @@ static int xtochar(int num, unsigned char* checksum)
 		checksum[1] = (hdev->rawedid[num] & 0xf) -10 + 'a';
 
 	return 0;
-}
-
-static int getBestHdmiColorAttributes(struct rx_cap *pRXCap,
-				      int resolution,
-				      int inColorSpace,
-				      int inColorDepth)
-{
-	int maxTMDSRate = 0;
-	//determine maximum bandwidth available
-	if (pRXCap->Max_TMDS_Clock2 != 0) {
-		maxTMDSRate = pRXCap->Max_TMDS_Clock2 * 5;
-		printf("getBestHdmiColorAttributes: maxTMDSRate1 = %d\n", maxTMDSRate);
-	} else {
-		if (pRXCap->Max_TMDS_Clock1 < 0xf)
-			pRXCap->Max_TMDS_Clock1 = 0x1e;
-		maxTMDSRate = pRXCap->Max_TMDS_Clock1 * 5;
-		printf("getBestHdmiColorAttributes: maxTMDSRate2 = %d\n", maxTMDSRate);
-	}
-
-	/* check 4k50/60 modes first */
-	if (resolution == HDMI_3840x2160p60_16x9_Y420 ||
-	    resolution == HDMI_3840x2160p60_16x9      ||
-	    resolution == HDMI_3840x2160p50_16x9_Y420 ||
-	    resolution == HDMI_3840x2160p50_16x9) {
-		//4k50 dovi
-		if ((pRXCap->dv_info.ieeeoui == 0x00d046) &&
-		    (maxTMDSRate >= 594) && (pRXCap->dv_info.sup_2160p60hz)) {
-			//std dovi vs LL dovi
-			//1.LL only
-			if ((pRXCap->dv_info.ver == 2) &&
-			    ((pRXCap->dv_info.Interface == 0) ||
-			     (pRXCap->dv_info.Interface == 1))) {
-				printf("getBestHdmiColorAttributes: 4k LL dovi, COLOR_ATTR_YCBCR422_12BIT\n");
-				return COLOR_ATTR_YCBCR422_12BIT;
-			//2.user request LL mdoe && sink support LL mode
-			} else if (request_ll_mode() && (pRXCap->dv_info.ver == 1) &&
-				(pRXCap->dv_info.length == 0xB) && pRXCap->dv_info.low_latency == 1) {
-				printf("getBestHdmiColorAttributes: 4k LL dovi, COLOR_ATTR_YCBCR422_12BIT\n");
-				return COLOR_ATTR_YCBCR422_12BIT;
-			}
-			//std dovi
-			printf("getBestHdmiColorAttributes: 4k std dovi, COLOR_ATTR_YCBCR444_8BIT\n");
-			return COLOR_ATTR_YCBCR444_8BIT;
-		}
-		if ((resolution == HDMI_3840x2160p60_16x9_Y420) ||
-		    (resolution == HDMI_3840x2160p50_16x9_Y420)) {
-			//rate needed = 594/2 * 12/8 Mcsc
-			if ((inColorDepth == HDMI_COLOR_DEPTH_36B) &&
-			    (pRXCap->dc_36bit_420) &&
-			   ((maxTMDSRate * 8) >= (297 * 12))) {
-				printf("getBestHdmiColorAttributes: 4k420, COLOR_ATTR_YCBCR420_12BIT\n");
-				return COLOR_ATTR_YCBCR420_12BIT;
-			}
-			//rate needed = 594/2 * 10/8 Mcsc
-			if (((inColorDepth == HDMI_COLOR_DEPTH_36B) ||
-			     (inColorDepth == HDMI_COLOR_DEPTH_30B)) &&
-			    (pRXCap->dc_30bit_420) &&
-			   ((maxTMDSRate * 8) >= (297 * 10))) {
-				printf("getBestHdmiColorAttributes: 4k420, COLOR_ATTR_YCBCR420_10BIT\n");
-				return COLOR_ATTR_YCBCR420_10BIT;
-			}
-			printf("getBestHdmiColorAttributes: 4k420, COLOR_ATTR_YCBCR420_8BIT\n");
-			return COLOR_ATTR_YCBCR420_8BIT;
-		}
-		//non 420 mode */
-		if (inColorSpace == HDMI_COLOR_FORMAT_444) {
-			if ((pRXCap->support_ycbcr444_flag) || (pRXCap->dc_y444)) {
-				printf("getBestHdmiColorAttributes: pure 4k, COLOR_ATTR_YCBCR444_8BIT\n");
-				return COLOR_ATTR_YCBCR444_8BIT;
-			}
-			if (pRXCap->support_ycbcr422_flag) {
-				printf("getBestHdmiColorAttributes: pure 4k, COLOR_ATTR_YCBCR422_8BIT\n");
-				return COLOR_ATTR_YCBCR422_8BIT;
-			}
-		}
-		printf("getBestHdmiColorAttributes: pure 4k, default: COLOR_ATTR_RGB_8BIT\n");
-		return COLOR_ATTR_RGB_8BIT;
-	}
-	//non 4k60 dovi
-	if (pRXCap->dv_info.ieeeoui == 0x00d046) {
-		//std dovi vs LL dovi
-		//1.LL only
-		if ((pRXCap->dv_info.ver == 2) &&
-		    ((pRXCap->dv_info.Interface == 0) ||
-		     (pRXCap->dv_info.Interface == 1))) {
-			printf("getBestHdmiColorAttributes: non-4k LL dovi, COLOR_ATTR_YCBCR422_12BIT\n");
-			return COLOR_ATTR_YCBCR422_12BIT;
-		//2.user request LL mdoe && sink support LL mode
-		} else if (request_ll_mode() && (pRXCap->dv_info.ver == 1) &&
-			(pRXCap->dv_info.length == 0xB) && pRXCap->dv_info.low_latency == 1) {
-			printf("getBestHdmiColorAttributes: non-4k LL dovi, COLOR_ATTR_YCBCR422_12BIT\n");
-			return COLOR_ATTR_YCBCR422_12BIT;
-		}
-		//std dovi
-		printf("getBestHdmiColorAttributes: non-4k std dovi, COLOR_ATTR_YCBCR444_8BIT\n");
-		return COLOR_ATTR_YCBCR444_8BIT;
-	}
-	//find the best color attributes starting with preferred/supplied values
-	//assuming no 4k30 modes as uboot should never be in that mode
-	switch (inColorDepth)
-	{
-	case HDMI_COLOR_DEPTH_36B:
-		if (inColorSpace == HDMI_COLOR_FORMAT_444) {
-			if ((pRXCap->dc_y444) && (pRXCap->dc_36bit)) {
-				printf("getBestHdmiColorAttributes: COLOR_ATTR_YCBCR444_12BIT\n");
-				return COLOR_ATTR_YCBCR444_12BIT;
-			}
-			if (pRXCap->dc_36bit_420) {
-				printf("getBestHdmiColorAttributes: COLOR_ATTR_YCBCR444_12BIT\n");
-				return COLOR_ATTR_YCBCR420_12BIT;
-			}
-		}
-		if ((inColorSpace == HDMI_COLOR_FORMAT_RGB) &&
-		    (pRXCap->dc_36bit)) {
-			printf("getBestHdmiColorAttributes: COLOR_ATTR_RGB_12BIT\n");
-			return COLOR_ATTR_RGB_12BIT;
-		}
-		break;
-	case HDMI_COLOR_DEPTH_30B:
-		if (inColorSpace == HDMI_COLOR_FORMAT_444) {
-			if ((pRXCap->dc_y444) && (pRXCap->dc_30bit)) {
-				printf("getBestHdmiColorAttributes: COLOR_ATTR_YCBCR444_10BIT\n");
-				return COLOR_ATTR_YCBCR444_10BIT;
-			}
-			if (pRXCap->dc_30bit_420) {
-				printf("getBestHdmiColorAttributes: COLOR_ATTR_YCBCR420_10BIT\n");
-				return COLOR_ATTR_YCBCR420_10BIT;
-			}
-		}
-		if ((inColorSpace == HDMI_COLOR_FORMAT_RGB) &&
-		    (pRXCap->dc_30bit)) {
-			printf("getBestHdmiColorAttributes: COLOR_ATTR_RGB_10BIT\n");
-			return COLOR_ATTR_RGB_10BIT;
-		};
-		break;
-	default:
-		if (inColorSpace == HDMI_COLOR_FORMAT_444) {
-			if (pRXCap->support_ycbcr444_flag) {
-				printf("getBestHdmiColorAttributes: COLOR_ATTR_YCBCR444_8BIT\n");
-				return COLOR_ATTR_YCBCR444_8BIT;
-			}
-			if (pRXCap->support_ycbcr422_flag) {
-				printf("getBestHdmiColorAttributes: COLOR_ATTR_YCBCR422_8BIT\n");
-				return COLOR_ATTR_YCBCR422_8BIT;
-			}
-			if (pRXCap->dc_y420) {
-				printf("getBestHdmiColorAttributes: COLOR_ATTR_YCBCR420_8BIT\n");
-				return COLOR_ATTR_YCBCR420_8BIT;
-			}
-		}
-	}
-	//default to rgb,8 bits always
-	printf("getBestHdmiColorAttributes: COLOR_ATTR_RGB_8BIT\n");
-	return COLOR_ATTR_RGB_8BIT;
-}
-
-bool isYuv4kSink(struct rx_cap *pRXCap)
-{
-	int maxTMDSRate = 0;
-	int i = 0;
-	int VIC = -1;
-
-	//determine maximum bandwidth available
-	if (pRXCap->Max_TMDS_Clock2 != 0) {
-		maxTMDSRate = pRXCap->Max_TMDS_Clock2 * 5;
-	} else {
-		if (pRXCap->Max_TMDS_Clock1 < 0xf)
-			pRXCap->Max_TMDS_Clock1 = 0x1e;
-		maxTMDSRate = pRXCap->Max_TMDS_Clock1 * 5;
-	}
-
-	for (i = 0; i < pRXCap->VIC_count; i++) {
-		VIC = pRXCap->VIC[i];
-		if ((VIC == HDMI_3840x2160p60_16x9_Y420 ||
-			VIC == HDMI_3840x2160p50_16x9_Y420) &&
-			maxTMDSRate >= 297) {
-			printf("isYuv4kSink: true, maxTMDSRate=%d\n", maxTMDSRate);
-			return true;
-		}
-		if  ((VIC == HDMI_3840x2160p60_16x9  ||
-			VIC == HDMI_3840x2160p50_16x9) &&
-			maxTMDSRate > 594) {
-			printf("isYuv4kSink: true, maxTMDSRate=%d\n", maxTMDSRate);
-			return true;
-		}
-	}
-	printf("isYuv4kSink: false, maxTMDSRate=%d\n",maxTMDSRate);
-	return false;
-}
-
-static int selectBestMode(struct rx_cap *pRXCap, bool isAuto, int manualMode)
-{
-	int maxTMDSRate = 0;
-	bool is4k60Dovi = false;
-	bool isDoviSink = false;
-	int bestVIC = -1;
-	int i = 0, j = 0;
-
-	//determine maximum bandwidth available
-	if (pRXCap->Max_TMDS_Clock2 != 0) {
-		maxTMDSRate = pRXCap->Max_TMDS_Clock2 * 5;
-		printf("selectBestMode: maxTMDSRate1 = %d\n", maxTMDSRate);
-	} else {
-		if (pRXCap->Max_TMDS_Clock1 < 0xf)
-			pRXCap->Max_TMDS_Clock1 = 0x1e;
-		maxTMDSRate = pRXCap->Max_TMDS_Clock1 * 5;
-		printf("selectBestMode: maxTMDSRate2 = %d\n", maxTMDSRate);
-	}
-	//dovi 4k60 or not
-	if (pRXCap->dv_info.ieeeoui == 0x00d046 && is_dolby_enable()) {
-		isDoviSink = true;
-		if ((maxTMDSRate >= 594) && (pRXCap->dv_info.sup_2160p60hz)) {
-			printf("selectBestMode: is4k60Dovi=true, maxTMDSRate = %d\n", maxTMDSRate);
-			is4k60Dovi = true;
-		}
-	}
-	printf("isDoviSink %d, is4k60Dovi %d, manualMode %d\n", isDoviSink, is4k60Dovi, manualMode);
-
-	//check if it was user selected manual mode or auto mode
-	if (!isAuto) {
-		/* update preferred vic for manuam mode if 4k60dovi sink or not */
-		if (is4k60Dovi) {
-			if (manualMode == HDMI_3840x2160p60_16x9_Y420)
-				manualMode = HDMI_3840x2160p60_16x9;
-			if (manualMode == HDMI_3840x2160p50_16x9_Y420)
-				manualMode = HDMI_3840x2160p50_16x9;
-		} else {
-			if (manualMode == HDMI_3840x2160p60_16x9)
-				manualMode = HDMI_3840x2160p60_16x9_Y420;
-			if (manualMode == HDMI_3840x2160p50_16x9)
-				manualMode = HDMI_3840x2160p50_16x9_Y420;
-		}
-		for (i = 0; i < pRXCap->VIC_count; i++) {
-			if ((pRXCap->VIC[i] == HDMI_3840x2160p60_16x9_Y420  ||
-			     pRXCap->VIC[i] == HDMI_3840x2160p50_16x9_Y420) &&
-			     maxTMDSRate < 297) {
-			     printf("selectBestMode: 4k420 vic, maxTMDSRate = %d, skipping\n", maxTMDSRate);
-			     continue;
-			}
-			if ((pRXCap->VIC[i] == HDMI_3840x2160p60_16x9  ||
-			     pRXCap->VIC[i] == HDMI_3840x2160p50_16x9) &&
-			     maxTMDSRate < 340) {
-			     printf("selectBestMode: 4k vic, maxTMDSRate = %d, skipping\n", maxTMDSRate);
-			     continue;
-			}
-			if (manualMode == pRXCap->VIC[i]) {
-				printf("selectBestMode: found manualMode=%d, maxTMDSRate = %d\n", manualMode, maxTMDSRate);
-				return manualMode;
-			}
-		}
-	}
-
-	//if we are here, we need to choose best auto mode as per the priority table
-	for (i = 0; i < sizeof(vic_priority_table)/sizeof(vic_priority_table[0]); i++) {
-		bestVIC = vic_priority_table[i];
-		if ((is4k60Dovi) &&
-		    (bestVIC == HDMI_3840x2160p60_16x9_Y420  ||
-		     bestVIC == HDMI_3840x2160p50_16x9_Y420)) {
-			printf("selectBestMode: is4k60Dovi=true, 4k420 vic, skipping\n");
-			continue;
-		}
-		if (isDoviSink && !is4k60Dovi &&
-		    (bestVIC == HDMI_3840x2160p60_16x9_Y420 ||
-		     bestVIC == HDMI_3840x2160p60_16x9      ||
-		     bestVIC == HDMI_3840x2160p50_16x9_Y420 ||
-		     bestVIC == HDMI_3840x2160p50_16x9)) {
-			printf("selectBestMode: is4k30Dovi=true, 4k vic, skipping\n");
-			continue;
-		}
-		if ((bestVIC == HDMI_3840x2160p60_16x9_Y420  ||
-		     bestVIC == HDMI_3840x2160p50_16x9_Y420) &&
-		     maxTMDSRate < 297) {
-			printf("selectBestMode: 4k420 vic, maxTMDSRate = %d, skipping\n", maxTMDSRate);
-			continue;
-		}
-		if ((bestVIC == HDMI_3840x2160p60_16x9  ||
-		     bestVIC == HDMI_3840x2160p50_16x9) &&
-		     maxTMDSRate < 340) {
-			printf("selectBestMode: 4k vic, maxTMDSRate = %d, skipping\n", maxTMDSRate);
-			continue;
-		}
-		for (j = 0; j < pRXCap->VIC_count; j++) {
-			printf("selectBestMode: vic_priority_table[%d]=%d, bestVIC=%d, pRXCap->VIC[%d]=%d\n",
-				i, vic_priority_table[i], bestVIC, j, pRXCap->VIC[j]);
-			if (bestVIC == pRXCap->VIC[j]) {
-				printf("selectBestMode: bestVIC=%d\n", bestVIC);
-				return bestVIC;
-			}
-		}
-	}
-	printf("selectBestMode: return default 1080p as bestVIC=%d\n", bestVIC);
-	return HDMI_1920x1080p60_16x9; //default
 }
 
 static void get_parse_edid_data(struct hdmitx_dev *hdev)
@@ -712,101 +526,123 @@ static void get_parse_edid_data(struct hdmitx_dev *hdev)
 			if (blk_no > 4)
 				blk_no = 4; /* MAX Read Blocks 4 */
 		}
+		if (byte_num == 128) {
+			if (edid[128 + 4] == 0xe2 && edid[128 + 5] == 0x78)
+				blk_no = edid[128 + 6] + 1;
+			if (blk_no > EDID_BLK_NO)
+				blk_no = EDID_BLK_NO; /* MAX Read Blocks 8 */
+		}
 		byte_num += 8;
 	}
 
-	if (0)
-		dump_full_edid(hdev->rawedid);
+	/* dump edid raw data */
+	dump_full_edid(hdev->rawedid);
 
 	/* parse edid data */
 	hdmi_edid_parsing(hdev->rawedid, &hdev->RXCap);
 
-	/* if hdr_priority is 1, then mark dv_info */
-	if (hdr_priority && (strcmp(hdr_priority, "1") == 0)) {
+	if (!hdr_priority)
+		return;
+	/* if hdr_priority is 2, then mark both dv_info and hdr_info */
+	if (strcmp(hdr_priority, "2") == 0) {
+		memset(&hdev->RXCap.dv_info, 0, sizeof(struct dv_info));
+		memset(&hdev->RXCap.hdr_info, 0, sizeof(struct hdr_info));
+		memset(&hdev->RXCap.hdr10plus_info, 0, sizeof(struct hdr10_plus_info));
+		pr_info("hdr_priority: %s and clear dv/hdr_info\n", hdr_priority);
+		return;
+	}
+	/* if hdr_priority is 1, then only mark dv_info */
+	if (strcmp(hdr_priority, "1") == 0) {
 		memset(&hdev->RXCap.dv_info, 0, sizeof(struct dv_info));
 		pr_info("hdr_priority: %s and clear dv_info\n", hdr_priority);
 	}
+}
+
+/* policy process: to find the output mode/attr/dv_type */
+void scene_process(struct hdmitx_dev *hdev,
+	scene_output_info_t *scene_output_info)
+{
+	hdmi_data_t hdmidata;
+
+	if (!hdev || !scene_output_info)
+		return;
+	/* 1.read dolby vision mode from prop(maybe need to env) */
+	memset(&hdmidata, 0, sizeof(hdmi_data_t));
+	get_hdmi_data(hdev, &hdmidata);
+
+	/* 2. dolby vision scene process */
+	/* only for tv support dv and box enable dv */
+	if (is_dv_preference(hdev)) {
+		dolbyvision_scene_process(&hdmidata, scene_output_info);
+	} else if (is_dolby_enabled()) {
+		/* for enable dolby vision core when
+		 * first boot connecting non dv tv
+		 * NOTE: let systemcontrol to enable DV core
+		 */
+		/* scene_output_info->final_dv_type = DOLBY_VISION_ENABLE; */
+	} else {
+		/* for UI disable dolby vision core and boot keep the status
+		 * NOTE: TBD if need to disable DV here
+		 */
+		/* scene_output_info->final_dv_type = DOLBY_VISION_DISABLE; */
+	}
+	/* 3.sdr scene process */
+	/* decide final display mode and deepcolor */
+	if (is_dv_preference(hdev)) {
+		/* do nothing
+		 * already done above, just sync with sysctrl
+		 */
+	} else if (is_hdr_preference(hdev)) {
+		hdr_scene_process(&hdmidata, scene_output_info);
+	} else {
+		sdr_scene_process(&hdmidata, scene_output_info);
+	}
+	/* not find outputmode and use default mode */
+	if (strlen(scene_output_info->final_displaymode) == 0)
+		strcpy(scene_output_info->final_displaymode, DEFAULT_HDMI_MODE);
+	/* not find color space and use default mode */
+	if (!strstr(scene_output_info->final_deepcolor, "bit"))
+		strcpy(scene_output_info->final_deepcolor, DEFAULT_COLOR_FORMAT);
 }
 
 static int do_get_parse_edid(cmd_tbl_t * cmdtp, int flag, int argc,
 	char * const argv[])
 {
 	struct hdmitx_dev *hdev = &hdmitx_device;
-	unsigned char *edid = hdev->rawedid;
+
 	unsigned char *store_checkvalue;
-	memset(edid, 0, EDID_BLK_SIZE * EDID_BLK_NO);
 	unsigned int i;
 	unsigned int checkvalue[4];
 	unsigned int checkvalue1;
 	unsigned int checkvalue2;
-	unsigned char checksum[11];
-	struct hdmi_format_para *para;
+	char checksum[11];
+	unsigned char def_cksum[] = {'0', 'x', '0', '0', '0', '0', '0', '0', '0', '0', '\0'};
 	char* hdmimode;
 	char* colorattribute;
-	char* colorspace;
-	char* colordepth;
-	int manualMode = -1, bestMode = -1, autoMode = -1;
-	int inColorSpace = -1, inColorDepth = -1;
-	int bestColorAttributes = -1;
+	char dv_type[2] = {0};
+	scene_output_info_t scene_output_info;
+	struct hdmi_format_para *para = NULL;
+	bool mode_support = false;
+
+	if (!hdev->hpd_state) {
+		printf("HDMI HPD low, no need parse EDID\n");
+		return 1;
+	}
+	memset(&scene_output_info, 0, sizeof(scene_output_info_t));
+	memset(hdev->rawedid, 0, EDID_BLK_SIZE * EDID_BLK_NO);
 
 	get_parse_edid_data(hdev);
 
-	/*check if the tv has changed or anything wrong*/
-	//store_checkvalue = (unsigned char*)get_logoparam_value("logoparam.var.hdmi_crcvalue");
+	/* check if the tv has changed or anything wrong */
 	store_checkvalue = (unsigned char*)getenv("hdmichecksum");
-
-	//colorattribute = get_logoparam_value("logoparam.var.hdmi_colorattr");
 	colorattribute = getenv("colorattribute");
-
-	printf("read hdmichecksum %s, colorattribute %s\n", store_checkvalue, colorattribute);
-
-	/* read the input params used by systemcontrol to determine
-	 * mode and use the same params to determine the uboot mode
-	 * independently.
-	 */
-
 	hdmimode = getenv("hdmimode");
-	colorspace = getenv("hdmi_colorspace");
-	colordepth = getenv("hdmi_colordepth");
-	printf("read hdmimode %s, colorspace %s, colordepth %s\n", hdmimode, colorspace, colordepth);
+	if (!store_checkvalue)
+		store_checkvalue = def_cksum;
 
-	if (hdmimode && strcmp(hdmimode, "auto")) {
-		manualMode = hdmi_get_fmt_vic(hdmimode);
-		printf("do_get_parse_edid: autoMode = false, manualMode=%d\n", manualMode);
-		autoMode = false;
-	} else {
-		printf("do_get_parse_edid: autoMode = true, manualMode=%d\n", manualMode);
-		autoMode = true;
-	}
+	printf("read hdmichecksum: %s, hdmimode: %s, colorattribute: %s\n",
+	       store_checkvalue, hdmimode, colorattribute);
 
-	if (colorspace && (!strcmp(colorspace, "rgb"))) {
-		inColorSpace = HDMI_COLOR_FORMAT_RGB;
-		printf("do_get_parse_edid: inColorSpace: HDMI_COLOR_FORMAT_RGB\n");
-	} else if (colorspace && (!strcmp(colorspace, "ycbcr"))) {
-		inColorSpace = HDMI_COLOR_FORMAT_444;
-		printf("do_get_parse_edid: inColorSpace: HDMI_COLOR_FORMAT_444\n");
-	} else {
-		/* no logoparam or garbage value or auto */
-		if (isYuv4kSink(&hdev->RXCap)) {
-			inColorSpace = HDMI_COLOR_FORMAT_444;
-			printf("do_get_parse_edid: yuv4k sink: inColorSpace: HDMI_COLOR_FORMAT_444\n");
-		} else {
-			inColorSpace = HDMI_COLOR_FORMAT_RGB;
-			printf("do_get_parse_edid: non-yuv4k sink: inColorSpace: HDMI_COLOR_FORMAT_RGB\n");
-		}
-	}
-
-	if (colordepth && (!strcmp(colordepth, "12"))) {
-		inColorDepth = HDMI_COLOR_DEPTH_36B;
-		printf("do_get_parse_edid: inColorDepth: HDMI_COLOR_DEPTH_36B\n");
-	} else if (colordepth && (!strcmp(colordepth, "10"))) {
-		inColorDepth = HDMI_COLOR_DEPTH_30B;
-		printf("do_get_parse_edid: inColorDepth: HDMI_COLOR_DEPTH_30B\n");
-	} else {
-		/* no logoparam or garbage value */
-		inColorDepth = HDMI_COLOR_DEPTH_24B;
-		printf("do_get_parse_edid: default inColorDepth: HDMI_COLOR_DEPTH_24B\n");
-	}
 	for (i = 0; i < 4; i++) {
 		if (('0' <= store_checkvalue[i * 2 + 2]) && (store_checkvalue[i * 2 + 2] <= '9'))
 			checkvalue1 = store_checkvalue[i * 2 + 2] -'0';
@@ -831,161 +667,69 @@ static int do_get_parse_edid(cmd_tbl_t * cmdtp, int flag, int argc,
 			xtochar(0x80 * i + 0x7f, &checksum[2* i + 2]);
 		checksum[10] = '\0';
 		memcpy(hdev->RXCap.checksum, checksum, 10);
-		printf("TV has changed, initial mode is: %s  attr: %s crc is :%s\n",
-			getenv("outputmode"), getenv("colorattribute"), checksum);
+		printf("TV has changed, now crc: %s\n", checksum);
 	} else {
 		memcpy(hdev->RXCap.checksum, store_checkvalue, 10);
-		printf("TV is same, initial mode is: %s attr: %s\n",
-			getenv("outputmode"), getenv("colorattribute"));
+		printf("TV is the same, checksum: %s\n", hdev->RXCap.checksum);
 	}
 
-	if (!is_dolby_enable())
-		return 0;
+	/* check current mode+colorattr support or not */
+	para = hdmi_tst_fmt_name(hdmimode, colorattribute);
+	if (hdmitx_edid_check_valid_mode(hdev, para))
+		mode_support = true;
+	else
+		mode_support = false;
 
-	if (hdev->RXCap.edid_changed && strncmp("0x00000000", (const char*)(hdev->RXCap.checksum), 10)) {
-		/* find best mode if edid available */
-		bestMode = selectBestMode(&hdev->RXCap, autoMode, manualMode);
-		hdev->RXCap.preferred_mode = bestMode;
-		printf("do_get_parse_edid: bestMode = %d\n", bestMode);
-
-		para = hdmi_get_fmt_paras(bestMode);
-		if (para) {
-			if (!strcmp(para->sname, "2160p50hz420"))
-				setenv("outputmode", "2160p50hz");
-			else if (!strcmp(para->sname, "2160p60hz420"))
-				setenv("outputmode", "2160p60hz");
-			else
-				setenv("outputmode", para->sname);
-		}
-		else
-			setenv("outputmode", "1080p60hz");
-		printf("update outputmode: %s\n", getenv("outputmode"));
-
-		/*find best color attributes for the selected hdmi mode */
-		bestColorAttributes = getBestHdmiColorAttributes(&hdev->RXCap,
-								  bestMode,
-								  inColorSpace,
-								  inColorDepth);
-		printf("do_get_parse_edid: bestColorAttributes = %d\n", bestColorAttributes);
-
-		if (bestColorAttributes >=0 && bestColorAttributes < COLOR_ATTR_RESERVED) {
-			for (i = 0; i < sizeof(color_attr_lut) / sizeof(color_attr_lut[0]); i++) {
-				if (bestColorAttributes == color_attr_lut[i].color_attr) {
-					/* set the colorattribute string from the LUT match */
-					setenv("colorattribute", color_attr_lut[i].color_attr_string);
-					printf("do_get_parse_edid: setenv colorattribute = %s\n",
-								color_attr_lut[i].color_attr_string);
-					break;
-				}
+	/* two cases need to go with uboot mode select policy:
+	 * 1.TV changed
+	 * 2.TV not changed, but current mode(set by sysctrl/hwc)
+	 * not supportted by uboot (probably means mode select policy or
+	 * edid parse between sysctrl and uboot have some gap)
+	 * then need to find proper output mode with uboot policy.
+	 */
+	if (hdev->RXCap.edid_changed || !mode_support) {
+		/* find proper mode if EDID changed */
+		scene_process(hdev, &scene_output_info);
+		setenv("hdmichecksum", hdev->RXCap.checksum);
+		if (edid_parsing_ok(hdev)) {
+			/* SWPL-34712: if EDID parsing error case, not save env,
+			 * only output default mode(480p,RGB,8bit). after
+			 * EDID read OK, systemcontrol will recover the hdmi
+			 * mode from env, to avoid keep the default hdmi output
+			 */
+			setenv("hdmimode", scene_output_info.final_displaymode);
+			setenv("outputmode",
+			       scene_output_info.final_displaymode);
+			setenv("colorattribute",
+			       scene_output_info.final_deepcolor);
+			/* if change from DV TV to HDR/SDR TV, don't change
+			 * DV status to disabled, as DV core need to be enabled.
+			 */
+			if ((scene_output_info.final_dv_type !=
+			    get_ubootenv_dv_type()) &&
+			    (scene_output_info.final_dv_type !=
+			     DOLBY_VISION_DISABLE)) {
+				sprintf(dv_type, "%d", scene_output_info.final_dv_type);
+				setenv("dolby_status", dv_type);
+				/* according to the policy of systemcontrol,
+				 * if current DV mode is not supported by TV
+				 * EDID, DV type maybe changed to one witch
+				 * TV support, and need VPP/DV module to
+				 * update new DV output mode.
+				 */
+				printf("update dv_type: %d\n",
+				       scene_output_info.final_dv_type);
 			}
-		} else
-			setenv("colorattribute", "rgb,8bit");
+		} else {
+			save_default_720p();
+		}
+		printf("update outputmode: %s\n", getenv("outputmode"));
 		printf("update colorattribute: %s\n", getenv("colorattribute"));
-	} else {
-		printf("Tv not changed or null checksum: outputmode: %s attr: %s, checksum %s\n",
-			getenv("outputmode"), getenv("colorattribute"), hdev->RXCap.checksum);
+		printf("update hdmichecksum: %s\n", getenv("hdmichecksum"));
 	}
-	return 0;
-}
-
-static int do_get_preferred_mode(cmd_tbl_t * cmdtp, int flag, int argc,
-	char * const argv[])
-{
-	struct hdmitx_dev *hdev = &hdmitx_device;
-	unsigned char *edid = hdev->rawedid;
-	struct hdmi_format_para *para;
-	char pref_mode[64];
-	char color_attr[64];
-	char *hdmi_read_edid;
-	char width[16];
-	char height[16];
-
-	hdmi_read_edid = getenv("hdmi_read_edid");
-	if (hdmi_read_edid && (hdmi_read_edid[0] == '0'))
-		return 0;
-
-	memset(edid, 0, EDID_BLK_SIZE * EDID_BLK_NO);
-	memset(pref_mode, 0, sizeof(pref_mode));
-	memset(color_attr, 0, sizeof(color_attr));
-	memset(width, 0, sizeof(width));
-	memset(height, 0, sizeof(height));
-
-	/* If sink is not detected there is a still a good chance it supports proper modes */
-	/* 720p is chosen as a safe compromise: supported by most sinks and looks good enough */
-	if (!hdmitx_device.HWOp.get_hpd_state()) {
-		para = hdmi_get_fmt_paras(HDMI_1280x720p60_16x9);
-		snprintf(pref_mode, sizeof(pref_mode), "%s", para->sname);
-		snprintf(color_attr, sizeof(color_attr), "%s", "rgb,8bit");
-		printk("no sink, fallback to %s[%d]\n", para->sname, HDMI_1280x720p60_16x9);
-		goto bypass_edid_read;
-	}
-
-	get_parse_edid_data(hdev);
-
-	para = hdmi_get_fmt_paras(hdev->RXCap.preferred_mode);
-
-	if (para) {
-		sprintf(pref_mode, "preferred_mode %s", para->sname);
-		if (hdev->RXCap.pref_colorspace & (1 << 5))
-			sprintf(color_attr, "setenv colorattribute %s", "444,8bit");
-		else if (hdev->RXCap.pref_colorspace & (1 << 4))
-			sprintf(color_attr, "setenv colorattribute %s", "422,8bit");
-		else
-			sprintf(color_attr, "setenv colorattribute %s", "rgb,8bit");
-	} else {
-		hdev->RXCap.preferred_mode = HDMI_720x480p60_16x9;
-		para = hdmi_get_fmt_paras(HDMI_720x480p60_16x9);
-		sprintf(pref_mode, "setenv hdmimode %s", para->sname);
-		sprintf(color_attr, "setenv colorattribute %s", "444,8bit");
-	}
-	printk("sink preferred_mode is %s[%d]\n", para->sname, hdev->RXCap.preferred_mode);
-#if defined(CONFIG_KHADAS_VIM3) || defined(CONFIG_KHADAS_VIM3L)
-	/* khadas: a vesa-only monitor becomes the saved outputmode */
-	switch(hdev->RXCap.preferred_mode)
-	{
-		case HDMIV_1024x768p60hz:
-		case HDMIV_1440x900p60hz:
-		case HDMIV_640x480p60hz:
-		case HDMIV_1280x1024p60hz:
-	    case HDMIV_800x600p60hz:
-		case HDMIV_1680x1050p60hz:
-		case HDMIV_1024x600p60hz:
-		case HDMIV_2560x1600p60hz:
-		case HDMIV_2560x1440p60hz:
-	    case HDMIV_2560x1080p60hz:
-		case HDMIV_1920x1200p60hz:
-		case HDMIV_1600x1200p60hz:
-		case HDMIV_1600x900p60hz:
-		case HDMIV_1360x768p60hz:
-	    case HDMIV_1280x800p60hz:
-		case HDMIV_480x320p60hz:
-		case HDMIV_800x480p60hz:
-            case HDMIV_1280x480p60hz:
-		{
-          printk("hdev->RXCap.preferred_mode %d \n",hdev->RXCap.preferred_mode);
-		  setenv("hdmimode", para->sname);
-		  setenv("outputmode", para->sname);
-		  //setenv("ubootenv.var.outputmode", para->sname);
-		  setenv ("colorattribute","rgb,8bit");
-		  run_command("saveenv", 0);
-	    }
-		break;
-		default:
-		printk("hdmi screen is not single resolution\n");
-
-	}
-#endif
-bypass_edid_read:
-	/* save to ENV */
-	/*
-	run_command(pref_mode, 0);
-	run_command(color_attr, 0);
-	run_command("saveenv", 0);
-	*/
-	printk("hdr mode is %d\n", hdev->RXCap.hdr_info.hdr_sup_eotf_smpte_st_2084);
-	printk("dv  mode is ver:%d  len: %x\n", hdev->RXCap.dv_info.ver, hdev->RXCap.dv_info.length);
-	printk("hdr10+ mode is %d\n", hdev->RXCap.hdr10plus_info.application_version);
-
+	hdev->vic = hdmi_get_fmt_vic(getenv("outputmode"));
+	hdev->para = hdmi_get_fmt_paras(hdev->vic);
+	hdmitx_mask_rx_info(hdev);
 	return 0;
 }
 
@@ -998,7 +742,6 @@ static cmd_tbl_t cmd_hdmi_sub[] = {
 	U_BOOT_CMD_MKENT(off, 1, 1, do_off, "", ""),
 	U_BOOT_CMD_MKENT(dump, 1, 1, do_dump, "", ""),
 	U_BOOT_CMD_MKENT(info, 1, 1, do_info, "", ""),
-	U_BOOT_CMD_MKENT(get_preferred_mode, 1, 1, do_get_preferred_mode, "", ""),
 	U_BOOT_CMD_MKENT(get_parse_edid, 1, 1, do_get_parse_edid, "", ""),
 };
 
@@ -1024,8 +767,6 @@ U_BOOT_CMD(hdmitx, CONFIG_SYS_MAXARGS, 0, do_hdmitx,
 	   "HDMITX sub-system 20190123",
 	"hdmitx hpd\n"
 	"    Detect hdmi rx plug-in\n"
-	"hdmitx get_preferred_mode\n"
-	"    Read full edid data, parse edid, and get preferred mode\n"
 #if 0
 	"hdmitx edid read ADDRESS\n"
 	"    Read hdmi rx edid from ADDRESS(0x00~0xff)\n"

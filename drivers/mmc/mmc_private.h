@@ -12,10 +12,14 @@
 
 #include <mmc.h>
 
+#define TOSHIBA_MID           0x11
 #define SAMSUNG_MID           0x15
 #define KINGSTON_MID          0x70
+#define BIWIN_MID             0xf4
+#define TOSHIBA_FFU_ADDR      0xffffffff
 #define SAMSUNG_FFU_ADDR      0xc7810000
 #define KINGSTON_FFU_ADDR     0x0000ffff
+#define BIWIN_FFU_ADDR        0x0
 
 extern int mmc_send_cmd(struct mmc *mmc, struct mmc_cmd *cmd,
 			struct mmc_data *data);
@@ -33,9 +37,13 @@ extern ulong mmc_bwrite(int dev_num, lbaint_t start, lbaint_t blkcnt,
 
 extern void print_all_reg(struct mmc *mmc);
 
+extern int aml_read_tuning_para(struct mmc *mmc);
+
 extern int mmc_set_hs200_mode(struct mmc *mmc);
 
 extern uint32_t mmc_set_hs400_mode(struct mmc *mmc);
+
+extern int r1p1_temp_read(int type, int *temp);
 
 extern void reset_all_reg(struct mmc *mmc);
 #else /* CONFIG_SPL_BUILD */

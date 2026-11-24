@@ -1,23 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * board/amlogic/txl_skt_v1/txl_skt_v1.c
+ * board/amlogic/sm1_ac223_v1/sm1_ac223_v1.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #include <common.h>
 #include <malloc.h>
@@ -221,7 +208,7 @@ int board_eth_init(bd_t *bis)
 {
 #ifdef CONFIG_ETHERNET_NONE
 	return 0;
-#endif
+#else
 
 #ifdef ETHERNET_EXTERNAL_PHY
 	dwmac_meson_cfg_drive_strength();
@@ -233,6 +220,7 @@ int board_eth_init(bd_t *bis)
 	udelay(1000);
 	designware_initialize(ETH_BASE, PHY_INTERFACE_MODE_RMII);
 	return 0;
+#endif
 }
 
 #if CONFIG_AML_SD_EMMC
@@ -462,7 +450,7 @@ static void hdmi_tx_set_hdmi_5v(void)
 static struct mtd_partition normal_partition_info[] = {
 #ifdef CONFIG_DISCRETE_BOOTLOADER
     /* MUST NOT CHANGE this part unless u know what you are doing!
-     * inherent parition for descrete bootloader to store fip
+     * inherent partition for discrete bootloader to store fip
      * size is determind by TPL_SIZE_PER_COPY*TPL_COPY_NUM
      * name must be same with TPL_PART_NAME
      */
@@ -571,7 +559,7 @@ U_BOOT_DEVICES(meson_i2cs) = {
 /*
  *GPIOAO_10//I2C_SDA_AO
  *GPIOAO_11//I2C_SCK_AO
- *pinmux configuration seperated with i2c controller configuration
+ *pinmux configuration separated with i2c controller configuration
  * config it when you use
  */
 void set_i2c_ao_pinmux(void)
@@ -686,12 +674,19 @@ void aml_config_dtb(void)
 int board_late_init(void)
 {
 	TE(__func__);
+
+	//default uboot env need before anyone use it
+	if (getenv("default_env")) {
+		printf("factory reset, need default all uboot env.\n");
+		run_command("defenv_reserv; setenv upgrade_step 2; saveenv;", 0);
+	}
 		//update env before anyone using it
 		run_command("get_rebootmode; echo reboot_mode=${reboot_mode}; "\
 						"if test ${reboot_mode} = factory_reset; then "\
 						"defenv_reserv;save; fi;", 0);
 		run_command("if itest ${upgrade_step} == 1; then "\
 						"defenv_reserv; setenv upgrade_step 2; saveenv; fi;", 0);
+		run_command("run bcb_cmd", 0);
 		/*add board late init function here*/
 #ifndef DTB_BIND_KERNEL
 		int ret;
@@ -726,6 +721,10 @@ int board_late_init(void)
 
 		/* load unifykey */
 		run_command("keyunify init 0x1234", 0);
+
+	/* reset vout init state */
+	run_command("setenv vout_init disable", 0);
+
 #ifdef CONFIG_AML_VPU
 	vpu_probe();
 #endif
@@ -742,9 +741,10 @@ int board_late_init(void)
 #endif
 
 #ifdef CONFIG_AML_V2_FACTORY_BURN
-	if (0x1b8ec003 == readl(P_PREG_STICKY_REG2))
+	if (0x1b8ec003 == readl(P_PREG_STICKY_REG2)) {
 		aml_try_factory_usb_burning(1, gd->bd);
-		aml_try_factory_sdcard_burning(0, gd->bd);
+	}
+	aml_try_factory_sdcard_burning(0, gd->bd);
 #endif// #ifdef CONFIG_AML_V2_FACTORY_BURN
 
 	/* close pcie phy */
@@ -755,6 +755,32 @@ int board_late_init(void)
 	}
 	/**/
 	aml_config_dtb();
+
+	unsigned char chipid[16];
+
+	memset(chipid, 0, 16);
+
+	if (get_chip_id(chipid, 16) != -1) {
+		char chipid_str[32];
+		int i, j;
+		char buf_tmp[4];
+
+		memset(chipid_str, 0, 32);
+
+		char *buff = &chipid_str[0];
+
+		for (i = 0, j = 0; i < 12; ++i) {
+			sprintf(&buf_tmp[0], "%02x", chipid[15 - i]);
+			if (strcmp(buf_tmp, "00") != 0) {
+				sprintf(buff + j, "%02x", chipid[15 - i]);
+				j = j + 2;
+			}
+		}
+		setenv("cpu_id", chipid_str);
+		printf("buff: %s\n", buff);
+	} else {
+		setenv("cpu_id", "1234567890");
+	}
 
 	TE(__func__);
 	return 0;
@@ -785,9 +811,9 @@ phys_size_t get_effective_memsize(void)
 {
 	// >>16 -> MB, <<20 -> real size, so >>16<<20 = <<4
 #if defined(CONFIG_SYS_MEM_TOP_HIDE)
-	return (((readl(AO_SEC_GP_CFG0)) & 0xFFFF0000) << 4) - CONFIG_SYS_MEM_TOP_HIDE;
+	return (((readl(AO_SEC_GP_CFG0)) & 0xFFF80000) << 4) - CONFIG_SYS_MEM_TOP_HIDE;
 #else
-	return (((readl(AO_SEC_GP_CFG0)) & 0xFFFF0000) << 4);
+	return (((readl(AO_SEC_GP_CFG0)) & 0xFFF80000) << 4);
 #endif
 }
 

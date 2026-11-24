@@ -1,23 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
-
+ * arch/arm/include/asm/arch-gxl/ddr_define.h
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 /* ddr type defines */
 #define CONFIG_DDR_TYPE_DDR3				0
@@ -152,7 +139,7 @@ Description:
 #endif
 #define DDR_FUNC_RDBI						(CONFIG_DDR_FUNC_RDBI<<6)
 
-/* lpddr3 ca trainingi function */
+/* lpddr3 ca training function */
 #ifndef CONFIG_DDR_FUNC_LPDDR3_CA
 #define CONFIG_DDR_FUNC_LPDDR3_CA				0
 #endif
@@ -163,6 +150,23 @@ Description:
 #define CONFIG_DDR_FUNC_PRINT_WINDOW		0
 #endif
 #define DDR_FUNC_PRINT_WINDOW				(CONFIG_DDR_FUNC_PRINT_WINDOW<<8)
+
+#ifndef CONFIG_DDR_FUNC_DDR4_792_TCCDL_5
+#define CONFIG_DDR_FUNC_DDR4_792_TCCDL_5	0
+#endif
+#define DDR_FUNC_DDR4_792_TCCDL_5			(CONFIG_DDR_FUNC_DDR4_792_TCCDL_5<<9)
+
+//mode1,PHY ODTCR rank0:0x20000,rank1:0x10000;DMC t_pctl0_dfiodtcfg=0x404
+#ifndef CONFIG_DDR_FUNC_4PCS_DDR4_ODTCFG_MODE1
+#define CONFIG_DDR_FUNC_4PCS_DDR4_ODTCFG_MODE1	0
+#endif
+#define DDR_FUNC_4PCS_DDR4_ODTCFG_MODE1			(CONFIG_DDR_FUNC_4PCS_DDR4_ODTCFG_MODE1<<10)
+
+//mode2,PHY ODTCR rank0:0x10000,rank1:0x20000;DMC t_pctl0_dfiodtcfg=0x808
+#ifndef CONFIG_DDR_FUNC_4PCS_DDR4_ODTCFG_MODE2
+#define CONFIG_DDR_FUNC_4PCS_DDR4_ODTCFG_MODE2	0
+#endif
+#define DDR_FUNC_4PCS_DDR4_ODTCFG_MODE2			(CONFIG_DDR_FUNC_4PCS_DDR4_ODTCFG_MODE2<<11)
 
 #if(CONFIG_DDR_FUNC_LPDDR3_CA==1)
 #if (CONFIG_LPDDR3_CA_TRAINING_CA0==CONFIG_LPDDR3_CA_TRAINING_USE_LANE0)
@@ -213,10 +217,13 @@ Description:
 											DDR_FUNC_RDBI					| \
 											DDR_FUNC_LPDDR3_CA				| \
 											DDR_FUNC_PRINT_WINDOW			| \
+											DDR_FUNC_DDR4_792_TCCDL_5		| \
+											DDR_FUNC_4PCS_DDR4_ODTCFG_MODE1	| \
+											DDR_FUNC_4PCS_DDR4_ODTCFG_MODE2	| \
 											DDR_FUNC_LPDDR3_CA_TRAINING_CA0_BIT0| \
 											DDR_FUNC_LPDDR3_CA_TRAINING_CA0_BIT1| \
 											DDR_FUNC_LPDDR3_CA_TRAINING_CA1_BIT0| \
 											DDR_FUNC_LPDDR3_CA_TRAINING_CA1_BIT1| \
 											DDR_FUNC_LPDDR3_SOC_ODT_ONLY_UP	| \
-											(1 << 31) 						\
+											(1u << 31) 					\
 											)

@@ -1,23 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
  * arch/arm/cpu/armv8/txl/hdmitx20/hdmitx_reg.h
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #ifndef _HDMI_TX_REG_H
 #define _HDMI_TX_REG_H
@@ -105,7 +92,7 @@ void aocec_wr_reg(unsigned long addr, unsigned long data);
  *     3'b010=Output PRBS data; 3'b100=Output shift pattern.         Default 0.
  * Bit 11: 9 RW shift_pttn_repeat: 0=New pattern every clk cycle; 1=New pattern
  *     every 2 clk cycles; ...; 7=New pattern every 8 clk cycles.  Default 0.
- * Bit 8 RW shift_pttn_en: 1= Eanble shift pattern generator; 0=Disable.
+ * Bit 8 RW shift_pttn_en: 1= Enable shift pattern generator; 0=Disable.
  *     Default 0.
  * Bit 4: 3 RW prbs_pttn_mode: 0=PRBS11; 1=PRBS15; 2=PRBS7; 3=PRBS31. Default 0.
  * Bit 2: 1 RW prbs_pttn_width: 0=idle; 1=output 8-bit pattern;
@@ -512,7 +499,7 @@ void aocec_wr_reg(unsigned long addr, unsigned long data);
 /* [  2] gcp_auto: insert on Vsync */
 /* [  1] audi_auto: insert on Vsync */
 /* [  0] acr_auto: insert on CTS update. Assert this bit later to avoid
- * inital packets with false CTS value
+ * initial packets with false CTS value
  */
 #define HDMITX_DWC_FC_DATAUTO3                  (DWC_OFFSET_MASK + 0x10B7)
 #define HDMITX_DWC_FC_RDRB0                     (DWC_OFFSET_MASK + 0x10B8)

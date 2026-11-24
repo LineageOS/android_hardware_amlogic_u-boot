@@ -1,15 +1,8 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * AMLOGIC LCD panel driver.
+ * board/amlogic/tl1_x301_v1/lcd.c
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the named License,
- * or any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
  */
 
@@ -17,6 +10,9 @@
 #include <amlogic/aml_lcd.h>
 #ifdef CONFIG_AML_LOCAL_DIMMING
 #include <amlogic/aml_ldim.h>
+#endif
+#ifdef CONFIG_AML_LCD_TCON
+#include "lcd_tconless_spi_data.h"
 #endif
 
 static char lcd_cpu_gpio[LCD_CPU_GPIO_NUM_MAX][LCD_CPU_GPIO_NAME_MAX] = {
@@ -387,27 +383,30 @@ struct lcd_config_s lcd_config_dft = {
 		.model_name = "default",
 		.lcd_type = LCD_TYPE_MAX,
 		.lcd_bits = 8,
-		.h_active = 1920,
-		.v_active = 1080,
-		.h_period = 2200,
-		.v_period = 1125,
 
 		.screen_width   = 16,
 		.screen_height  = 9,
 	},
 
 	.lcd_timing = {
-		.clk_auto = 1,
-		.lcd_clk = 60,
-		.ss_level = 0,
-		.fr_adjust_type = 0,
+		.dft_timing = {
+			.h_active = 1920,
+			.v_active = 1080,
+			.h_period = 2200,
+			.v_period = 1125,
+			.pixel_clk = 60,
 
-		.hsync_width = 44,
-		.hsync_bp    = 148,
-		.hsync_pol   = 0,
-		.vsync_width = 5,
-		.vsync_bp    = 36,
-		.vsync_pol   = 0,
+			.hsync_width = 44,
+			.hsync_bp    = 148,
+			.hsync_pol   = 0,
+			.vsync_width = 5,
+			.vsync_bp    = 17,
+			.vsync_pol   = 0,
+
+			.fr_adjust_type = 0,
+		},
+		.pll_flag = 1,
+		.ss_level = 0,
 	},
 
 	.lcd_control = {
@@ -616,5 +615,9 @@ void lcd_config_bsp_init(void)
 	}
 	for (j = i; j < BL_GPIO_NUM_MAX; j++)
 		strcpy(ldim_config_dft.gpio_name[j], "invalid");
+#endif
+
+#ifdef CONFIG_AML_LCD_TCON
+	lcd_tconless_spi_data_probe();
 #endif
 }

@@ -1,14 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * arch/arm/cpu/armv8/txlx/cec/cec.c
+ * arch/arm/cpu/armv8/txhd/cec/cec.c
  *
- * Copyright (C) 2012 AMLOGIC, INC. All Rights Reserved.
- * Author: hongmin hua <hongmin hua@amlogic.com>
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the smems of the GNU General Public License as published by
- * the Free Software Foundation; version 2 of the License.
  */
-
 
 #include <common.h>
 #include <command.h>
@@ -109,10 +105,10 @@ void cec_hw_reset(void)
 	cec_set_reg_bits(AO_CECB_GEN_CNTL, 0, 0, 1);
 
 	/* set up pinmux */
-	writel(readl(AO_RTI_PIN_MUX_REG) & (~(1 << 14 | 1 << 15 | 1 << 17)),
+	writel((readl(AO_RTI_PIN_MUX_REG) & ~0xf0000000) | (1 << 29),
 	       AO_RTI_PIN_MUX_REG);
 	writel(readl(AO_RTI_PULL_UP_REG) & (~(1 << 7)), AO_RTI_PULL_UP_REG);
-	writel(readl(AO_RTI_PIN_MUX_REG2) | (1 << 13), AO_RTI_PIN_MUX_REG2);
+	writel((readl(AO_RTI_PIN_MUX_REG2) & ~0xf) | (1 << 1), AO_RTI_PIN_MUX_REG2);
 	writel(CECB_IRQ_EN_MASK, AO_CECB_INTR_MASKN);
 }
 

@@ -1,23 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
  * common/cmd_reboot.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #include <common.h>
 #include <command.h>
@@ -27,6 +14,10 @@
 #include <asm/arch/bl31_apis.h>
 #include <asm/arch/watchdog.h>
 #include <partition_table.h>
+#include <asm/arch/cpu_config.h>
+#ifdef CONFIG_SUPPORT_STICK_MEM
+#include <asm/arch/stick_mem.h>
+#endif
 
 
 /*
@@ -43,7 +34,22 @@ unsigned int do_get_reboot_reason(void)
 int do_get_rebootmode (cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 {
 	uint32_t reboot_mode_val;
+#ifdef CONFIG_SUPPORT_STICK_MEM
+	u32 stick_reboot_flag;
+#endif
+
 	reboot_mode_val = ((readl(AO_SEC_SD_CFG15) >> 12) & 0xf);
+#ifdef CONFIG_SUPPORT_STICK_MEM
+	//this step prevent the reboot mode val stored in sticky register lost
+	//during the exceptional reset, such as reset pin disturbance
+	stick_reboot_flag = get_stick_reboot_flag();
+	if (reboot_mode_val == AMLOGIC_COLD_BOOT &&
+			stick_reboot_flag == AMLOGIC_WATCHDOG_REBOOT) {
+		printf("Warning: system is reset abnormally!\n");
+		printf("Set reboot_mode to watchdog reboot\n");
+		reboot_mode_val = AMLOGIC_WATCHDOG_REBOOT;
+	}
+#endif
 
 	debug("reboot_mode(0x%x)=0x%x\n", AO_SEC_SD_CFG15, reboot_mode_val);
 
@@ -94,9 +100,9 @@ int do_get_rebootmode (cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[]
 			setenv("reboot_mode","shutdown_reboot");
 			break;
 		}
-		case AMLOGIC_CRASH_REBOOT:
+		case AMLOGIC_RESCUEPARTY_REBOOT:
 		{
-			setenv("reboot_mode","crash_dump");
+			setenv("reboot_mode", "rescueparty");
 			break;
 		}
 		case AMLOGIC_KERNEL_PANIC:
@@ -129,11 +135,7 @@ int do_get_rebootmode (cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[]
 			setenv("reboot_mode","ffv_reboot");
 			break;
 		}
-		default:
-		{
-			setenv("reboot_mode","charging");
-			break;
-		}
+		/* remove default, fix coverity error DEADCODE*/
 	}
 
 #ifdef CONFIG_CMD_FASTBOOT
@@ -171,7 +173,10 @@ int do_reboot (cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 			reboot_mode_val = AMLOGIC_COLD_BOOT;
 		else if (strcmp(mode, "normal") == 0)
 			reboot_mode_val = AMLOGIC_NORMAL_BOOT;
-		else if (strcmp(mode, "recovery") == 0 || strcmp(mode, "factory_reset") == 0)
+		else if (strcmp(mode, "recovery") == 0) {
+			reboot_mode_val = AMLOGIC_FACTORY_RESET_REBOOT;
+			run_command("bcb recovery", 0);
+		} else if (strcmp(mode, "factory_reset") == 0)
 			reboot_mode_val = AMLOGIC_FACTORY_RESET_REBOOT;
 		else if (strcmp(mode, "update") == 0)
 			reboot_mode_val = AMLOGIC_UPDATE_REBOOT;
@@ -188,8 +193,8 @@ int do_reboot (cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 			reboot_mode_val = AMLOGIC_SUSPEND_REBOOT;
 		else if (strcmp(mode, "hibernate") == 0)
 			reboot_mode_val = AMLOGIC_HIBERNATE_REBOOT;
-		else if (strcmp(mode, "crash_dump") == 0)
-			reboot_mode_val = AMLOGIC_CRASH_REBOOT;
+		else if (strcmp(mode, "rescueparty") == 0)
+			reboot_mode_val = AMLOGIC_RESCUEPARTY_REBOOT;
 		else if (strcmp(mode, "kernel_panic") == 0)
 			reboot_mode_val = AMLOGIC_KERNEL_PANIC;
 		else if (strcmp(mode, "rpmbp") == 0)

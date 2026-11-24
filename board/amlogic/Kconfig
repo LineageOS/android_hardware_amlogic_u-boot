@@ -1,4 +1,10 @@
 
+config RAMDISK_MEM_ADDR
+        hex
+        default 0x0a000000
+        help
+	"select ramdisk load address"
+
 config GXB_SKT_V1
 	bool "Support amlogic gxbaby skt v1 board"
 	default n
@@ -41,10 +47,6 @@ config GXTVBB_T966_SKT_V1
 
 config GXL_SKT_V1
 	bool "Support amlogic gxl socket v1 board"
-	default n
-
-config GXL_SEI210_V1
-        bool "Support amlogic gxl sei210 board"
 	default n
 
 config GXL_P212_V1
@@ -168,6 +170,14 @@ config AXG_S400_V1_SBR
 	bool "Support amlogic axg s400 v1 SBR board"
 	default n
 
+config AXG_S410_V1_SBR
+	bool "Support amlogic axg s410 v1 SBR board"
+	default n
+
+config AXG_S410_V1_GVA
+	bool "Support amlogic axg s400 v1 gva board"
+	default n
+
 config AXG_S420_V1
 	bool "Support amlogic axg s420 v1 board"
 	default n
@@ -204,8 +214,8 @@ config G12A_U212_V1
 	bool "Support amlogic g12a u212 v1 board"
 	default n
 
-config G12A_DEADPOOL_V1
-	bool "Support amlogic g12a deadpool v1 board"
+config G12A_U215_V1
+	bool "Support amlogic g12a u215 v1 board"
 	default n
 
 config G12A_RADXA0_V1
@@ -238,6 +248,10 @@ config G12B_SKT_V1
 
 config G12B_W400_V1
 	bool "Support amlogic g12b w400 v1 board"
+	default n
+
+config G12B_W400_DEBIAN_V1
+	bool "Support amlogic g12b w400 debian v1 board"
 	default n
 
 config G12B_W200_V1
@@ -280,12 +294,28 @@ config SM1_AC200_V1
 	bool "Support amlogic sm1 ac200 v1 board"
 	default n
 
+config SM1_AC200_DEBIAN_V1
+	bool "Support amlogic sm1 ac200 debian v1 board"
+	default n
+
 config SM1_AC213_V1
 	bool "Support amlogic sm1 ac213 v1 board"
 	default n
 
 config SM1_AC214_V1
          bool "Support amlogic sm1 ac214 v1 board"
+         default n
+
+config SM1_AC212_V1
+         bool "Support amlogic sm1 ac212 v1 board"
+         default n
+
+config SM1_AC215_V1
+         bool "Support amlogic sm1 ac215 v1 board"
+         default n
+
+config SM1_AC232_V1
+         bool "Support amlogic sm1 ac232 v1 board"
          default n
 
 config SM1_AC223_V1
@@ -310,21 +340,88 @@ config TM2_T962X3_AB301_V1
 
 config TM2_T962X3_T312_V1
 	bool "Support amlogic tm2 t962x3 t312 v1 board"
+	default n
 
-config SM1_SABRINA_V1
-	bool "Support amlogic sm1 sabrina v1 board"
+config TM2_V901D_T501_V1
+	bool "Support amlogic tm2 v901d t501 v1 board"
+	default n
+
+config T5_SKT_V1
+	bool "Support amlogic t5 skt v1 board"
+	default n
+
+config T5_AK301_V1
+	bool "Support amlogic t5 ak301 v1 board"
+	default n
+
+config T5_AK309_V1
+	bool "Support amlogic t5 ak309 v1 board"
+	default n
+
+config T5_AK321_V1
+	bool "Support amlogic t5 ak321 v1 board"
+	default n
+
+config T5D_SKT_V1
+	bool "Support amlogic t5d skt v1 board"
+	default n
+
+config T5D_AM301_V1
+	bool "Support amlogic t5d am301 v1 board"
+	default n
+
+config T5D_AM309_V1
+	bool "Support amlogic t5d am309 v1 board"
+	default n
+
+config T5D_AM311_V1
+	bool "Support amlogic t5d am311 v1 board"
+	default n
+
+config T5D_AM319_V1
+	bool "Support amlogic t5d am319 v1 board"
+	default n
+
+config T5W_SKT_V1
+	bool "Support amlogic t5w skt v1 board"
+	default n
+
+config T5W_AT301_V1
+	bool "Support amlogic t5w at301 v1 board"
 	default n
 
 config PXP_EMULATOR
 	bool "Support pxp environment"
 	default n
 
-config SUPPORT_CUSOTMER_BOARD
+config SUPPORT_CUSTOMER_BOARD
 	bool "Customer board support"
 
 config ODROID_C2
 	bool "Support Hardkernel ODROID-C2 board"
 	default n
+
+config KALLSYMS
+	bool "Support call stack dump when crash"
+	default y
+	help
+		This config can help to print call stack like linux kernel panic
+		when crash. It's very useful for debug crash issues.
+
+config ZIRCON_BOOT_IMAGE
+	bool "Build Zircon compatible boot image"
+	default n
+
+config MISC_INIT_R
+	bool "miscellaneous platform-dependent init before board_late_init"
+	default y
+
+config AMLOGIC_TIME_PROFILE
+	bool "profile for uboot time"
+	default y
+	help
+		catch and dump function/commands which cost long time
+		This option should be done with env "setenv time_profile 1"
 
 if GXB_SKT_V1
 source "board/amlogic/gxb_skt_v1/Kconfig"
@@ -372,10 +469,6 @@ endif
 
 if GXL_P212_V1
 source "board/amlogic/gxl_p212_v1/Kconfig"
-endif
-
-if GXL_SEI210_V1
-source "board/amlogic/gxl_beast_v1/Kconfig"
 endif
 
 if GXL_P244_V1
@@ -495,6 +588,14 @@ if AXG_S400_V1_SBR
 source "board/amlogic/axg_s400_v1_sbr/Kconfig"
 endif
 
+if AXG_S410_V1_SBR
+source "board/amlogic/axg_s410_v1_sbr/Kconfig"
+endif
+
+if AXG_S410_V1_GVA
+source "board/amlogic/axg_s410_v1_gva/Kconfig"
+endif
+
 if AXG_S420_V1
 source "board/amlogic/axg_s420_v1/Kconfig"
 endif
@@ -531,8 +632,8 @@ if G12A_U212_V1
 source "board/amlogic/g12a_u212_v1/Kconfig"
 endif
 
-if G12A_DEADPOOL_V1
-source "board/amlogic/g12a_deadpool_v1/Kconfig"
+if G12A_U215_V1
+source "board/amlogic/g12a_u215_v1/Kconfig"
 endif
 
 if G12A_RADXA0_V1
@@ -565,6 +666,10 @@ endif
 
 if G12B_W400_V1
 source "board/amlogic/g12b_w400_v1/Kconfig"
+endif
+
+if G12B_W400_DEBIAN_V1
+source "board/amlogic/g12b_w400_debian_v1/Kconfig"
 endif
 
 if G12B_W200_V1
@@ -607,6 +712,10 @@ if SM1_AC200_V1
 source "board/amlogic/sm1_ac200_v1/Kconfig"
 endif
 
+if SM1_AC200_DEBIAN_V1
+source "board/amlogic/sm1_ac200_debian_v1/Kconfig"
+endif
+
 if SM1_AC223_V1
 source "board/amlogic/sm1_ac223_v1/Kconfig"
 endif
@@ -617,6 +726,18 @@ endif
 
 if SM1_AC214_V1
 source "board/amlogic/sm1_ac214_v1/Kconfig"
+endif
+
+if SM1_AC212_V1
+source "board/amlogic/sm1_ac212_v1/Kconfig"
+endif
+
+if SM1_AC215_V1
+source "board/amlogic/sm1_ac215_v1/Kconfig"
+endif
+
+if SM1_AC232_V1
+source "board/amlogic/sm1_ac232_v1/Kconfig"
 endif
 
 if TM2_T962E2_AB319_V1
@@ -639,10 +760,54 @@ if TM2_T962X3_T312_V1
 source "board/amlogic/tm2_t962x3_t312_v1/Kconfig"
 endif
 
-if SM1_SABRINA_V1
-source "board/amlogic/sm1_sabrina_v1/Kconfig"
+if TM2_V901D_T501_V1
+source "board/amlogic/tm2_v901d_t501_v1/Kconfig"
 endif
-
 if ODROID_C2
 source "board/hardkernel/odroidc2/Kconfig"
 endif
+
+if T5_SKT_V1
+source "board/amlogic/t5_skt_v1/Kconfig"
+endif
+
+if T5_AK301_V1
+source "board/amlogic/t5_ak301_v1/Kconfig"
+endif
+
+if T5_AK309_V1
+source "board/amlogic/t5_ak309_v1/Kconfig"
+endif
+
+if T5_AK321_V1
+source "board/amlogic/t5_ak321_v1/Kconfig"
+endif
+
+if T5D_SKT_V1
+source "board/amlogic/t5d_skt_v1/Kconfig"
+endif
+
+if T5D_AM301_V1
+source "board/amlogic/t5d_am301_v1/Kconfig"
+endif
+
+if T5D_AM309_V1
+source "board/amlogic/t5d_am309_v1/Kconfig"
+endif
+
+if T5D_AM311_V1
+source "board/amlogic/t5d_am311_v1/Kconfig"
+endif
+
+if T5D_AM319_V1
+source "board/amlogic/t5d_am319_v1/Kconfig"
+endif
+
+if T5W_SKT_V1
+source "board/amlogic/t5w_skt_v1/Kconfig"
+endif
+
+if T5W_AT301_V1
+source "board/amlogic/t5w_at301_v1/Kconfig"
+endif
+

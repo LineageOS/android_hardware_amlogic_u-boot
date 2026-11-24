@@ -1,36 +1,11 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * drivers/nand/phy/phydev.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
-/*****************************************************************
-**
-**  Copyright (C) 2012 Amlogic,Inc.  All rights reserved
-**
-**        Filename : phydev.c
-**        Revision : 1.001
-**        Author: Benjamin Zhao
-**        Description:
-**		1) Phydev basic operation based on phydev
-**			contains read/write/erase/block_isbad/block_markbad.
-**		2) Get/release chip function ensure only one entry to nand chip;
-**
-*****************************************************************/
 #include "../include/phynand.h"
 
 #ifdef AML_NAND_UBOOT
@@ -69,6 +44,8 @@ static u32 amlnand_slc_addr_trs(struct amlnand_phydev *phydev)
 	int total_pages_in_dev;
 
 	real_erase_size = (phydev->erasesize << 1);
+	if (!real_erase_size)
+		return (~0);
 	real_erase_shift = ffs(real_erase_size) - 1;
 	w_size_shift = phydev->writesize_shift;
 	e_size_shift = phydev->erasesize_shift;
@@ -88,10 +65,10 @@ static u32 amlnand_slc_addr_trs(struct amlnand_phydev *phydev)
 			slc_info->pagelist[page_num];
 	else if (flash->new_type == SANDISK_19NM)
 		page_addr = blk_num * real_page_per_blk + (page_num << 1);
-	else { /* not surpport slc nand */
+	else { /* not support slc nand */
 		page_addr =
 		(int)((phydev->offset + devops->addr) >> w_size_shift);
-		aml_nand_msg("nand not surpport slc ");
+		aml_nand_msg("nand not support slc ");
 	}
 
 #if 0
@@ -153,7 +130,6 @@ static int nand_read(struct amlnand_phydev *phydev)
 {
 	struct amlnand_chip *aml_chip = (struct amlnand_chip *)phydev->priv;
 	struct phydev_ops *devops = &(phydev->ops);
-	struct hw_controller *controller = &(aml_chip->controller);
 	struct chip_operation *operation = &(aml_chip->operation);
 	struct chip_ops_para *ops_para = &(aml_chip->ops_para);
 	u64 addr, readlen = 0, len = 0;
@@ -197,15 +173,6 @@ static int nand_read(struct amlnand_phydev *phydev)
 		ops_para->option |= DEV_ECC_SOFT_MODE;
 
 	while (1) {
-		if (ops_para->option & DEV_SERIAL_CHIP_MODE) {
-			ops_para->chipnr =
-				(addr >> phydev->erasesize)
-				% controller->chip_num;
-			controller->select_chip(controller, ops_para->chipnr);
-			aml_nand_dbg("ops_para->chipnr  =%d", ops_para->chipnr);
-			aml_nand_dbg("DEV_SERIAL_CHIP_MODE");
-		}
-
 		if (ops_para->option & DEV_SLC_MODE)
 			ops_para->page_addr = amlnand_slc_addr_trs(phydev);
 		else
@@ -252,7 +219,6 @@ static int nand_write(struct amlnand_phydev *phydev)
 {
 	struct amlnand_chip *aml_chip = (struct amlnand_chip *)phydev->priv;
 	struct phydev_ops *devops = &(phydev->ops);
-	struct hw_controller *controller = &(aml_chip->controller);
 	struct chip_operation *operation = &(aml_chip->operation);
 	struct chip_ops_para *ops_para = &(aml_chip->ops_para);
 	u64 addr, writelen = 0, len = 0;
@@ -276,7 +242,7 @@ static int nand_write(struct amlnand_phydev *phydev)
 
 #ifndef AML_NAND_UBOOT
 	if (phydev->option & NAND_SHUT_DOWN) {
-		aml_nand_msg("nand is in shut dowm protect mod");
+		aml_nand_msg("nand is in shut down protect mod");
 		return NAND_SUCCESS;
 	}
 #endif
@@ -295,14 +261,6 @@ static int nand_write(struct amlnand_phydev *phydev)
 		ops_para->option |= DEV_ECC_SOFT_MODE;
 
 	while (1) {
-		if (ops_para->option & DEV_SERIAL_CHIP_MODE) {
-			ops_para->chipnr =
-				(addr>>phydev->erasesize_shift) %
-				controller->chip_num;
-			controller->select_chip(controller, ops_para->chipnr);
-			aml_nand_dbg("DEV_SERIAL_CHIP_MODE");
-		}
-
 		if (ops_para->option & DEV_SLC_MODE)
 			ops_para->page_addr = amlnand_slc_addr_trs(phydev);
 		else
@@ -360,7 +318,6 @@ int nand_erase(struct amlnand_phydev *phydev)
 {
 	struct amlnand_chip *aml_chip = (struct amlnand_chip *)phydev->priv;
 	struct phydev_ops *devops = &(phydev->ops);
-	struct hw_controller *controller = &(aml_chip->controller);
 	struct chip_operation *operation = &(aml_chip->operation);
 	struct chip_ops_para *ops_para = &(aml_chip->ops_para);
 	u64 addr = 0, eraselen = 0;
@@ -382,7 +339,7 @@ int nand_erase(struct amlnand_phydev *phydev)
 	}
 
 	if (phydev->option & NAND_SHUT_DOWN) {
-		aml_nand_msg("nand is in shut dowm protect mod");
+		aml_nand_msg("nand is in shut down protect mod");
 		return NAND_SUCCESS;
 	}
 
@@ -399,12 +356,6 @@ int nand_erase(struct amlnand_phydev *phydev)
 		else
 			ops_para->page_addr =
 				(int)(addr >> phydev->writesize_shift);
-
-		if (ops_para->option & DEV_SERIAL_CHIP_MODE) {
-			ops_para->chipnr =
-				(addr>>phydev->erasesize)%controller->chip_num;
-			controller->select_chip(controller, ops_para->chipnr);
-		}
 
 		ret = operation->erase_block(aml_chip);
 		if (ret < 0) {
@@ -432,7 +383,6 @@ static int nand_block_isbad(struct amlnand_phydev *phydev)
 	struct amlnand_chip *aml_chip = (struct amlnand_chip *)phydev->priv;
 	/* struct nand_flash *flash = &(aml_chip->flash); */
 	struct phydev_ops *devops = &(phydev->ops);
-	struct hw_controller *controller = &(aml_chip->controller);
 	struct chip_operation *operation = &(aml_chip->operation);
 	struct chip_ops_para *ops_para = &(aml_chip->ops_para);
 	u64 addr = 0;
@@ -446,7 +396,7 @@ static int nand_block_isbad(struct amlnand_phydev *phydev)
 	}
 #ifndef AML_NAND_UBOOT
 	if (phydev->option & NAND_SHUT_DOWN) {
-		aml_nand_msg("nand is in shut dowm protect mod");
+		aml_nand_msg("nand is in shut down protect mod");
 		return NAND_SUCCESS;
 	}
 #endif
@@ -460,11 +410,6 @@ static int nand_block_isbad(struct amlnand_phydev *phydev)
 		ops_para->page_addr = amlnand_slc_addr_trs(phydev);
 	else
 		ops_para->page_addr = (int)(addr >> phydev->writesize_shift);
-
-	if ((ops_para->option & DEV_SERIAL_CHIP_MODE))
-		ops_para->chipnr =
-			(addr >> phydev->erasesize_shift)
-			% controller->chip_num;
 
 	ret = operation->block_isbad(aml_chip);
 	if (ret < 0)
@@ -482,7 +427,6 @@ static int nand_block_markbad(struct amlnand_phydev *phydev)
 {
 	struct amlnand_chip *aml_chip = (struct amlnand_chip *)phydev->priv;
 	struct phydev_ops *devops = &(phydev->ops);
-	struct hw_controller *controller = &(aml_chip->controller);
 	struct chip_operation *operation = &(aml_chip->operation);
 	struct chip_ops_para *ops_para = &(aml_chip->ops_para);
 	u64 addr = 0;
@@ -498,7 +442,7 @@ static int nand_block_markbad(struct amlnand_phydev *phydev)
 	}
 #ifndef AML_NAND_UBOOT
 	if (phydev->option & NAND_SHUT_DOWN) {
-		aml_nand_msg("nand is in shut dowm protect mod");
+		aml_nand_msg("nand is in shut down protect mod");
 		return NAND_SUCCESS;
 	}
 #endif
@@ -514,12 +458,6 @@ static int nand_block_markbad(struct amlnand_phydev *phydev)
 	else
 		ops_para->page_addr = (int)(addr >> phydev->writesize_shift);
 
-	if (ops_para->option & DEV_SERIAL_CHIP_MODE) {
-		ops_para->chipnr =
-			(addr>>phydev->erasesize)%controller->chip_num;
-		controller->select_chip(controller, ops_para->chipnr);
-	}
-
 	ret = operation->block_markbad(aml_chip);
 	if (ret < 0)
 		aml_nand_msg("nand mark bad failed at page %d",
@@ -533,7 +471,6 @@ static int block_modifybbt(struct amlnand_phydev *phydev, int value)
 {
 	struct amlnand_chip *aml_chip = (struct amlnand_chip *)phydev->priv;
 	struct phydev_ops *devops = &(phydev->ops);
-	struct hw_controller *controller = &(aml_chip->controller);
 	struct chip_operation *operation = &(aml_chip->operation);
 	struct chip_ops_para *ops_para = &(aml_chip->ops_para);
 	u64 addr = 0;
@@ -561,12 +498,6 @@ static int block_modifybbt(struct amlnand_phydev *phydev, int value)
 	else
 		ops_para->page_addr = (int)(addr >> phydev->writesize_shift);
 
-	if (ops_para->option & DEV_SERIAL_CHIP_MODE) {
-		ops_para->chipnr =
-			(addr>>phydev->erasesize)%controller->chip_num;
-		controller->select_chip(controller, ops_para->chipnr);
-	}
-
 	ret = operation->blk_modify_bbt_chip_op(aml_chip, value);
 	if (ret < 0)
 		aml_nand_msg("nand mark bad failed at page %d",
@@ -581,7 +512,6 @@ static int update_bbt(struct amlnand_phydev *phydev)
 {
 	struct amlnand_chip *aml_chip = (struct amlnand_chip *)phydev->priv;
 	struct phydev_ops *devops = &(phydev->ops);
-	struct hw_controller *controller = &(aml_chip->controller);
 	struct chip_operation *operation = &(aml_chip->operation);
 	struct chip_ops_para *ops_para = &(aml_chip->ops_para);
 	u64 addr = 0;
@@ -608,12 +538,6 @@ static int update_bbt(struct amlnand_phydev *phydev)
 	else
 		ops_para->page_addr = (int)(addr >> phydev->writesize_shift);
 
-	if (ops_para->option & DEV_SERIAL_CHIP_MODE) {
-		ops_para->chipnr =
-			(addr>>phydev->erasesize)%controller->chip_num;
-		controller->select_chip(controller, ops_para->chipnr);
-	}
-
 	ret = operation->update_bbt_chip_op(aml_chip);
 	if (ret < 0)
 		aml_nand_msg("nand mark bad failed at page %d",
@@ -628,7 +552,6 @@ static int nand_test_block(struct amlnand_phydev *phydev)
 {
 	struct amlnand_chip *aml_chip = (struct amlnand_chip *)phydev->priv;
 	struct phydev_ops *devops = &(phydev->ops);
-	struct hw_controller *controller = &(aml_chip->controller);
 	struct chip_operation *operation = &(aml_chip->operation);
 	struct chip_ops_para *ops_para = &(aml_chip->ops_para);
 	u64 addr = 0;
@@ -645,7 +568,7 @@ static int nand_test_block(struct amlnand_phydev *phydev)
 	}
 
 	if (phydev->option & NAND_SHUT_DOWN) {
-		aml_nand_msg("nand is in shut dowm protect mod");
+		aml_nand_msg("nand is in shut down protect mod");
 		return NAND_SUCCESS;
 	}
 
@@ -661,12 +584,6 @@ static int nand_test_block(struct amlnand_phydev *phydev)
 		ops_para->page_addr = amlnand_slc_addr_trs(phydev);
 	else
 		ops_para->page_addr = (int)(addr >> phydev->writesize_shift);
-
-	if (ops_para->option & DEV_SERIAL_CHIP_MODE) {
-		ops_para->chipnr =
-			(addr>>phydev->erasesize)%controller->chip_num;
-		controller->select_chip(controller, ops_para->chipnr);
-	}
 
 	tmp_addr = ops_para->page_addr;
 	ops_para->data_buf = devops->datbuf;
@@ -1169,8 +1086,6 @@ static void show_phydev_info(void)
 	char *config1, *config2;
 
 	list_for_each_entry(phydev, &nphy_dev_list, list) {
-		if (phydev == NULL)
-			break;
 	#if 0
 		for (i = 0; i < phydev->nr_partitions; i++) {
 			partition = &phydev->partitions[i];
@@ -1274,14 +1189,17 @@ int boot_dev_init(struct amlnand_chip *aml_chip)
 	phydev->oobavail = controller->oobavail;
 
 	PHYDEV_LINE
-	//fixme, phy name...
-	memcpy((char *)phydev->name, NAND_BOOT_NAME, strlen(NAND_BOOT_NAME));
+	strcpy((char *)phydev->name, NAND_BOOT_NAME);
 	PHYDEV_LINE
 	phydev->offset = 0;
 	phydev->size = (BOOT_COPY_NUM*BOOT_PAGES_PER_COPY);
 	phydev->size *= flash->pagesize;
 	/* phydev->size *= chip_num; */
 	PHYDEV_LINE
+	if (!phydev->writesize || !phydev->erasesize) {
+		aml_nand_free(phydev);
+		return -1;
+	}
 	phydev->writesize_shift = ffs(phydev->writesize) - 1;
 	phydev->erasesize_shift = ffs(phydev->erasesize) - 1;
 	phydev->writesize_mask =
@@ -1339,7 +1257,7 @@ int aml_alloc_phydev(struct amlnand_phydev **phydev_pp,
 	phydev_p->priv = aml_chip;
 
 	*dev_para = &aml_chip->config_ptr->dev_para[dev_idx];
-	memcpy(&phydev_p->name, &(*dev_para)->name, MAX_DEVICE_NAME_LEN*sizeof(char));
+	memcpy((void *)&phydev_p->name, &(*dev_para)->name, MAX_DEVICE_NAME_LEN*sizeof(char));
 	/*set default parameter*/
 	phydev_p->writesize = flash->pagesize;
 	phydev_p->erasesize = flash->blocksize;
@@ -1388,6 +1306,9 @@ int amlnand_phydev_init(struct amlnand_chip *aml_chip)
 	memset(bad_blk, 0, 128*sizeof(u64));
 #endif
 
+	if (!flash->pagesize || !flash->blocksize)
+		return -1;
+
 	if (flash->option & NAND_MULTI_PLANE_MODE)
 		plane_num = 2;
 	else
@@ -1399,10 +1320,10 @@ int amlnand_phydev_init(struct amlnand_chip *aml_chip)
 
 	chip_num = controller->chip_num;
 
-	chip_size = (flash->chipsize*chip_num);
+	chip_size = (u64)flash->chipsize * chip_num;
 	chip_size = chip_size << 20;
 	if (config->dev_num == 0) {
-		aml_nand_msg("config get unvalid: config->dev_num =%d",
+		aml_nand_msg("config get invalid: config->dev_num =%d",
 			config->dev_num);
 		ret = -NAND_FAILED;
 		goto exit_error0;
@@ -1459,7 +1380,7 @@ int amlnand_phydev_init(struct amlnand_chip *aml_chip)
 		tmp_erase_shift = ffs(flash->blocksize) - 1;
 		pages_per_blk = (1 << (tmp_erase_shift - tmp_write_shift));
 
-		/* set partitions and caulate dev size */
+		/* set partitions and calculate dev size */
 		if (dev_para->nr_partitions) {
 			phydev->nr_partitions = dev_para->nr_partitions;
 			phydev->partitions = dev_para->partitions;
@@ -1492,7 +1413,7 @@ int amlnand_phydev_init(struct amlnand_chip *aml_chip)
 				dev_size = dev_size \
 			+ ((u64)(dev_size)/(u64)(ADJUST_SIZE_NFTL));
 				*/
-			} else {
+			} else if (phydev_pre) {
 				if ((phydev_pre->option & DEV_SLC_MODE)
 && (flash->option & NAND_CHIP_SLC_MODE)
 				&& (!(phydev->option & DEV_MULTI_PLANE_MODE)))
@@ -1524,6 +1445,10 @@ int amlnand_phydev_init(struct amlnand_chip *aml_chip)
 			phydev->size *= flash->pagesize;
 			//printk("----------%llx\n", phydev->size);
 			/* phydev->size *= chip_num; */
+			if (!phydev->writesize || !phydev->erasesize) {
+				aml_nand_free(phydev);
+				return -1;
+			}
 			phydev->writesize_shift = ffs(phydev->writesize) - 1;
 			phydev->erasesize_shift = ffs(phydev->erasesize) - 1;
 			phydev->writesize_mask =
@@ -1553,6 +1478,10 @@ int amlnand_phydev_init(struct amlnand_chip *aml_chip)
 				phydev->oobavail <<= 1;
 			}
 
+			if (!phydev->writesize || !phydev->erasesize) {
+				aml_nand_free(phydev);
+				return -1;
+			}
 			phydev->writesize_shift = ffs(phydev->writesize) - 1;
 			phydev->erasesize_shift = ffs(phydev->erasesize) - 1;
 
@@ -1751,37 +1680,23 @@ void amlnf_phy_exit(void)
 
 	struct amlnand_phydev *phydev = NULL;
 	struct amlnand_chip *aml_chip = NULL;
-	//struct list_head *entry;
 	int time= 0;
-	list_for_each_entry(phydev,&nphy_dev_list,list){
-
-		if (phydev) {
-			if (time == 0) {
-				aml_chip = (struct amlnand_chip *)phydev->priv;
-				if (aml_chip) {
-					if (aml_chip->block_status) {
-						kfree(aml_chip->block_status);
-						aml_chip->block_status = NULL;
-					}
-					if (aml_chip->user_page_buf) {
-						kfree(aml_chip->user_page_buf);
-						aml_chip->user_page_buf = NULL;
-					}
-					if (aml_chip->user_oob_buf) {
-						kfree(aml_chip->user_oob_buf);
-						aml_chip->user_oob_buf = NULL;
-					}
-					if (aml_chip->shipped_bbt_ptr) {
-						kfree(aml_chip->shipped_bbt_ptr);
-						aml_chip->shipped_bbt_ptr = NULL;
-					}
-					if (aml_chip->config_ptr) {
-						kfree(aml_chip->config_ptr);
-						aml_chip->config_ptr = NULL;
-					}
-				}
-				time++;
+	list_for_each_entry(phydev, &nphy_dev_list, list) {
+		if (time == 0) {
+			aml_chip = (struct amlnand_chip *)phydev->priv;
+			if (aml_chip) {
+				kfree(aml_chip->block_status);
+				aml_chip->block_status = NULL;
+				kfree(aml_chip->user_page_buf);
+				aml_chip->user_page_buf = NULL;
+				kfree(aml_chip->user_oob_buf);
+				aml_chip->user_oob_buf = NULL;
+				kfree(aml_chip->shipped_bbt_ptr);
+				aml_chip->shipped_bbt_ptr = NULL;
+				kfree(aml_chip->config_ptr);
+				aml_chip->config_ptr = NULL;
 			}
+			time++;
 		}
 	}
 

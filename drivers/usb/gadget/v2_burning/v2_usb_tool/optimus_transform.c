@@ -1,28 +1,17 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * drivers/usb/gadget/v2_burning/v2_usb_tool/optimus_transform.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include "../v2_burning_i.h"
 #include "usb_pcd.h"
 #include "platform.h"
 #include <partition_table.h>
 #include <asm/cpu_id.h>
+#include <amlogic/aml_efuse.h>
 
 #define MYDBG(fmt ...) printf("OPT]"fmt)
 
@@ -83,12 +72,12 @@ int optimus_simg2part (int argc, char * const argv[], char *info)
         const unsigned memAddrTop = OPTIMUS_DOWNLOAD_SPARSE_INFO_FOR_VERIFY;//this address backup the chunk info, don't overwrite it!
 
         if (argc < 4) {
-                sprintf(info, "failed: used [%s partName memAddr, pktSz]\n", argv[0]);
+                sprintf(info, "failed: used simg2part partName memAddr, pktSz]\n");
                 DWN_ERR(info);
                 return __LINE__;
         }
         if (!pktSz || !simg_addr) {
-                sprintf(info, "simg_addr(%s) or pktSz(%s)error\n", argv[2], argv[3]);
+                sprintf(info, "simg_addr or pktSz error\n");
                 DWN_ERR(info);
                 return __LINE__;
         }
@@ -99,17 +88,6 @@ int optimus_simg2part (int argc, char * const argv[], char *info)
                 return __LINE__;
         }
 
-#if  0
-        ret = simg_write_to_partition(partition_name, simg_addr);
-#else      /* -----  not 0  ----- */
-#if  0
-        ret = optimus_simg_probe(simg_addr, pktSz);
-        if (!ret) {
-                sprintf(info, "failed:format error, not a sparse image at addr %s\n", argv[2]);
-                DWN_ERR(info);
-                return __LINE__;
-        }
-#endif     /* -----  0  ----- */
         ret = optimus_parse_img_download_info(partition_name, pktSz, "sparse", "store", 0);
         if (ret) {
                 sprintf(info, "failed:init download info for part(%s)\n", partition_name);
@@ -121,120 +99,9 @@ int optimus_simg2part (int argc, char * const argv[], char *info)
                 DWN_ERR("failed when burn simg!, want(0x%x), write(0x%x)\n", pktSz, writeLen);
                 return __LINE__;
         }
-#endif     /* -----  not 0  ----- */
 
         return ret;
 }
-
-int optimus_sha1sum (int argc, char * const argv[], char *info)
-{
-        unsigned buffermax = 64<<20;
-        unsigned char* sha1_addr = (u8*)0x81000000;
-        int ret = -1;
-        char *partition_name;
-        unsigned long long Bits_need_read = 0,partition_offset = 0;
-        unsigned long long verify_len = 0;
-        u8 output[20];
-        char *sha1_verify = NULL;
-        char sha1_value[41];
-        int i = 1;
-
-        memset(sha1_value, 0, sizeof(sha1_value));
-
-        if (3 == argc) //test to sha1sum memory: sha1sum memAddr, length
-        {
-                unsigned verify_len = 0;
-                unsigned char* pBuf = NULL;
-
-                pBuf = (unsigned char*)simple_strtoul(argv[1], NULL, 0);
-                verify_len = simple_strtoul(argv[2], NULL, 0);
-
-                printf("Gen sha1sum: addr 0x%p, len 0x%x\n", pBuf, verify_len);
-                sha1_csum(pBuf, verify_len, output);
-
-                sprintf(sha1_value, "%02x", output[0]);
-                for (i = 1; i < 20; ++i)
-                {
-                        sprintf(sha1_value, "%02x", output[0]);
-                        for (; i < 20; ++i)
-                        {
-                                sprintf(sha1_value, "%s%02x", sha1_value, output[i]);
-                        }
-                        /*sprintf(sha1_value, "%s%02x", sha1_value, output[i]);*/
-                }
-                printf("gen sha1sum %s\n", sha1_value);
-                return 0;
-        }
-
-        if (argc != 4)//argv:cmd,partition_name,verify_len,sha1_verify
-        {
-                printf("bad args---sha1sum cmd need 3 args\n");
-                strcpy(info, "failed:need 3 args");
-                return -1;
-        }
-
-        partition_name = argv[1];
-
-        verify_len = simple_strtoull (argv[2], NULL, 10);
-        sha1_verify = argv[3];
-
-        //circularly verify 128M datas readed in memory 0x81000000
-        sha1_context ctx;
-        sha1_starts (&ctx);
-
-        Bits_need_read = verify_len;
-        partition_offset = 0;
-        while (Bits_need_read > buffermax)
-        {
-                ret = store_read_ops((unsigned char*)partition_name, (unsigned char *) sha1_addr, partition_offset, buffermax);
-                if (ret) {
-                        DWN_ERR("Fail to read data from %s at offset %llx size %x\n", partition_name, partition_offset, buffermax);
-                        return __LINE__;
-                }
-                sha1_update (&ctx, (unsigned char *) sha1_addr, buffermax);
-                Bits_need_read = Bits_need_read - buffermax;
-                partition_offset += buffermax;
-                printf("current Bits_need_read is 0x%llx, buffermax is : 0x%x\n",Bits_need_read,buffermax);
-                for (i = 0; i < 5; i++)sprintf(sha1_value,"%s%08x", sha1_value, (unsigned)ctx.state[i]) ;//5*8=40
-                printf("current sha1_value is  %s\n", sha1_value);
-        }
-
-        ret = store_read_ops((unsigned char*)partition_name, (unsigned char *) sha1_addr, partition_offset, Bits_need_read);
-        if (ret) {
-                DWN_ERR("Fail to read data from %s at offset %llx size %x\n", partition_name, partition_offset, buffermax);
-                return __LINE__;
-        }
-
-        sha1_update (&ctx, (unsigned char *) sha1_addr, Bits_need_read);
-        sha1_finish (&ctx, output);
-        //?????????????
-        printf("SHA1 for %s %p,verify_len:0x%llx ==>",partition_name, sha1_addr,verify_len);
-
-        for (i = 0; i < 20; i++)
-        {
-                printf("%02x", output[i]);
-                //sha1_value[i] = output[i];
-                sprintf(sha1_value,"%s%02x", sha1_value, output[i]);
-        }
-        //sha1_value[21] = '\0';
-        printf("\n");
-
-        printf("sha1_verify= %s\n", sha1_verify);
-        printf("sha1_value = %s\n", sha1_value);
-        if (strncmp(sha1_verify, sha1_value, 40) == 0)
-        {
-                ret = 0;
-                strcpy(info, "success");
-        }
-        else
-        {
-                ret = -1;
-                strcpy(info, "failed");
-        }
-
-        return ret;
-}
-
 
 int optimus_mem_md (int argc, char * const argv[], char *info)
 {
@@ -281,7 +148,7 @@ int set_low_power_for_usb_burn(int arg, char* buff)
 
 #if USB_BURN_POWER_CONTROL
     int ret2=0;
-    //limit vbus curretn to 500mA, i.e, if hub is 4A, 8 devices at most, arg3 to not set_env as it's not inited yet!!
+    //limit vbus current to 500mA, i.e, if hub is 4A, 8 devices at most, arg3 to not set_env as it's not inited yet!!
     MYDBG("set_usbcur_limit 500 0\n");
     ret2 = run_command("set_usbcur_limit 500 0", 0);
     if (ret2) {
@@ -320,7 +187,7 @@ static int _cpu_temp_in_valid_range(int argc, char* argv[], char* errInfo)
         minTemp = simple_strtol(argv[1], NULL, 0);
         maxTemp = simple_strtol(argv[2], NULL, 0);
         if (minTemp <=0 || maxTemp <= 0 || minTemp >= maxTemp) {
-                sprintf(errInfo, "Invalid:minTemp=%s, maxTemp=%s\n", argv[1], argv[2]);
+                sprintf(errInfo, "Invalid:minTemp=%d, maxTemp=%d\n", minTemp, maxTemp);
                 return __LINE__;
         }
         ret = run_command("read_temp", 0);
@@ -352,10 +219,11 @@ static int _get_chipid(char* buff)
         return ret;
     }
 
-    buff[0] = ':', buff[1]='\0';
+    buff[0] = ':';
     for (; i < 12; ++i) {
-        sprintf(buff, "%s%02x", buff, chipid[15-i]);
+        sprintf(buff + 1 + i*2, "%02x", chipid[15-i]);
     }
+    buff[1 + i*2] = '\0';
     return 0;
 }
 
@@ -386,7 +254,22 @@ int optimus_working (const char *cmd, char* buff)
         {
                 unsigned  erase = argc > 1 ? simple_strtoul(argv[1], NULL, 0) : 0;
 
-                ret = optimus_storage_init(erase);
+		//not usb boot and normal erase, then protect bootloader
+		if (optimus_work_mode_get() != OPTIMUS_WORK_MODE_USB_PRODUCE && erase == 1) {
+			char * const protect_parts[] = {"env"};
+
+			ret = optimus_storage_init(0);
+			if (ret) {
+				DWN_ERR("FAil in init flash for usb tool\n");
+				ret = __LINE__;
+			} else {
+				DWN_MSG("erase flash except bootloader and env\n");
+				ret = _usb_burn_erase_mmc(ARRAY_SIZE(protect_parts), protect_parts);
+				run_command("setenv upgrade_step 3; saveenv", 0);
+			}
+		} else {
+			ret = optimus_storage_init(erase);
+		}
         }
         else if(!strcmp(optCmd, "bootloader_is_old"))
         {
@@ -445,10 +328,6 @@ int optimus_working (const char *cmd, char* buff)
                 }
                 ret = optimus_burn_complete(choice);
         }
-        else if(strncmp(cmd,"sha1sum",(sizeof("sha1sum")-1)) == 0)
-        {
-                ret = optimus_sha1sum(argc, argv, buff);
-        }
         else if(!strcmp(optCmd, "support_tempcontrol"))
         {
 #ifndef CONFIG_CMD_CPU_TEMP
@@ -466,6 +345,10 @@ int optimus_working (const char *cmd, char* buff)
         else if(!strcmp(optCmd, "get_chipid"))
         {
                 ret = _get_chipid(buff + 7);
+        } else if(!strcmp(optCmd, "secureboot_en")) {
+                const bool secureboot = IS_FEAT_BOOT_VERIFY();
+                strncpy(buff + 7, secureboot ? "secure" : "normal", 7);
+                ret = 0;
         }
         else
         {
@@ -485,6 +368,7 @@ int optimus_working (const char *cmd, char* buff)
         }
 
         printf("[info]%s\n",buff);
+        mdelay(20);
         return ret;
 }
 

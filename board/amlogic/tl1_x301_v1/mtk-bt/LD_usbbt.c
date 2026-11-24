@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * board/amlogic/tl1_x301_v1/mtk-bt/LD_usbbt.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include <command.h>
 #include <common.h>
@@ -222,7 +210,7 @@ static HC_IF usbbt_host_interface =
         usb_bt_interrupt_msg,
 };
 
-static void Ldbtusb_diconnect (btusbdev_t *dev)
+static void Ldbtusb_disconnect (btusbdev_t *dev)
 {
     LD_btmtk_usb_disconnect(g_DrvData);
 
@@ -271,7 +259,7 @@ int Ldbtusb_connect (btusbdev_t *dev)
             os_memset(g_DrvData,0,sizeof(mtkbt_dev_t));
             g_DrvData->udev = dev;
             g_DrvData->connect = Ldbtusb_connect;
-            g_DrvData->disconnect = Ldbtusb_diconnect;
+            g_DrvData->disconnect = Ldbtusb_disconnect;
             g_DrvData->SetWoble = Ldbtusb_SetWoble;
         }
     }
@@ -354,7 +342,6 @@ static int checkUsbDevicePort(struct usb_device* udev, u16 vendorID, u16 product
         /* get device */
         for (i=0; i<USB_MAX_DEVICE; i++) {
           pdev = usb_get_dev_index(i);
-          printf("pdev->descriptor.idVendor=0x%x; pdev->descriptor.idProduct=0x%x\n",pdev->descriptor.idVendor,pdev->descriptor.idProduct);
           if ((pdev != NULL) && (pdev->descriptor.idVendor == vendorID) && (pdev->descriptor.idProduct == productID))  // MTK 7662
           {
               usb_debug("OK\n");

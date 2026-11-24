@@ -1,28 +1,17 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * drivers/securestorage/securestorage.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include <common.h>
 #include <linux/types.h>
 #include <asm/arch/secure_apb.h>
 #include <amlogic/secure_storage.h>
 #include <asm/arch/bl31_apis.h>
+#include <linux/arm-smccc.h>
 
 static uint64_t storage_share_in_base;
 static uint64_t storage_share_out_base;
@@ -32,35 +21,26 @@ static int32_t storage_init_status;
 
 static uint64_t bl31_storage_ops(uint64_t function_id)
 {
-	asm volatile(
-		__asmeq("%0", "x0")
-		"smc    #0\n"
-		: "+r" (function_id));
+	struct arm_smccc_res res;
 
-	return function_id;
+	arm_smccc_smc(function_id, 0, 0, 0, 0, 0, 0, 0, &res);
+	return res.a0;
 }
+
 uint64_t bl31_storage_ops2(uint64_t function_id, uint64_t arg1)
 {
-	asm volatile(
-		__asmeq("%0", "x0")
-		__asmeq("%1", "x1")
-		"smc    #0\n"
-		: "+r" (function_id)
-		: "r"(arg1));
+	struct arm_smccc_res res;
 
-	return function_id;
+	arm_smccc_smc(function_id, arg1, 0, 0, 0, 0, 0, 0, &res);
+	return res.a0;
 }
+
 uint64_t bl31_storage_ops3(uint64_t function_id, uint64_t arg1, uint32_t arg2)
 {
-	asm volatile(
-		__asmeq("%0", "x0")
-		__asmeq("%1", "x1")
-		__asmeq("%2", "x2")
-		"smc    #0\n"
-		: "+r" (function_id)
-		: "r"(arg1), "r"(arg2));
+	struct arm_smccc_res res;
 
-	return function_id;
+	arm_smccc_smc(function_id, arg1, arg2, 0, 0, 0, 0, 0, &res);
+	return res.a0;
 }
 
 static uint64_t bl31_storage_write(uint8_t *keyname, uint8_t *keybuf,
@@ -223,10 +203,10 @@ void secure_storage_init(void)
 		storage_share_block_size =
 				bl31_storage_ops(GET_SHARE_STORAGE_BLOCK_SIZE);
 
-		if (storage_share_in_base == SMC_UNK
-				|| storage_share_out_base == SMC_UNK
-				|| storage_share_block_base == SMC_UNK
-				|| storage_share_block_size == SMC_UNK)
+		if ((int)storage_share_in_base == SMC_UNK ||
+			(int)storage_share_out_base == SMC_UNK ||
+			(int)storage_share_block_base == SMC_UNK ||
+			(int)storage_share_block_size == SMC_UNK)
 			storage_init_status = -1;
 		else
 			storage_init_status = 1;
@@ -375,14 +355,9 @@ int32_t secure_storage_remove(uint8_t *keyname)
 
 void secure_storage_set_info(uint32_t info)
 {
-	register uint64_t x0 asm("x0")= SET_STORAGE_INFO;
-	register uint64_t x1 asm("x1") = info;
-	asm volatile(
-		__asmeq("%0", "x0")
-		__asmeq("%1", "x1")
-		"smc    #0\n"
-		: :"r" (x0), "r"(x1));
+	struct arm_smccc_res res;
 
+	arm_smccc_smc(SET_STORAGE_INFO, info, 0, 0, 0, 0, 0, 0, &res);
 }
 
 int32_t secure_storage_set_enctype(uint32_t type)

@@ -1,24 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
-
-
+ * drivers/nand/phy/boot_operation.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include "../include/phynand.h"
 
@@ -116,9 +102,9 @@ static int read_uboot(struct amlnand_phydev *phydev)
 		en_slc, len, addr );
 	valid_pages = (en_slc)?(valid_pages>>1):valid_pages;
 	for (i = 1;
-		i < ((valid_pages*flash->pagesize)/len + 1); i++) {
-		if (((valid_pages*flash->pagesize)/(2*i) >= len)
-				&& (boot_num < 4))
+		i < (((u64)valid_pages * flash->pagesize) / len + 1); i++) {
+		if ((((u64)valid_pages * flash->pagesize) / (2 * i) >= len) &&
+		    boot_num < 4)
 			boot_num <<= 1;
 		else
 			break;
@@ -441,7 +427,7 @@ static int write_uboot(struct amlnand_phydev *phydev)
 		BOOT_LINE
 		writelen = 0;
 		addr = 0;
-		addr += flash->pagesize * p_ext_info->each_boot_pages *i;
+		addr += (u64)flash->pagesize * p_ext_info->each_boot_pages * i;
 		boot_pages = p_ext_info->each_boot_pages;
 		if (ops_para->option & DEV_SLC_MODE) {
 			addr >>= 1;
@@ -735,7 +721,7 @@ int roomboot_nand_write(struct amlnand_phydev *phydev)
 				ops_para->page_addr);
 			/* break; */
 		addr += phydev->erasesize;
-	} while (addr < (1024 * flash->pagesize));
+	} while (addr < (1024 * (u64)flash->pagesize));
 	BOOT_LINE
 	memset(devops, 0x0, sizeof(struct phydev_ops));
 	devops->addr = offset;
@@ -770,7 +756,7 @@ static int uboot_open(struct inode * inode, struct file * filp)
 	return 0;
 }
 /*
- * This funcion reads the u-boot envionment variables.
+ * This function reads the u-boot environment variables.
  * The f_pos points directly to the env location.
  */
 static ssize_t uboot_read(struct file *file,

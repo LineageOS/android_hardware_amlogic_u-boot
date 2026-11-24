@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * common/partitions.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include <common.h>
 #include <malloc.h>
@@ -27,7 +15,7 @@ Description:
 #include <asm/arch/secure_apb.h>
 
 extern int is_dtb_encrypt(unsigned char *buffer);
-extern int check_valid_dts(unsigned char *buffer);
+extern int check_valid_dts(unsigned char *buffer, unsigned char **dts);
 #ifdef CONFIG_MULTI_DTB
 	extern unsigned long get_multi_dt_entry(unsigned long fdt_addr);
 #endif
@@ -42,6 +30,8 @@ static int parts_total_num;
 int has_boot_slot = 0;
 int has_system_slot = 0;
 bool dynamic_partition = false;
+bool vendor_boot_partition = false;
+extern bool is_partition_checked;
 
 
 int get_partitions_table(struct partitions **table)
@@ -74,7 +64,7 @@ void free_partitions(void)
 
 int get_partition_from_dts(unsigned char *buffer)
 {
-	char *dt_addr;
+	unsigned char *dt_addr = buffer;
 	int nodeoffset,poffset=0;
 	int *parts_num;
 	char propname[8];
@@ -88,18 +78,11 @@ int get_partition_from_dts(unsigned char *buffer)
 	if ( buffer == NULL)
 		goto _err;
 
-	ret = check_valid_dts(buffer);
+	ret = check_valid_dts(buffer, &dt_addr);
 	printf("%s() %d: ret %d\n",__func__, __LINE__, ret);
 	if ( ret < 0 )
-	{
-		printf("%s() %d: ret %d\n",__func__, __LINE__, ret);
 		goto _err;
-	}
-#ifdef CONFIG_MULTI_DTB
-	dt_addr = (char *)get_multi_dt_entry((unsigned long)buffer);
-#else
-	dt_addr = (char *)buffer;
-#endif
+
 	nodeoffset = fdt_path_offset(dt_addr, "/partitions");
 	if (nodeoffset < 0)
 	{
@@ -108,6 +91,8 @@ int get_partition_from_dts(unsigned char *buffer)
 		goto _err;
 	}
 	parts_num = (int *)fdt_getprop(dt_addr, nodeoffset, "parts", NULL);
+	if (!parts_num)
+		goto _err;
 	printf("parts: %d\n",be32_to_cpup((u32*)parts_num));
 
 	if (parts_num > 0)
@@ -122,7 +107,9 @@ int get_partition_from_dts(unsigned char *buffer)
 		parts_total_num = be32_to_cpup((u32*)parts_num);
 	}
 	dynamic_partition = false;
-	setenv("partiton_mode","normal");
+	setenv("partition_mode", "normal");
+	vendor_boot_partition = false;
+	setenv("vendor_boot_mode", "false");
 	for (index = 0; index < be32_to_cpup((u32*)parts_num); index++)
 	{
 		sprintf(propname,"part-%d", index);
@@ -168,10 +155,18 @@ int get_partition_from_dts(unsigned char *buffer)
 
 		if (strcmp(uname, "super") == 0) {
 			dynamic_partition = true;
-			setenv("partiton_mode","dynamic");
+			setenv("partition_mode", "dynamic");
 			printf("enable dynamic_partition\n");
 		}
+
+		if (strncmp(uname, "vendor_boot", 11) == 0) {
+			vendor_boot_partition = true;
+			setenv("vendor_boot_mode", "true");
+			printf("enable vendor_boot\n");
+		}
 	}
+	/*enable mmc_device_init when dtb is update from ddr*/
+	is_partition_checked = false;
 	return 0;
 
 _err:

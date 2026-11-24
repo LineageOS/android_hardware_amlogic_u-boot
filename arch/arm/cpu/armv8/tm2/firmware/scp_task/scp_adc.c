@@ -8,6 +8,14 @@
 
 static int adc_type; /*1:12bit; 0:10bit*/
 
+unsigned int key_chan = CONFIG_ADC_POWER_KEY_CHAN;
+unsigned int key_value = CONFIG_ADC_POWER_KEY_VAL;
+#if defined(CONFIG_ADC_POWER_KEY_RANGE)
+unsigned int key_tolerance = CONFIG_ADC_POWER_KEY_RANGE;
+#else
+unsigned int key_tolerance = 40;
+#endif
+
 static void aml_set_reg32_bits(volatile uint32_t *_reg,
 		const uint32_t _value,
 		const uint32_t _start,
@@ -49,7 +57,7 @@ static int get_cpu_family_id(void)
  */
 static void saradc_clock_switch(int onoff)
 {
-/* if the famiy id of the cpu greater than or equal to MESON_CPU_MAJOR_ID_GXBB,
+/* if the family id of the cpu greater than or equal to MESON_CPU_MAJOR_ID_GXBB,
  * the clock switch from the clock tree register, otherwise from
  * the adc module register.
  */
@@ -89,7 +97,7 @@ static inline void saradc_power_control(int on)
  */
 static void saradc_clock_set(unsigned char val)
 {
-/* if the famiy id of the cpu greater than or equal to MESON_CPU_MAJOR_ID_GXBB,
+/* if the family id of the cpu greater than or equal to MESON_CPU_MAJOR_ID_GXBB,
  * the clock switch from the clock tree register, otherwise from
  * the adc module register.
  */
@@ -112,7 +120,7 @@ void saradc_enable(void)
 
 	aml_write_reg32(P_AO_SAR_ADC_REG0, 0x84004040);
 	aml_write_reg32(P_AO_SAR_ADC_CHAN_LIST, 0);
-	/* REG2: all chanel set to 8-samples & median averaging mode */
+	/* REG2: all channel set to 8-samples & median averaging mode */
 	aml_write_reg32(P_AO_SAR_ADC_AVG_CNTL, 0);
 	aml_write_reg32(P_AO_SAR_ADC_REG3, 0x9b88000a);
 
@@ -195,15 +203,15 @@ int check_adc_key_resume(void)
 	int min;
 	int max;
 
-	/*the sampling value of adc: 0-1023*/
-	min = CONFIG_ADC_POWER_KEY_VAL - 40;
+	/* the sampling value of adc: 0-1023 */
+	min = key_value - key_tolerance;
 	if (min < 0)
 		min = 0;
-	max = CONFIG_ADC_POWER_KEY_VAL + 40;
+	max = key_value + key_tolerance;
 	if (max > 1023)
 		max = 1023;
 
-	value = get_adc_sample_gxbb(CONFIG_ADC_POWER_KEY_CHAN);
+	value = get_adc_sample_gxbb(key_chan);
 	if ((value >= min) && (value <= max))
 		return 1;
 	else

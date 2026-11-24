@@ -1,29 +1,17 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * drivers/usb/gadget/v2_burning/v2_common/optimus_download_key.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include "../v2_burning_i.h"
 #include <amlogic/keyunify.h>
 
-#ifndef CMD_BUFF_SIZE
-#define CMD_BUFF_SIZE (512)
-#endif// #ifndef CMD_BUFF_SIZE
+#ifndef RESPONSE_LEN
+#define RESPONSE_LEN (128)
+#endif// #ifndef RESPONSE_LEN
 
 
 #ifndef __HDCP22_HEY_H__
@@ -72,7 +60,7 @@ typedef struct {
 }AmlResImgHead_t;
 #pragma pack(pop)
 
-/*The Amlogic resouce image is consisted of a AmlResImgHead_t and many
+/*The Amlogic resource image is consisted of a AmlResImgHead_t and many
  *
  * |<---AmlResImgHead_t-->|<--AmlResItemHead_t-->---...--|<--AmlResItemHead_t-->---...--|....
  *
@@ -81,26 +69,40 @@ typedef struct {
 
 #define _AML_HDCP22_RX_KEY_NAME     "aml_hdcp_key2.2"
 #define _AML_HDCP22_RP_KEY_NAME     "aml_hdcp_key2.2rp"
+#define _AML_HDCP22_RX_TA_KEY_N     "aml_hdcp_key2.2.ta"
+#define _HDCP22RxTypes 3//sizeof(_hdcprx22Keys)/sizeof(_hdcprx22Keys[0])
+#define _HDCP22_MAX_KEY_NUM 4
+
+static const char* _hdcprx22Keys[_HDCP22RxTypes] = {
+	_AML_HDCP22_RX_KEY_NAME,
+	_AML_HDCP22_RP_KEY_NAME,
+	_AML_HDCP22_RX_TA_KEY_N,
+};
 static struct AmlHdcp22RxKey{
     const char* keyName;
     const char* itemName;
     int         isEncrypt;
 }
-_amlHdcp22RxKeys[2][4] = {
-    {
+_amlHdcp22RxKeys[_HDCP22RxTypes][_HDCP22_MAX_KEY_NUM] = {
+    {//_AML_HDCP22_RX_KEY_NAME
         [0] = {.keyName = "hdcp22_rx_private",  .itemName = "hdcp22_rx_private", .isEncrypt = 1},
         [1] = {.keyName = "hdcp22_rx_fw",       .itemName = "extractedKey",      .isEncrypt = 0},
         [2] = {.keyName = "hdcp2_rx",           .itemName = "hdcp2_rx",          .isEncrypt = 0},
         [3] = {.keyName = "hdcp22_rprx_fw",     .itemName = "extractedKey_rxrp", .isEncrypt = 0},
     },
-    {
+    {//_AML_HDCP22_RP_KEY_NAME
         [0] = {.keyName = "hdcp22_rp_private",  .itemName = "hdcp22_rx_private", .isEncrypt = 1},
         [1] = {.keyName = "hdcp22_rprx_fw",     .itemName = "extractedKey",      .isEncrypt = 0},
         [2] = {.keyName = "hdcp2_rx",           .itemName = "hdcp2_rx",          .isEncrypt = 0},
         [3] = {.keyName = "hdcp22_rprp_fw",     .itemName = "extractedKey_rxrp", .isEncrypt = 0},
     },
+    {//_AML_HDCP22_RX_TA_KEY_N
+        [0] = {.keyName = "KEY_PROVISION_HDCP_RX22_FW_PRIVATE",   .itemName = "hdcp22_rx_private", .isEncrypt = 0},
+        [1] = {.keyName = "KEY_PROVISION_HDCP_RX22_FW",           .itemName = "extractedKey",      .isEncrypt = 0},
+        [2] = {.keyName = "KEY_PROVISION_HDCP_RX22",              .itemName = "hdcp2_rx",          .isEncrypt = 0},
+        [3] = {.keyName = "KEY_PROVISION_HDCP_RP22_FW",           .itemName = "extractedKey_rxrp", .isEncrypt = 0},
+    },
 };
-#define _HDCP22_MAX_KEY_NUM 4
 
 static char generalDataChange(const char input)
 {
@@ -125,11 +127,11 @@ static void hdcp2DataDecryption(const unsigned len, const char *input, char *out
 }
 
 /*
- *This fucntion called by mwrite command, mread= bulkcmd "download key .." + n * download transfer, for key n==1
- *Attentions: "return value is the key length" if burn sucess
+ *called by mwrite command, mread= bulkcmd "download key .." + n * download transfer, for key n==1
+ *Attentions: "return value is the key length" if burn ok
 
  *@keyName: key name in null-terminated c style string
- *@keyVal: key value download from USB, "the value for sepecial keyName" may need de-encrypt by user code
+ *@keyVal: key value download from USB, "the value for special keyName" may need de-encrypt by user code
  *@keyValLen: the key value downloaded from usb transfer!
  *@errInfo: start it with success if burned ok, or format error info into it tell pc burned failed
  */
@@ -137,13 +139,18 @@ unsigned v2_key_burn(const char* keyName, const u8* keyVal, const unsigned keyVa
 {
     int ret = 0;
 
+    int hdcprx22KeyIndex = 0;
+    for (; hdcprx22KeyIndex < _HDCP22RxTypes; ++hdcprx22KeyIndex) {
+        const char* tmpKeyN = _hdcprx22Keys[hdcprx22KeyIndex];
+        if (!strcmp(keyName, tmpKeyN)) break;
+    }
+
     DWN_DBG("to write key[%s] in len=%d\n", keyName, keyValLen);
-    if (!strcmp(keyName, _AML_HDCP22_RX_KEY_NAME) || !strcmp(keyName, _AML_HDCP22_RP_KEY_NAME))
+    if (hdcprx22KeyIndex < _HDCP22RxTypes)
     {
         const AmlResImgHead_t*  packedImgHead = (AmlResImgHead_t*)keyVal;
         const AmlResItemHead_t* packedImgItem = (AmlResItemHead_t*)(packedImgHead + 1);
-        const int isRepeater = !strcmp(keyName, _AML_HDCP22_RP_KEY_NAME);
-        const struct AmlHdcp22RxKey* _amlHdcp22RxKey = _amlHdcp22RxKeys[isRepeater];
+        const struct AmlHdcp22RxKey* _amlHdcp22RxKey = _amlHdcp22RxKeys[hdcprx22KeyIndex];
         int i = 0;
 
         const unsigned gensum = add_sum(keyVal + 4, keyValLen - 4);
@@ -196,7 +203,7 @@ unsigned v2_key_burn(const char* keyName, const u8* keyVal, const unsigned keyVa
 
 
 /*
- *This fucntion called by mread command, mread= bulkcmd "upload key .." + n * upload transfer, for key n==1
+ *called by mread command, mread= bulkcmd "upload key .." + n * upload transfer, for key n==1
  *Attentions: return 0 if success, else failed
  *@keyName: key name in null-terminated c style string
  *@keyVal: the buffer to read back the key value
@@ -232,18 +239,16 @@ int v2_key_command(const int argc, char * const argv[], char *info)
 
     DWN_DBG("argc=%d, argv[%s, %s, %s, %s]\n", argc, argv[0], argv[1], argv[2], argv[3]);
     if (argc < 2) {
-        sprintf(info, "argc < 2, need key subcmd\n");
-        DWN_ERR(info);
+	DWN_ERR("argc < 2, need key subcmd\n");
         return __LINE__;
     }
 
     if (!strcmp("init", keyCmd))
     {
-        if (argc < 3) {
-            sprintf(info, "failed:cmd [key init] must take argument (seedNum)\n");
-            DWN_ERR(info);
-            return __LINE__;
-        }
+	if (argc < 3) {
+		DWN_ERR("failed:cmd [key init] must take argument (seedNum)\n");
+		return __LINE__;
+	}
 
         rcode = key_manage_init(subCmd_argv[1], subCmd_argv[2]);
     }
@@ -253,52 +258,59 @@ int v2_key_command(const int argc, char * const argv[], char *info)
     }
     else if(!strcmp("is_burned", keyCmd))
     {
-        if (subCmd_argc < 2) {
-            sprintf(info, "failed: %s %s need a keyName\n", argv[0], argv[1]);
-            DWN_ERR(info);
-            return __LINE__;
-        }
+	if (subCmd_argc < 2) {
+		DWN_ERR("failed: %s %s need a keyName\n", argv[0], argv[1]);
+		return __LINE__;
+	}
         const char* queryKey = subCmd_argv[1];
         int keyIsBurned = 0;
 
-        if (!strcmp(_AML_HDCP22_RX_KEY_NAME, queryKey)) queryKey = _amlHdcp22RxKeys[0][0].keyName;
-        if (!strcmp(_AML_HDCP22_RP_KEY_NAME, queryKey)) queryKey = _amlHdcp22RxKeys[1][0].keyName;
+        int hdcprx22KeyIndex = 0;
+        for (; hdcprx22KeyIndex < _HDCP22RxTypes; ++hdcprx22KeyIndex) {
+            const char* tmpKeyN = _hdcprx22Keys[hdcprx22KeyIndex];
+            if (!strcmp(queryKey, tmpKeyN)) {
+                queryKey = _amlHdcp22RxKeys[hdcprx22KeyIndex][0].keyName;
+                break;
+            }
+        }
 
         rcode = key_manage_query_exist(queryKey, &keyIsBurned);
-        if (rcode) {
-            sprintf(info, "failed to query key state, rcode %d\n", rcode);
-            DWN_ERR(info);
-            return __LINE__;
-        }
+	if (rcode) {
+		DWN_ERR("failed to query key state, rcode %d\n", rcode);
+		return __LINE__;
+	}
         sprintf(info, "%s:key[%s] was %s burned", keyIsBurned ? "success" : "failed",
                         queryKey, keyIsBurned ? "" : "NOT");
         rcode = !keyIsBurned;
     }
     else if(!strcmp("can_write", keyCmd))
     {
-        if (subCmd_argc < 2) {
-            sprintf(info, "failed: %s %s need a keyName\n", argv[0], argv[1]);
-            DWN_ERR(info);
-            return __LINE__;
-        }
+	if (subCmd_argc < 2) {
+		DWN_ERR("failed: %s %s need a keyName\n", argv[0], argv[1]);
+		return __LINE__;
+	}
         const char* queryKey = subCmd_argv[1];
         int exist = 0;
         int canOverWrite = 0;
 
-        if (!strcmp(_AML_HDCP22_RX_KEY_NAME, queryKey)) queryKey = _amlHdcp22RxKeys[0][0].keyName;
-        if (!strcmp(_AML_HDCP22_RP_KEY_NAME, queryKey)) queryKey = _amlHdcp22RxKeys[1][0].keyName;
+        int hdcprx22KeyIndex = 0;
+        for (; hdcprx22KeyIndex < _HDCP22RxTypes; ++hdcprx22KeyIndex) {
+            const char* tmpKeyN = _hdcprx22Keys[hdcprx22KeyIndex];
+            if (!strcmp(queryKey, tmpKeyN)) {
+                queryKey = _amlHdcp22RxKeys[hdcprx22KeyIndex][0].keyName;
+                break;
+            }
+        }
 
         rcode = key_manage_query_canOverWrite(queryKey, &canOverWrite);
-        if (rcode) {
-            sprintf(info, "failed in query key over write, rcode %d\n", rcode);
-            DWN_ERR(info);
-            return __LINE__;
-        }
+	if (rcode) {
+		DWN_ERR("failed in query key over write, rcode %d\n", rcode);
+		return __LINE__;
+	}
         rcode = key_manage_query_exist(queryKey, &exist);
         if (rcode) {
-            sprintf(info, "failed in query key exist, rcode %d\n", rcode);
-            DWN_ERR(info);
-            return __LINE__;
+		DWN_ERR("failed in query key exist, rcode %d\n", rcode);
+		return __LINE__;
         }
 
         int canWrite = ! (exist && !canOverWrite);
@@ -333,11 +345,10 @@ int v2_key_command(const int argc, char * const argv[], char *info)
         const char* keyName = subCmd_argv[1];
         const char* keyValInStr = subCmd_argv[2];
 
-        if (subCmd_argc < 3) {
-            sprintf(info, "failed: %s %s need a keyName and keyValInStr\n", argv[0], argv[1]);
-            DWN_ERR(info);
-            return __LINE__;
-        }
+	if (subCmd_argc < 3) {
+		DWN_ERR("failed: %s %s need a keyName and keyValInStr\n", argv[0], argv[1]);
+		return __LINE__;
+	}
 
         rcode = v2_key_burn(keyName, (u8*)keyValInStr, strlen(keyValInStr), info);
         rcode = (strlen(keyValInStr) == rcode) ? 0 : __LINE__;
@@ -345,17 +356,17 @@ int v2_key_command(const int argc, char * const argv[], char *info)
     else if(!strcmp("read", keyCmd))
     {
         const char* keyName = subCmd_argv[1];
-        const int cswBufLen = CMD_BUFF_SIZE - sizeof("success") + 1;
-        char* keyValBuf = (char*)info + CMD_BUFF_SIZE - cswBufLen;
+	const int cswBufLen = strlen("success") + 1;
+	char *keyValBuf = (char *)info +  cswBufLen;
+	char cmdBuf[RESPONSE_LEN];
 
-        if (subCmd_argc < 2) {
-            sprintf(info, "failed: %s %s need a keyName\n", argv[0], argv[1]);
-            DWN_ERR(info);
-            return __LINE__;
-        }
+	if (subCmd_argc < 2) {
+		DWN_ERR("failed: %s %s need a keyName\n", argv[0], argv[1]);
+		return __LINE__;
+	}
 
-        sprintf(info, "keyman read %s 0x%p str", keyName, keyValBuf);
-        rcode = run_command(info, 0);
+	snprintf(cmdBuf, RESPONSE_LEN, "keyman read %s 0x%p str", keyName, keyValBuf);
+	rcode = run_command(cmdBuf, 0);
         if (!rcode)
             sprintf(info, "success:%s=[%s]", keyName, keyValBuf);
         else

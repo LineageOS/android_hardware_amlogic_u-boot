@@ -1,23 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * board/amlogic/txl_skt_v1/txl_skt_v1.c
+ * board/amlogic/txlx_t962e_r321_v1/txlx_t962e_r321_v1.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #include <common.h>
 #include <malloc.h>
@@ -54,6 +41,8 @@
 #include <dm.h>
 #include <amlogic/spicc.h>
 #endif
+#include <asm/arch/timer.h>
+#include <partition_table.h>
 
 DECLARE_GLOBAL_DATA_PTR;
 
@@ -370,7 +359,7 @@ U_BOOT_DEVICES(meson_i2cs) = {
 /*
  *GPIODV_0//I2C_SDA_B
  *GPIODV_1//I2C_SCK_B
- *pinmux configuration seperated with i2c controller configuration
+ *pinmux configuration separated with i2c controller configuration
  * config it when you use
  */
 void set_i2c1_pinmux(void)
@@ -406,27 +395,85 @@ int board_init(void)
 int board_late_init(void)
 {
 	int ret;
+	unsigned char chipid[16] = {0};
 
-	//update env before anyone using it
-	run_command("get_rebootmode; echo reboot_mode=${reboot_mode}; "\
-			"if test ${reboot_mode} = factory_reset; then "\
-			"defenv_reserv;save; fi;", 0);
-	run_command("if itest ${upgrade_step} == 1; then "\
-				"defenv_reserv; setenv upgrade_step 2; saveenv; fi;", 0);
-	/*add board late init function here*/
-	ret = run_command("store dtb read $dtb_mem_addr", 1);
-	if (ret) {
-		printf("%s(): [store dtb read $dtb_mem_addr] fail\n", __func__);
-		#ifdef CONFIG_DTB_MEM_ADDR
-		char cmd[64];
-		printf("load dtb to %x\n", CONFIG_DTB_MEM_ADDR);
-		sprintf(cmd, "store dtb read %x", CONFIG_DTB_MEM_ADDR);
-		ret = run_command(cmd, 1);
-		if (ret) {
-			printf("%s(): %s fail\n", __func__, cmd);
+	if (get_chip_id(chipid, 16) != -1) {
+		char chipid_str[32];
+		int i, j;
+		char buf_tmp[4];
+
+		memset(chipid_str, 0, 32);
+
+		char *buff = &chipid_str[0];
+
+		for (i = 0, j = 0; i < 12; ++i) {
+			sprintf(&buf_tmp[0], "%02x", chipid[15 - i]);
+			if (strcmp(buf_tmp, "00") != 0) {
+				sprintf(buff + j, "%02x", chipid[15 - i]);
+				j = j + 2;
+			}
 		}
-		#endif
+		setenv("cpu_id", chipid_str);
+		printf("buff: %s\n", buff);
+	} else {
+		setenv("cpu_id", "1234567890");
 	}
+
+	if (getenv("default_env")) {
+		printf("factory reset, need default all uboot env\n");
+		run_command("defenv_reserv;setenv upgrade_step 2; saveenv;", 0);
+	}
+	//update env before anyone using it
+	run_command("get_rebootmode; echo reboot_mode=${reboot_mode};", 0);
+	run_command("if itest ${upgrade_step} == 1; then "\
+			"defenv_reserv; setenv upgrade_step 2; saveenv; fi;", 0);
+
+	run_command("run bcb_cmd", 0);
+	/*add board late init function here*/
+#ifndef DTB_BIND_KERNEL
+	if (has_boot_slot == 0) {
+		ret = run_command("store dtb read $dtb_mem_addr", 1);
+		if (ret) {
+			printf("%s(): [store dtb read $dtb_mem_addr] fail\n", __func__);
+#ifdef CONFIG_DTB_MEM_ADDR
+			char cmd[64];
+			printf("load dtb to %x\n", CONFIG_DTB_MEM_ADDR);
+			sprintf(cmd, "store dtb read %x", CONFIG_DTB_MEM_ADDR);
+			ret = run_command(cmd, 1);
+			if (ret) {
+				printf("%s(): %s fail\n", __func__, cmd);
+			}
+#endif
+		}
+	} else {
+		printf("%s(): ab update mode, use dtb in kernel img \n", __func__);
+		char cmd[128];
+		if (!getenv("dtb_mem_addr")) {
+			sprintf(cmd, "setenv dtb_mem_addr 0x%x", CONFIG_DTB_MEM_ADDR);
+			printf("%s(): cmd : %s\n", __func__, cmd);
+			run_command(cmd, 0);
+		}
+		sprintf(cmd, "imgread dtb ${boot_part} ${dtb_mem_addr}");
+		printf("%s(): cmd : %s\n", __func__, cmd);
+		ret = run_command(cmd, 0);
+		if (ret) {
+			printf("%s(): cmd[%s] fail, ret=%d\n", __func__, cmd, ret);
+		}
+	}
+#elif defined(CONFIG_DTB_MEM_ADDR)
+	{
+		char cmd[128];
+		if (!getenv("dtb_mem_addr")) {
+			sprintf(cmd, "setenv dtb_mem_addr 0x%x", CONFIG_DTB_MEM_ADDR);
+			run_command(cmd, 0);
+		}
+		sprintf(cmd, "imgread dtb ${boot_part} ${dtb_mem_addr}");
+		ret = run_command(cmd, 0);
+		if (ret) {
+			printf("%s(): cmd[%s] fail, ret=%d\n", __func__, cmd, ret);
+		}
+	}
+#endif// #ifndef DTB_BIND_KERNEL
 
 	/* load unifykey */
 	run_command("keyunify init 0x1234", 0);

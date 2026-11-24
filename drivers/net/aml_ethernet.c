@@ -1,23 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
  * drivers/net/aml_ethernet.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #include <linux/types.h>
 #include <config.h>
@@ -260,7 +247,7 @@ void init_internal_phy_10B(int phyad)
 	phy_reg_wr(phyad,SMI_ADDR_TSTCNTL,TSTCNTL_WR|WR_ADDR_A5CFG);//write addr 0x16
 	phy_reg_wr(phyad,SMI_ADDR_TSTWRITE,3);//write val
 	phy_reg_wr(phyad,SMI_ADDR_TSTCNTL,TSTCNTL_WR|WR_ADDR_A7CFG);//write addr 0x18
-	phy_reg_wr(phyad,SMI_ADDR_TSTWRITE,0x108);//write val by chandle (2)
+	phy_reg_wr(phyad,SMI_ADDR_TSTWRITE,0x108);//write val by channel (2)
 	phy_reg_wr(phyad,SMI_ADDR_TSTCNTL,TSTCNTL_WR|WR_ADDR_A9CFG);//write addr 0x1b
 	phy_reg_wr(phyad,SMI_ADDR_TSTWRITE,0xda00);//write val
 	phy_reg_wr(phyad,SMI_ADDR_TSTCNTL,TSTCNTL_WR|WR_ADDR_A11CFG);//write addr 0x1d
@@ -1205,7 +1192,7 @@ static int do_autoping(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[]
 			printf("Quit autoping...\n");
 			return 0;
 		}
-		sprintf(buffer, "ping %s ", argv[1]);
+		snprintf(buffer, sizeof(buffer), "ping %s ", argv[1]);
 		run_command(buffer, 0);
 	}
 	return 0;
@@ -1414,8 +1401,8 @@ static int do_eth_cali(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[]
 }
 U_BOOT_CMD(
 		cali, 3, 1, do_eth_cali,
-		"configure clock phare",
-		"             - phare mac clock.\n"
+		"configure clock phase",
+		"             - phase mac clock.\n"
 	  );
 #endif
 

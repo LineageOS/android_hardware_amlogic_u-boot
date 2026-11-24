@@ -41,13 +41,26 @@ declare -i TOTAL_CFG_C
 
 # if filter!=cus, then include amlogic configs
 # get all configs name from board folder
-if [ "$1" != "cus" ]
+if [ "$2" !=  "" -a "$3" == ""  ]
+then
+      ARRAY_CFG[$TOTAL_CFG]=$2
+      TOTAL_CFG=$TOTAL_CFG+1
+fi
+if [ "$2" !=  "" -a "$3" != ""  ]
+then
+      ARRAY_CFG[$TOTAL_CFG]=$3
+      TOTAL_CFG=$TOTAL_CFG+1
+fi
+
+
+if [ "$1" != "cus" -a "$2" ==  "" -a "$3" == "" ]
 then
   filter=$1
   for file in ${folder_board}/*; do
     temp_file=`basename $file`
     #echo "$temp_file"
-    if [ -d ${folder_board}/${temp_file} ] && [ "$temp_file" != "defconfigs" ] && [ "$temp_file" != "configs" ];then
+    if [ -d ${folder_board}/${temp_file} ] && [ "$temp_file" != "defconfigs" ] && \
+	    [ "$temp_file" != "configs" ] && [ "$temp_file" != "common" ]; then
       #echo "  \c"
       #echo $temp_file
       ARRAY_CFG[$TOTAL_CFG]=$temp_file
@@ -146,6 +159,7 @@ then
     BUILD_RESULT=0
     while [ "${BUILD_COUNTER}" -gt "0" ]; do
       BUILD_COUNTER=$((BUILD_COUNTER - 1))
+      set -e
       make distclean
       make $cfg'_defconfig'
       make -j
@@ -192,6 +206,7 @@ then
     then
       for tmp in `seq $BAR_LOOP`;do RESULT=$RESULT'-';done
     fi
+    set -e
     make distclean
     make $cfg'_defconfig'
     make -j

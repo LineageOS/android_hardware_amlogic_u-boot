@@ -1,15 +1,8 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * Copyright (C) 2017 Amlogic, Inc. All rights reserved.
+ * arch/arm/cpu/armv8/txhd/gate_init.c
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
  */
 
@@ -25,6 +18,8 @@ void ee_gate_off(void)
 	printf("ee_gate_off ...\n");
 	return;
 /*	int secureboot = readl(SECUREBOOT_FLAG_ADDR)&(1<<5);*/
+
+#if 0  //coverity error
 
 #ifdef CONFIG_AML_CVBS
 	unsigned int cvbs_opened = 0;
@@ -254,6 +249,7 @@ void ee_gate_off(void)
 		CLK_GATE_OFF(BLK_MOV);
 	}
 */
+#endif  //#if 0
 }
 
 void ee_gate_on(void)

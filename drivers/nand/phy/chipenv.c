@@ -1,24 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
-
-
+ * drivers/nand/phy/chipenv.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include "../include/phynand.h"
 
@@ -51,6 +37,9 @@ int chipenv_init_erase_protect(struct amlnand_chip *aml_chip, int flag,int block
 	struct nand_flash *flash = &aml_chip->flash;
 	struct hw_controller *controller = &aml_chip->controller;
 	struct read_retry_info *retry_info = &(controller->retry_info);
+
+	if (!flash->blocksize || !flash->pagesize)
+		return -1;
 
 	int phys_erase_shift = ffs(flash->blocksize) - 1;
 	start_blk =  (1024 * flash->pagesize) >> phys_erase_shift;
@@ -130,10 +119,13 @@ static int amlnand_oops_handle(struct amlnand_chip *aml_chip, int flag)
 	unsigned int buf_size;
 	int last_reserve_blk;
 
+	if (!flash->blocksize || !flash->pagesize)
+		return -1;
 	buf_size = 0x40000; /*rsv item max size is 256KB*/
 	buf = aml_nand_malloc(buf_size);
 	if (!buf) {
-	  aml_nand_msg("%s() %d: malloc failed", __FUNCTION__, __LINE__);
+		aml_nand_msg("%s() %d: malloc failed", __func__, __LINE__);
+		return -1;
 	}
 	memset(buf, 0x0, buf_size);
 
@@ -158,7 +150,6 @@ static int amlnand_oops_handle(struct amlnand_chip *aml_chip, int flag)
 		goto exit_error0;
 	}
 #endif
-
 	erase_shift = ffs(flash->blocksize) - 1;
 	write_shift =  ffs(flash->pagesize) - 1;
 	erase_len = ((uint64_t)(flash->chipsize*controller->chip_num))<<20;
@@ -279,7 +270,7 @@ void reset_amlchip_member(struct amlnand_chip *aml_chip)
 }
 #endif /* AML_NAND_UBOOT */
 
-u32 aml_info_checksum(u8 *data, int lenth)
+u32 aml_info_checksum(u8 *data, int length)
 {
 	u32 checksum;
 	u8 *pdata;
@@ -288,7 +279,7 @@ u32 aml_info_checksum(u8 *data, int lenth)
 	checksum = 0;
 	pdata = (u8 *)data;
 
-	for (i = 0; i < lenth; i++)
+	for (i = 0; i < length; i++)
 		checksum += pdata[i];
 
 	return checksum;
@@ -364,8 +355,10 @@ int amlnand_free_block_test(struct amlnand_chip *aml_chip, int start_blk)
 	u16  tmp_blk;
 	int  ret = 0, t = 0;
 	u32 tmp_value;
-
 	u8 *dat_buf = NULL;
+
+	if (!flash->blocksize || !flash->pagesize)
+		return -1;
 
 	dat_buf  = aml_nand_malloc(flash->pagesize);
 	if (!dat_buf) {
@@ -377,16 +370,8 @@ int amlnand_free_block_test(struct amlnand_chip *aml_chip, int start_blk)
 	memset(dat_buf, 0xa5, flash->pagesize);
 
 	nand_boot = 1;
-
-	/*
-	if (boot_device_flag == 0)
-		nand_boot = 0;
-	*/
-
 	if (nand_boot)
 		offset = (1024 * flash->pagesize);
-	else
-		offset = 0;
 
 	phys_erase_shift = ffs(flash->blocksize) - 1;
 	phys_page_shift =  ffs(flash->pagesize) - 1;
@@ -555,6 +540,7 @@ int get_last_reserve_block(struct amlnand_chip *aml_chip)
 	int  ret = 0;
 	u32 tmp_value;
 	static u32 total_blk = 0, scan_flag = 0;
+
 	if ((total_blk > RESERVED_BLOCK_CNT) && (scan_flag == 1)) {
 		aml_nand_dbg("total_blk:%d",total_blk);
 		return total_blk;
@@ -562,8 +548,10 @@ int get_last_reserve_block(struct amlnand_chip *aml_chip)
 	if (aml_chip->nand_bbtinfo.arg_valid) {
 		scan_flag = 1;
 	}
-	offset = (1024 * flash->pagesize);
 
+	if (!flash->blocksize || !flash->pagesize)
+		return -1;
+	offset = (1024 * flash->pagesize);
 	phys_erase_shift = ffs(flash->blocksize) - 1;
 	phys_page_shift =  ffs(flash->pagesize) - 1;
 	pages_per_blk = (1 << (phys_erase_shift - phys_page_shift));
@@ -613,6 +601,9 @@ int repair_reserved_bad_block(struct amlnand_chip *aml_chip)
 	u8 *dat_buf = NULL;
 	u8 *oob_buf = NULL;
 	u32 tmp_value;
+
+	if (!flash->blocksize || !flash->pagesize)
+		return -1;
 
 	memset(bad_blk, 0, 128*sizeof(u32));
 	offset = (1024 * flash->pagesize);
@@ -781,15 +772,11 @@ int amlnand_get_free_block(struct amlnand_chip *aml_chip, u32 block)
 	u32 tmp_value;
 
 	nand_boot = 1;
-
-	/*if(boot_device_flag == 0) {
-		nand_boot = 0;
-	}*/
 	if (nand_boot)
 		offset = (1024 * flash->pagesize);
-	else
-		offset = 0;
 
+	if (!flash->blocksize || !flash->pagesize)
+		return -1;
 	phys_erase_shift = ffs(flash->blocksize) - 1;
 	phys_page_shift =  ffs(flash->pagesize) - 1;
 	pages_per_blk = (1 << (phys_erase_shift - phys_page_shift));
@@ -873,7 +860,7 @@ int amlnand_get_free_block(struct amlnand_chip *aml_chip, u32 block)
 	}
 
 	if (start_blk >= total_blk) {
-		ret = -NAND_BAD_BLCOK_FAILURE;
+		ret = -NAND_BAD_BLOCK_FAILURE;
 		aml_nand_msg("nand can not find free block");
 	}
 
@@ -952,11 +939,11 @@ int amlnand_erase_info_by_name(struct amlnand_chip *aml_chip,
 
 	if (nand_boot)
 		offset = (1024 * flash->pagesize);
-	else
-		offset = 0;
 
 	memset((u8 *)ops_para, 0x0, sizeof(struct chip_ops_para));
 
+	if (!flash->blocksize || !flash->pagesize)
+		return -1;
 	phys_erase_shift = ffs(flash->blocksize) - 1;
 	phys_page_shift =  ffs(flash->pagesize) - 1;
 	pages_per_blk = (1 << (phys_erase_shift - phys_page_shift));
@@ -1050,12 +1037,12 @@ int amlnand_read_info_by_name(struct amlnand_chip *aml_chip,
 
 	if (nand_boot)
 		offset = (1024 * flash->pagesize);
-	else
-		offset = 0;
 
 	arg_oob_info = (struct nand_arg_oobinfo *)oob_buf;
 	memset((u8 *)ops_para, 0x0, sizeof(struct chip_ops_para));
 
+	if (!flash->blocksize || !flash->pagesize)
+		return -1;
 	phys_erase_shift = ffs(flash->blocksize) - 1;
 	phys_page_shift =  ffs(flash->pagesize) - 1;
 	pages_per_blk = (1 << (phys_erase_shift - phys_page_shift));
@@ -1194,9 +1181,10 @@ int amlnand_save_info_by_name(struct amlnand_chip *aml_chip,
 
 	if (nand_boot)
 		offset = (1024 * flash->pagesize);
-	else
-		offset = 0;
 	ENV_NAND_LINE
+
+	if (!flash->blocksize || !flash->pagesize)
+		return -1;
 	phys_erase_shift = ffs(flash->blocksize) - 1;
 	phys_page_shift =  ffs(flash->pagesize) - 1;
 	pages_per_blk = (1 << (phys_erase_shift - phys_page_shift));
@@ -1216,7 +1204,6 @@ int amlnand_save_info_by_name(struct amlnand_chip *aml_chip,
 		}
 	}
 
-	/* aml_nand_msg("extra_page:%d",extra_page);   //1 */
 	tmp_blk = (offset >> phys_erase_shift);
 
 	if ((flash->new_type) && ((flash->new_type < 10)
@@ -1247,8 +1234,8 @@ get_free_blk:
 			ret = amlnand_get_free_block(aml_chip, blk_addr);
 			blk_addr = ret;
 			if (ret < 0) {
-				aml_nand_msg("nand get free blcok failed");
-				ret = -NAND_BAD_BLCOK_FAILURE;
+				aml_nand_msg("nand get free block failed");
+				ret = -NAND_BAD_BLOCK_FAILURE;
 				goto exit_error0;
 			}
 			aml_nand_msg("nand get free block0  at %d", blk_addr);
@@ -1261,7 +1248,7 @@ get_free_blk:
 		aml_nand_msg("%s, %d: new blk %d", __func__, __LINE__, blk_addr);
 		if (ret < 0) {
 			aml_nand_msg("nand get free block failed");
-			ret = -NAND_BAD_BLCOK_FAILURE;
+			ret = -NAND_BAD_BLOCK_FAILURE;
 			goto exit_error0;
 		}
 		aml_nand_msg("nand get free block1  at %d", blk_addr);
@@ -1603,7 +1590,7 @@ get_free_blk:
 					&& (!full_page_flag)
 					&& (!arg_info->update_flag))
 					ops_para->page_addr += 1;
-					temp_page_num =
+				temp_page_num =
 					ops_para->page_addr % 256;
 			}
 
@@ -2044,12 +2031,12 @@ int amlnand_check_info_by_name(struct amlnand_chip *aml_chip,
 
 	if (nand_boot)
 		offset = (1024 * flash->pagesize);
-	else
-		offset = 0;
 	ENV_NAND_LINE
 	arg_oob_info = (struct nand_arg_oobinfo *)oob_buf;
 	memset((u8 *)ops_para, 0x0, sizeof(struct chip_ops_para));
 
+	if (!flash->blocksize || !flash->pagesize)
+		return -1;
 	phys_erase_shift = ffs(flash->blocksize) - 1;
 	phys_page_shift =  ffs(flash->pagesize) - 1;
 	pages_per_blk = (1 << (phys_erase_shift - phys_page_shift));
@@ -2466,6 +2453,9 @@ int amlnand_recover_fbbt(struct amlnand_chip *aml_chip)
 	u8 phys_erase_shift;
 	u64 chip_size;
 
+	if (!flash->blocksize || !flash->chipsize)
+		return -1;
+
 	aml_nand_dbg("%s : start",__func__);
 	phys_erase_shift = ffs(flash->blocksize) - 1;
 	chip_size = flash->chipsize;
@@ -2523,9 +2513,10 @@ int amlnand_init_block_status(struct amlnand_chip *aml_chip)
 	int ret = 0, i, j;
 
 	aml_nand_dbg("amlnand_init_block_status : start");
+	if (!flash->blocksize || !flash->chipsize)
+		return -1;
 
 	phys_erase_shift = ffs(flash->blocksize) - 1;
-
 	chip_size = flash->chipsize;
 	total_blk = (int) ((chip_size<<20) >> phys_erase_shift);
 
@@ -2592,67 +2583,68 @@ int amlnand_init_block_status(struct amlnand_chip *aml_chip)
 #ifdef AML_NAND_UBOOT
 static int confirm_dev_para(struct dev_para*dev_para_cmp,struct amlnf_partition *config_init,int dev_flag)
 {
-	int ret =0, j=0,partiton_num=0;
+	int ret = 0, j = 0, partition_num = 0;
 	struct amlnf_partition *partition = NULL;
-	struct amlnf_partition * partition_ptr =NULL;
+	struct amlnf_partition *partition_ptr = NULL;
 
 	for (j = 0; j < MAX_NAND_PART_NUM; j++) {
 		partition = &(config_init[j]);
-		partition_ptr =& (dev_para_cmp->partitions[partiton_num]);
+		partition_ptr = &dev_para_cmp->partitions[partition_num];
 		if (partition->mask_flags == dev_flag) {
 			if (memcmp(partition_ptr->name, partition->name, strlen(partition->name))) {
-				aml_nand_msg("nand partition table changed: partition->name: from %s  to %s",partition_ptr->name,partition->name);
+				aml_nand_msg("partition table name changed: from %s to %s",
+				partition_ptr->name, partition->name);
 				ret = -1;
 				break;
 			}
 			if (partition->size != partition_ptr->size) {
-				aml_nand_msg("nand partition table changed:  %s partition->size: from %llx	to %llx",partition->name,partition_ptr->size,partition->size);
+				aml_nand_msg("%s partition table size changed: from %llx to %llx",
+				partition->name, partition_ptr->size, partition->size);
 				ret = -1;
 				break;
 			}
 			if (partition_ptr->mask_flags != dev_flag) {
-				aml_nand_msg("nand partition table %s : mask_flag changed from %d to %d",partition->name,partition_ptr->mask_flags,partition->mask_flags);
+				aml_nand_msg("partition table %s : mask_flag changed from %d to %d",
+				partition->name, partition_ptr->mask_flags, partition->mask_flags);
 				ret = -1;
 				break;
 			}
-			partiton_num ++;
-		}else if(partition == NULL){
-			break;
+			partition_num++;
 		}
 	}
 
-	if (dev_para_cmp->nr_partitions != partiton_num) {
-		aml_nand_msg("nand dev %s : nr_partitions num changed from %d to %d",dev_para_cmp->name,dev_para_cmp->nr_partitions,partiton_num);
+	if (dev_para_cmp->nr_partitions != partition_num) {
+		aml_nand_msg("nand dev %s : nr_partitions num changed from %d to %d",
+				dev_para_cmp->name, dev_para_cmp->nr_partitions, partition_num);
 		ret = -1;
 	}
 
 	return ret ;
 }
 
-static void init_dev_para(struct dev_para*dev_para_ptr,struct amlnf_partition *config_init, int dev_flag)
+static void init_dev_para(struct dev_para *dev_para_ptr,
+		struct amlnf_partition *config_init, int dev_flag)
 {
-	int j=0,partiton_num=0;
+	int j = 0, partition_num = 0;
 	struct amlnf_partition *partition = NULL;
-	struct amlnf_partition * partition_ptr =NULL;
+	struct amlnf_partition *partition_ptr = NULL;
 
 	for (j = 0; j < MAX_NAND_PART_NUM; j++) {
 		//printf("%s, j = %d\n", __func__, j);
 		partition = &(config_init[j]);
-		partition_ptr =& (dev_para_ptr->partitions[partiton_num]);
+		partition_ptr = &dev_para_ptr->partitions[partition_num];
 		if (partition->mask_flags == dev_flag) {
 			memcpy(partition_ptr->name, partition->name, strlen( partition->name));
 			partition_ptr->size = partition->size;
 			partition_ptr->mask_flags = partition->mask_flags;
-			partiton_num ++;
+			partition_num++;
 			aml_nand_dbg("init_dev_para : partition->name %s ", partition->name);
 			aml_nand_dbg("init_dev_para : partition->size %llx", partition->size);
 			aml_nand_dbg("init_dev_para : partition->mask_flags %d", partition->mask_flags);
-		}else if(partition == NULL){
-			break;
 		}
 	}
-	dev_para_ptr->nr_partitions = partiton_num;
-	aml_nand_msg("partition-> partiton_num %d",partiton_num);
+	dev_para_ptr->nr_partitions = partition_num;
+	aml_nand_msg("partition-> partition_num %d", partition_num);
 
 	return;
 }
@@ -2881,9 +2873,9 @@ int aml_nand_save_hynix_info(struct amlnand_chip *aml_chip)
 
 	if (nand_boot)
 		offset = (1024 * flash->pagesize);
-	else
-		offset = 0;
 
+	if (!flash->blocksize || !flash->pagesize)
+		return -1;
 	phys_erase_shift = ffs(flash->blocksize) - 1;
 	phys_page_shift =  ffs(flash->pagesize) - 1;
 	pages_per_blk = (1 << (phys_erase_shift - phys_page_shift));
@@ -2905,7 +2897,7 @@ get_free_blk:
 	blk_addr = ret;
 	if (ret < 0) {
 		aml_nand_msg("nand get free block failed");
-		ret = -NAND_BAD_BLCOK_FAILURE;
+		ret = -NAND_BAD_BLOCK_FAILURE;
 		goto exit_error0;
 	}
 	printf("nand get free block for hynix readretry info at %d\n",
@@ -2953,7 +2945,7 @@ get_free_blk:
 				if (aml_chip->state == CHIP_READY)
 					nand_get_chip(aml_chip);
 				#endif
-				ret = operation->write_page(aml_chip);
+				operation->write_page(aml_chip);
 				#ifdef AML_NAND_UBOOT
 				nand_release_chip(aml_chip);
 				#else
@@ -3063,18 +3055,12 @@ int aml_nand_scan_hynix_info(struct amlnand_chip *aml_chip)
 		return NAND_SUCCESS;
 
 	nand_boot = 1;
-
-	/*if(boot_device_flag == 0){
-		nand_boot = 0;
-	}*/
-
 	if (nand_boot)
 		offset = (1024 * flash->pagesize);
-	else
-		offset = 0;
-
 	memset((u8 *)ops_para, 0x0, sizeof(struct chip_ops_para));
 
+	if (!flash->blocksize || !flash->pagesize)
+		return -1;
 	phys_erase_shift = ffs(flash->blocksize) - 1;
 	phys_page_shift =  ffs(flash->pagesize) - 1;
 	if ((flash->new_type) && (flash->new_type < 10))
@@ -3176,39 +3162,36 @@ int aml_nand_scan_hynix_info(struct amlnand_chip *aml_chip)
 					start_blk,
 					ops_para->page_addr);
 
-		for (k = 0; k < controller->chip_num; k++)
-			for (j = 0; j < retry_info->reg_cnt_lp;
-				j++)
-				aml_nand_dbg("REG(0x%x):val:0x%x,for chip%d",
-				retry_info->reg_addr_lp[j],
-			retry_info->reg_def_val[k][j], k);
+				for (k = 0; k < controller->chip_num; k++)
+					for (j = 0; j < retry_info->reg_cnt_lp;j++)
+						aml_nand_dbg("REG(0x%x):val:0x%x,for chip%d",
+						retry_info->reg_addr_lp[j],
+						retry_info->reg_def_val[k][j], k);
 
-	if ((flash->new_type == HYNIX_20NM_8GB)
-		|| (flash->new_type == HYNIX_20NM_4GB)
-		|| (flash->new_type == HYNIX_1YNM)) {
+				if ((flash->new_type == HYNIX_20NM_8GB)
+					|| (flash->new_type == HYNIX_20NM_4GB)
+					|| (flash->new_type == HYNIX_1YNM)) {
 #ifdef DEBUG_HYINX_DEF
-		for (n = 0; n < controller->chip_num; n++)
-			for (j = 0; j < save_cnt; j++)
-				memcpy(&retry_info->reg_offs_val_lp[n][j][0],
-					(u8 *)(aml_chip->user_page_buf +
-					MAX_CHIP_NUM*READ_RETRY_REG_NUM +
-					j*READ_RETRY_REG_NUM+n*save_cnt),
-					READ_RETRY_REG_NUM);
+					for (n = 0; n < controller->chip_num; n++)
+						for (j = 0; j < save_cnt; j++)
+							memcpy(&retry_info->reg_offs_val_lp[n][j][0],
+							(u8 *)(aml_chip->user_page_buf +
+							MAX_CHIP_NUM*READ_RETRY_REG_NUM +
+							j*READ_RETRY_REG_NUM+n*save_cnt),
+							READ_RETRY_REG_NUM);
 #else
-		memcpy(&retry_info->reg_offs_val_lp[0][0][0],
-			(u8 *)(aml_chip->user_page_buf +
-			MAX_CHIP_NUM*READ_RETRY_REG_NUM),
-			MAX_CHIP_NUM*READ_RETRY_CNT*READ_RETRY_REG_NUM);
+					memcpy(&retry_info->reg_offs_val_lp[0][0][0],
+					(u8 *)(aml_chip->user_page_buf +
+					MAX_CHIP_NUM*READ_RETRY_REG_NUM),
+					MAX_CHIP_NUM*READ_RETRY_CNT*READ_RETRY_REG_NUM);
 #endif
 				}
-for (n = 0; n < controller->chip_num; n++)
-	for (j = 0; j < retry_info->retry_cnt_lp; j++)
-		for (k = 0; k < retry_info->reg_cnt_lp; k++)
-			aml_nand_dbg("Retry%dst,REG(0x%x):val:0x%2x,for chip%d",
-				k,
-				retry_info->reg_addr_lp[k],
-			retry_info->reg_offs_val_lp[n][j][k],
-			n);
+				for (n = 0; n < controller->chip_num; n++)
+					for (j = 0; j < retry_info->retry_cnt_lp; j++)
+						for (k = 0; k < retry_info->reg_cnt_lp; k++)
+							aml_nand_dbg("Retry%dst,REG(0x%x):val:0x%2x,for chip%d",k,
+							retry_info->reg_addr_lp[k],
+							retry_info->reg_offs_val_lp[n][j][k],n);
 
 				retry_info->default_flag = 1;
 				retry_info->flag = 1;
@@ -3269,6 +3252,8 @@ for (n = 0; n < controller->chip_num; n++)
 		offset_tmp = 0;
 	}
 
+	if (!flash->blocksize || !flash->pagesize)
+		return -1;
 	phys_erase_shift = ffs(flash->blocksize) - 1;
 	phys_page_shift =  ffs(flash->pagesize) - 1;
 	pages_per_blk = (1 << (phys_erase_shift -phys_page_shift));
@@ -3605,7 +3590,7 @@ int  bbt_valid_ops(struct amlnand_chip *aml_chip)
 	}
 	ENV_NAND_LINE
    /* aml_nand_msg("aml_chip->detect_dtb_flag:%d,aml_chip->config_msg.arg_valid:%d",aml_chip->detect_dtb_flag,aml_chip->config_msg.arg_valid);*/
-	ret = aml_sys_info_init(aml_chip); //key  and stoarge and env
+	ret = aml_sys_info_init(aml_chip); //key  and storage and env
 	if (ret < 0) {
 		aml_nand_msg("nand init sys_info failed and ret:%d", ret);
 		goto exit_error0;
@@ -3647,7 +3632,6 @@ int  shipped_bbt_invalid_ops(struct amlnand_chip *aml_chip)
 	struct hw_controller *controller = &aml_chip->controller;
 	struct nand_flash *flash = &aml_chip->flash;
 	uint64_t chipsize;
-	unsigned char *buf = NULL;
 	int ret = 0, pre_erase = 0;
 
 /*
@@ -3662,12 +3646,12 @@ int  shipped_bbt_invalid_ops(struct amlnand_chip *aml_chip)
 		*/
 		if (flash->id[0] == NAND_MFR_SANDISK) {
 			/*
-			set info_disprotect variant wich DISPROTECT_FBBT
+			set info_disprotect variant with DISPROTECT_FBBT
 			to skip env_protect erea.
 			*/
 			info_disprotect |= DISPROTECT_FBBT;
 			amlnf_get_chip_size(&chipsize);
-			/*background for carring out, bbt table is all zero*/
+			/*background for carrying out, bbt table is all zero*/
 			/*make all blocks are erased*/
 			amlnf_erase_ops(0, chipsize, 1);
 			pre_erase = 1;
@@ -3712,18 +3696,30 @@ int  shipped_bbt_invalid_ops(struct amlnand_chip *aml_chip)
 	} else {
 	/* normal boot or upgrade, no need to erase the whole chip! */
 	/* init key info here!*/
-		ret = amlnand_info_init(aml_chip, (unsigned char *)&(aml_chip->nand_key),buf,(unsigned char *)KEY_INFO_HEAD_MAGIC, aml_chip->keysize);
+		ret = amlnand_info_init(aml_chip,
+					(unsigned char *)&aml_chip->nand_key,
+					NULL,
+					(unsigned char *)KEY_INFO_HEAD_MAGIC,
+					aml_chip->keysize);
 		if (ret < 0) {
 			aml_nand_msg("invalid nand key\n");
 			goto exit_error0;
 		}
-		ret = amlnand_info_init(aml_chip, (unsigned char *)&(aml_chip->nand_ddr_para),buf,(unsigned char *)DDR_PARAMETER_HEAD_MAGIC, aml_chip->ddrsize);
+		ret = amlnand_info_init(aml_chip,
+					(unsigned char *)&aml_chip->nand_ddr_para,
+					NULL,
+					(unsigned char *)DDR_PARAMETER_HEAD_MAGIC,
+					aml_chip->ddrsize);
 		if (ret < 0) {
 			aml_nand_msg("invalid nand ddr parameter\n");
 			goto exit_error0;
 		}
 #ifdef CONFIG_SECURE_NAND
-		ret = amlnand_info_init(aml_chip, (unsigned char *)&(aml_chip->nand_secure),buf,(unsigned char *)SECURE_INFO_HEAD_MAGIC, CONFIG_SECURE_SIZE);
+		ret = amlnand_info_init(aml_chip,
+					(unsigned char *)&aml_chip->nand_secure,
+					NULL,
+					(unsigned char *)SECURE_INFO_HEAD_MAGIC,
+					CONFIG_SECURE_SIZE);
 		if (ret < 0) {
 			aml_nand_msg("invalid nand secure_ptr\n");
 			goto exit_error0;
@@ -3742,7 +3738,7 @@ int  shipped_bbt_invalid_ops(struct amlnand_chip *aml_chip)
 		 goto exit_error0;
 		}
 
-		ret = aml_sys_info_init(aml_chip); //key  and  stoarge
+		ret = aml_sys_info_init(aml_chip); //key  and  storage
 		if (ret < 0) {
 			aml_nand_msg("%s() %d: nand init sys_info failed and ret:%d", __FUNCTION__, __LINE__, ret);
 			goto exit_error0;
@@ -3783,10 +3779,6 @@ int  shipped_bbt_invalid_ops(struct amlnand_chip *aml_chip)
 	}
 
 exit_error0:
-	if (buf) {
-		kfree(buf);
-		buf = NULL;
-	}
 	return ret;
 }
 
@@ -3808,13 +3800,13 @@ int shipped_bbt_valid_ops(struct amlnand_chip *aml_chip)
 
 	ret = amlnand_init_block_status(aml_chip);
 	if (ret < 0 ) {
-			aml_nand_msg("nand init blcok status failed and ret:%d", ret);
-			goto exit_error0;
+		aml_nand_msg("nand init block status failed and ret:%d", ret);
+		goto exit_error0;
 	}
 
 	if (aml_chip->init_flag < NAND_BOOT_ERASE_PROTECT_CACHE) {
 		ENV_NAND_LINE
-		ret = aml_sys_info_init(aml_chip); //key  and  stoarge
+		ret = aml_sys_info_init(aml_chip); //key  and  storage
 		if (ret < 0) {
 			aml_nand_msg("nand init sys_info failed and ret:%d", ret);
 			goto exit_error0;
@@ -4035,9 +4027,9 @@ int amlnand_get_dev_configs(struct amlnand_chip *aml_chip)
 	}
 #ifdef AML_NAND_UBOOT
 	ENV_NAND_LINE;
-	/* 2. serch fbbt & nbbt in flash.*/
+	/* 2. search fbbt & nbbt in flash.*/
 
-	/* 2.1 serch fbbt & nbbt in flash.*/
+	/* 2.1 search fbbt & nbbt in flash.*/
 	ret = amlnand_info_init(aml_chip,
 		(unsigned char *)&(aml_chip->nand_bbtinfo),
 		(unsigned char *)(aml_chip->block_status),

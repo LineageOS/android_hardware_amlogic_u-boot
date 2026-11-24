@@ -1,23 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * board/amlogic/gxtvbb_skt_v1/gxtvbb_skt_v1.c
+ * board/amlogic/gxtvbb_p301_v1/gxtvbb_p301_v1.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #include <common.h>
 #include <malloc.h>
@@ -301,7 +288,7 @@ static void setup_net_chip(void)
 {
 	eth_aml_reg0_t eth_reg0;
 
-	//setup ethernet clk need calibrate to configre
+	//setup ethernet clk need calibrate to configure
 	setbits_le32(P_PERIPHS_PIN_MUX_8, 0x1fffc000);
 
 	eth_reg0.d32 = 0;
@@ -628,7 +615,7 @@ static int send_led_timer_data(void)
 	env = getenv("ledmode");
 	if (!env)
 		return -1;
-	strcpy(env_buf, env);
+	strncpy(env_buf, env, 63);
 	env = env_buf;
 	printf("ledmode=%s\n", env);
 	led_val.led_mode = lwm_parse_workmode(env);
@@ -810,6 +797,12 @@ int board_late_init(void)
 {
 	int ret;
 	char* env;
+
+	//default uboot env need before anyone use it
+	if (getenv("default_env")) {
+		printf("factory reset, need default all uboot env.\n");
+		run_command("defenv_reserv; setenv upgrade_step 2; saveenv;", 0);
+	}
 
 	/*USE_HDMI_UART_FUNC*/
 	env = getenv("hdmiuart_mode");

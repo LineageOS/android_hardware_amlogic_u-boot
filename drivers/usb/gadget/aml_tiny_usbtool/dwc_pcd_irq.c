@@ -1,23 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
  * drivers/usb/gadget/aml_tiny_usbtool/dwc_pcd_irq.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #include "platform.h"
 #include "usb_ch9.h"
@@ -193,7 +180,7 @@ static void pcd_setup( pcd_struct_t *_pcd )
 /**
  * This function handles EP0 Control transfers.
  *
- * The state of the control tranfers are tracked in
+ * The state of the control transfers are tracked in
  * <code>ep0state</code>.
  * is_in : 1 -- IN Trans
  * is_in : 0 -- OUT/SETUP Trans
@@ -666,7 +653,7 @@ int32_t dwc_otg_pcd_handle_np_tx_fifo_empty_intr(void)
 #if 1
 			   /*
 				  TODO:  Remove these code.
-				  Because, if code break from "while"(Line427), an incomplete-in-trans will occour.
+				  Because, if code break from "while"(Line427), an incomplete-in-trans will occur.
 				  Then the tansfer will break.
 			   */
 			   int retry = 50000;	//retry times
@@ -859,7 +846,7 @@ do { \
                             DBG("EP%d OUT AHB Error\n", epnum);
 				CLEAR_OUT_EP_INTR(epnum,ahberr);
                     }
-                    /* Setup Phase Done (contorl EPs) */
+                    /* Setup Phase Done (control EPs) */
                     if ( doepint.b.setup ) {
                             handle_ep0( 0 );
 				CLEAR_OUT_EP_INTR(epnum,setup);

@@ -1,32 +1,13 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * drivers/display/dolby_vision.h
+ * include/amlogic/dolby_vision.h
  *
- * Copyright (C) 2018 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
-*/
-
+ */
 
 #ifndef _DOBLY_VISION_H_
 #define _DOBLY_VISION_H_
-
-
-
-#define EXT_MD_AVAIL_LEVEL_1    (1 << 0)
-#define EXT_MD_AVAIL_LEVEL_2    (1 << 1)
-#define EXT_MD_AVAIL_LEVEL_4    (1 << 2)
-#define EXT_MD_AVAIL_LEVEL_5    (1 << 3)
-#define EXT_MD_AVAIL_LEVEL_6    (1 << 4)
-#define EXT_MD_AVAIL_LEVEL_255  (1 << 31)
 
 #define DOLBY_VISION_OUTPUT_MODE_IPT			0
 #define DOLBY_VISION_OUTPUT_MODE_IPT_TUNNEL		1
@@ -38,7 +19,6 @@
 #define DOLBY_VISION_LL_DISABLE				0
 #define DOLBY_VISION_LL_YUV422				1
 #define DOLBY_VISION_LL_RGB444				2
-
 
 #define DOLBY_VISION_SET_DISABLE    "0"
 #define DOLBY_VISION_SET_STD        "1"

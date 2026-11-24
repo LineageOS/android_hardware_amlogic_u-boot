@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * drivers/keymanage/km_dts.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include "key_manage_i.h"
 #include <fdt.h>
@@ -29,6 +17,7 @@ Description:
 #define UNIFYKEY_DEVICE_EFUSEKEY	"efuse"
 #define UNIFYKEY_DEVICE_NORMAL		"normal"
 #define UNIFYKEY_DEVICE_SECURESKEY	"secure"
+#define UNIFYKEY_DEVICE_PROVSIONKEY	"provision"
 
 #define UNIFYKEY_PERMIT_READ		"read"
 #define UNIFYKEY_PERMIT_WRITE		"write"
@@ -36,6 +25,8 @@ Description:
 
 static struct key_info_t unify_key_info={.key_num =0, .key_flag = 0, .efuse_version = -1, .encrypt_type = 0};
 static struct key_item_t *unifykey_item=NULL;
+static struct key_item_t *_def_provision_item;//provision key item common dts
+#define _PROVISION_DEFAULT_KEY_NAME  "KEY_PROVISION_XXX"
 
 static int unifykey_item_verify_check(struct key_item_t *key_item)
 {
@@ -44,7 +35,7 @@ static int unifykey_item_verify_check(struct key_item_t *key_item)
 		return -1;
 	}
 
-	if ((key_item->dev == KEY_M_UNKNOW_DEV) ||(key_item->datFmt == KEY_M_MAX_DF)) {
+	if (key_item->dev == KEY_M_UNKNOWN_DEV || key_item->datFmt == KEY_M_MAX_DF) {
 		KM_ERR("unify key item is invalid\n");
 		return -1;
 	}
@@ -64,7 +55,10 @@ static struct key_item_t *unifykey_find_item_by_name(const char *name)
             return pre_item;
         }
     }
-	return NULL;
+
+	if (!strncmp(_PROVISION_DEFAULT_KEY_NAME, name, strlen(_PROVISION_DEFAULT_KEY_NAME) - 3))
+		return _def_provision_item;
+    return NULL;
 }
 
 enum key_manager_df_e keymanage_dts_get_key_fmt(const char *keyname)
@@ -87,7 +81,7 @@ enum key_manager_df_e keymanage_dts_get_key_fmt(const char *keyname)
 		return keyValFmt;
 	}
 
-    keyValFmt = key_manage->datFmt;
+	keyValFmt = (enum key_manager_df_e)key_manage->datFmt;
 	return keyValFmt;
 }
 
@@ -110,7 +104,7 @@ enum key_manager_dev_e keymanage_dts_get_key_device(const char *keyname)
 		return KEY_M_MAX_DEV;
 	}
 
-	return key_manage->dev;
+	return (enum key_manager_dev_e)key_manage->dev;
 }
 
 const char* keymanage_dts_get_enc_type(const char* keyname)
@@ -215,6 +209,10 @@ static int unifykey_item_dt_parse(const void* dt_addr,int nodeoffset,int id,char
     else if(strcmp(propdata,UNIFYKEY_DEVICE_NORMAL) == 0){
         temp_item->dev = KEY_M_NORAML_KEY;
     }
+    else if (!strcmp(propdata, UNIFYKEY_DEVICE_PROVSIONKEY)) {
+        temp_item->dev = KEY_M_PROVISION_KEY;
+	_def_provision_item = temp_item;
+    }
     else{
         KM_ERR("key-device %s is unknown at key_%d\n", propdata, id);
         return __LINE__;
@@ -300,45 +298,54 @@ static int unifykey_item_create(const void* dt_addr,int num)
 int keymanage_dts_parse(const void* dt_addr)
 {
     int ret = 0;
-	int nodeoffset;
-	char *punifykey_num, *encrypt_type;
+    int nodeoffset, provisionOffset, provisionNum = 0;
+    char *punifykey_num, *encrypt_type;
+    int child, unifykeyNum = 0;
 
-	if (fdt_check_header(dt_addr)!= 0) {
+    if (fdt_check_header(dt_addr)!= 0) {
         KM_ERR("not a fdt at 0x%p\n", dt_addr);
         return __LINE__;
     }
 
-	nodeoffset = fdt_path_offset(dt_addr, "/unifykey");
-	if (nodeoffset < 0) {
-		KM_ERR("dts: err(%s) in find /unifykey.\n",fdt_strerror(nodeoffset));
-		return __LINE__;
-	}
-
-	unify_key_info.efuse_version = -1;
-	punifykey_num = (char*)fdt_getprop((const void *)dt_addr, nodeoffset, "efuse-version",NULL);
-	if (punifykey_num) {
-		unify_key_info.efuse_version = be32_to_cpup((unsigned int*)punifykey_num);
-		KM_MSG("efuse-version config is %x\n",unify_key_info.efuse_version);
-	}
-
-	unify_key_info.key_num = 0;
-	punifykey_num = (char*)fdt_getprop((const void *)dt_addr, nodeoffset, "unifykey-num",NULL);
-	if (punifykey_num) {
-//		printf("unifykey-num config is %x\n",be32_to_cpup((unsigned int*)punifykey_num));
-		unify_key_info.key_num = be32_to_cpup((unsigned int*)punifykey_num);
-	}
-
-	unify_key_info.encrypt_type = -1;
-	encrypt_type = (char*)fdt_getprop((const void *)dt_addr, nodeoffset, "unifykey-encrypt",NULL);
-	if (encrypt_type) {
-		unify_key_info.encrypt_type = be32_to_cpup((unsigned int*)encrypt_type);
-	}
-
-	if (unify_key_info.key_num <= 0) {
-		KM_ERR("unifykey-num is not configured\n");
+    nodeoffset = fdt_path_offset(dt_addr, "/unifykey");
+    if (nodeoffset < 0) {
+        KM_ERR("dts: err(%s) in find /unifykey.\n",fdt_strerror(nodeoffset));
         return __LINE__;
-	}
-    if (unify_key_info.key_num > 32) {
+    }
+
+    unify_key_info.efuse_version = -1;
+    punifykey_num = (char*)fdt_getprop((const void *)dt_addr, nodeoffset, "efuse-version",NULL);
+    if (punifykey_num) {
+        unify_key_info.efuse_version = be32_to_cpup((unsigned int*)punifykey_num);
+        KM_MSG("efuse-version config is %x\n",unify_key_info.efuse_version);
+    }
+
+    unify_key_info.key_num = 0;
+    punifykey_num = (char*)fdt_getprop((const void *)dt_addr, nodeoffset, "unifykey-num",NULL);
+    if (punifykey_num) {
+        //		printf("unifykey-num config is %x\n",be32_to_cpup((unsigned int*)punifykey_num));
+        unifykeyNum = unify_key_info.key_num = be32_to_cpup((unsigned int*)punifykey_num);
+    }
+
+    provisionOffset = fdt_path_offset(dt_addr, "/provisionkey");
+    if (provisionOffset >= 0) {
+        fdt_for_each_subnode(dt_addr, child, provisionOffset) {
+            provisionNum++;
+        }
+    }
+    unify_key_info.key_num += provisionNum;
+
+    unify_key_info.encrypt_type = -1;
+    encrypt_type = (char*)fdt_getprop((const void *)dt_addr, nodeoffset, "unifykey-encrypt",NULL);
+    if (encrypt_type) {
+        unify_key_info.encrypt_type = be32_to_cpup((unsigned int*)encrypt_type);
+    }
+
+    if (unify_key_info.key_num <= 0) {
+        KM_ERR("unifykey-num is not configured\n");
+        return __LINE__;
+    }
+    if (unify_key_info.key_num > 256) {
         KM_ERR("Cfg key_num is %d > 32,pls check!\n", unify_key_info.key_num);
         return __LINE__;
     }
@@ -350,9 +357,68 @@ int keymanage_dts_parse(const void* dt_addr)
     unifykey_item = (struct key_item_t*)malloc(keyInfBufLen);
     memset(unifykey_item, 0 , keyInfBufLen);
 
-    ret = unifykey_item_create(dt_addr,unify_key_info.key_num);
-    unify_key_info.key_flag = ret ? 0 : 1;
+    ret = unifykey_item_create(dt_addr,unify_key_info.key_num - provisionNum);
+    if (ret) {
+        KM_ERR("fail in unifykey_item_create\n");
+        return -__LINE__;
+    }
+    if (provisionOffset >= 0)
+    {
+        KM_DBG("dts: in find /provisionkey.\n");
 
-	return ret;
+        int defPermits = 0;
+        const struct fdt_property *prop = fdt_get_property(dt_addr, provisionOffset,"key-permit-default",NULL) ;
+        if (prop) {
+            const int propLen = prop->len > 512 ? strnlen(prop->data, 512) : prop->len;
+            if (fdt_stringlist_contains(prop->data, propLen, UNIFYKEY_PERMIT_READ)) {
+                defPermits |= KEY_M_PERMIT_READ;
+            }
+            if (fdt_stringlist_contains(prop->data, propLen, UNIFYKEY_PERMIT_WRITE)) {
+                defPermits |= KEY_M_PERMIT_WRITE;
+            }
+            if (fdt_stringlist_contains(prop->data, propLen, UNIFYKEY_PERMIT_DEL)) {
+                defPermits |= KEY_M_PERMIT_DEL;
+            }
+        }
+
+        int node = 0;
+        int id = unifykeyNum;
+        int szlen = 0;
+        fdt_for_each_subnode(dt_addr, node, provisionOffset) {
+            int len = 0;
+            const char* keyName = fdt_get_name(dt_addr, node, &len);
+            KM_DBG("provisionkey[%s] len %d\n", keyName, len);
+
+		if (!keyName) {
+			KM_ERR("keyName is NULL\n");
+			return __LINE__;
+		}
+            struct key_item_t *pItem= unifykey_item + id;
+
+		if (!pItem) {
+			KM_ERR("pItem is NULL\n");
+			return __LINE__;
+		}
+
+            szlen = strnlen(keyName, KEY_UNIFY_NAME_LEN - 1);
+            memcpy(pItem->name, keyName, szlen);
+            if (szlen < KEY_UNIFY_NAME_LEN) pItem->name[szlen] = '\0';
+
+            strcpy(pItem->keyType, "raw");
+            pItem->dev = KEY_M_PROVISION_KEY;
+            pItem->permit = defPermits;
+            pItem->id      = id++;
+		if (!strcmp(_PROVISION_DEFAULT_KEY_NAME, keyName))
+			_def_provision_item = pItem;
+        }
+
+        if ((node < 0) && (node != -FDT_ERR_NOTFOUND)) {
+            KM_ERR("in parse /provisionkey, err(%s)\n", fdt_strerror(node));
+            return __LINE__;
+        }
+    }
+
+    unify_key_info.key_flag = 1;
+    return 0;
 }
 

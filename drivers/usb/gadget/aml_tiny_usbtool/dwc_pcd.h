@@ -1,23 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
  * drivers/usb/gadget/aml_tiny_usbtool/dwc_pcd.h
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #ifndef __DWC_PCD_H__
 #define __DWC_PCD_H__
@@ -557,7 +544,7 @@ typedef union grstctl_data
 		/** Reserved */
 		unsigned reserved11_29 : 19;
 		/** DMA Request Signal.	 Indicated DMA request is in
-		 * probress.  Used for debug purpose. */
+		 * progress.  Used for debug purpose. */
 		unsigned dmareq : 1;
 		/** AHB Master Idle.  Indicates the AHB Master State
 		 * Machine is in IDLE condition. */
@@ -1148,7 +1135,7 @@ typedef union doepint_data
 		unsigned epdisabled : 1;
 		/** AHB Error */
 		unsigned ahberr : 1;
-		/** Setup Phase Done (contorl EPs) */
+		/** Setup Phase Done (control EPs) */
 		unsigned setup : 1;
 		unsigned reserved04_31 : 28;
 	} b;
@@ -1523,8 +1510,8 @@ typedef struct dwc_otg_dev_if
 
 	/* Device configuration information*/
 	uint8_t	 speed;				 /**< Device Speed	0: Unknown, 1: LS, 2:FS, 3: HS */
-	uint8_t	 num_in_eps;		 /**< Number # of Tx EP range: 0-15 exept ep0 */
-	uint8_t	 num_out_eps;		 /**< Number # of Rx EP range: 0-15 exept ep 0*/
+	uint8_t	 num_in_eps;		 /**< Number # of Tx EP range: 0-15 except ep0 */
+	uint8_t	 num_out_eps;		 /**< Number # of Rx EP range: 0-15 except ep 0*/
 
 	/** Size of periodic FIFOs (Bytes) */
 	uint16_t perio_tx_fifo_size[MAX_PERIO_FIFOS];
@@ -1532,7 +1519,7 @@ typedef struct dwc_otg_dev_if
 	/** Size of Tx FIFOs (Bytes) */
 	uint16_t tx_fifo_size[MAX_TX_FIFOS];
 
-	/** Thresholding enable flags and length varaiables **/
+	/** Thresholding enable flags and length variables **/
 	uint16_t rx_thr_en;
 	uint16_t iso_tx_thr_en;
 	uint16_t non_iso_tx_thr_en;

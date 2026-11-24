@@ -1,23 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * board/amlogic/gxtvbb_skt_v1/firmware/timing.c
+ * board/amlogic/gxtvbb_p311_v1/firmware/timing.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #include <asm/arch/timing.h>
 #include <asm/arch/ddr_define.h>
@@ -348,7 +335,7 @@ ddr_set_t __ddr_setting = {
 	.t_pctl0_rsth_us		= 2,   //PCTL TRSTH
 	.t_pctl0_mcfg			= 0XA2F21,   //PCTL MCFG default 1T
 	//.t_pctl0_mcfg1			= 0X80000000,  //PCTL MCFG1
-	.t_pctl0_mcfg1			=  (1<<31)|(0x20<<16)|(0x00<<0)//[B31]hw_exit_idle_en
+	.t_pctl0_mcfg1			=  (1u << 31)|(0x20<<16)|(0x00<<0)//[B31]hw_exit_idle_en
 								|( 0<<8), //[B10,B9,B8] tfaw_cfg_offset:
 								//tFAW= (4 + MCFG.tfaw_cfg)*tRRD - tfaw_cfg_offset,  //PCTL MCFG1
 	.t_pctl0_scfg			= 0xF01,   //PCTL SCFG

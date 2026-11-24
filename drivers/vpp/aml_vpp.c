@@ -1,31 +1,18 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
  * drivers/vpp/aml_vpp.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #include <asm/cpu_id.h>
 #include <config.h>
 #include <common.h>
 #include <malloc.h>
 #include <vpp.h>
-#include "aml_vpp_reg.h"
 #include <asm/arch/cpu.h>
+#include "aml_vpp_reg.h"
 #include "aml_vpp.h"
 #include "hdr2.h"
 #include <amlogic/hdmi.h>
@@ -523,7 +510,10 @@ static void vpp_set_matrix_ycbcr2rgb(int vd1_or_vd2_or_post, int mode)
 		(get_cpu_id().family_id == MESON_CPU_MAJOR_ID_G12B) ||
 		(get_cpu_id().family_id == MESON_CPU_MAJOR_ID_SM1) ||
 		(get_cpu_id().family_id == MESON_CPU_MAJOR_ID_TL1) ||
-		(get_cpu_id().family_id == MESON_CPU_MAJOR_ID_TM2)){
+		(get_cpu_id().family_id == MESON_CPU_MAJOR_ID_TM2) ||
+		(get_cpu_id().family_id == MESON_CPU_MAJOR_ID_T5)  ||
+		(get_cpu_id().family_id == MESON_CPU_MAJOR_ID_T5D) ||
+		(get_cpu_id().family_id == MESON_CPU_MAJOR_ID_T5W)) {
 		/* POST2 matrix: YUV limit -> RGB  default is 12bit*/
 		m = YUV709l_to_RGB709_coeff12;
 
@@ -1061,6 +1051,7 @@ for G12A, set osd2 matrix(10bit) RGB2YUV
 	}
 }
 
+#if 0
  /*
 for G12A, set osd2 matrix(10bit) RGB2YUV
  */
@@ -1136,7 +1127,7 @@ static void set_osd3_rgb2yuv(bool on)
 		VPP_PR("g12a/b osd3 matrix rgb2yuv..............\n");
 	}
 }
-
+#endif
 static void set_viu2_osd_matrix_rgb2yuv(bool on)
 {
 	int *m = RGB709_to_YUV709l_coeff;
@@ -1166,6 +1157,36 @@ static void set_viu2_osd_matrix_rgb2yuv(bool on)
 
 		vpp_reg_setb(VIU2_OSD1_MATRIX_EN_CTRL, on, 0, 1);
 	}
+}
+
+static void set_vpp_osd1_rgb2yuv(bool on)
+{
+	int *m = NULL;
+
+	/* RGB -> 709 limit */
+	m = RGB709_to_YUV709l_coeff;
+
+	/* VPP WRAP OSD3 matrix */
+	vpp_reg_write(VPP_OSD1_MATRIX_PRE_OFFSET0_1,
+		((m[0] & 0xfff) << 16) | (m[1] & 0xfff));
+	vpp_reg_write(VPP_OSD1_MATRIX_PRE_OFFSET2,
+		m[2] & 0xfff);
+	vpp_reg_write(VPP_OSD1_MATRIX_COEF00_01,
+		((m[3] & 0x1fff) << 16) | (m[4] & 0x1fff));
+	vpp_reg_write(VPP_OSD1_MATRIX_COEF02_10,
+		((m[5]	& 0x1fff) << 16) | (m[6] & 0x1fff));
+	vpp_reg_write(VPP_OSD1_MATRIX_COEF11_12,
+		((m[7] & 0x1fff) << 16) | (m[8] & 0x1fff));
+	vpp_reg_write(VPP_OSD1_MATRIX_COEF20_21,
+		((m[9] & 0x1fff) << 16) | (m[10] & 0x1fff));
+	vpp_reg_write(VPP_OSD1_MATRIX_COEF22,
+		m[11] & 0x1fff);
+	vpp_reg_write(VPP_OSD1_MATRIX_OFFSET0_1,
+		((m[18] & 0xfff) << 16) | (m[19] & 0xfff));
+	vpp_reg_write(VPP_OSD1_MATRIX_OFFSET2,
+		m[20] & 0xfff);
+	vpp_reg_setb(VPP_OSD1_MATRIX_EN_CTRL, on, 0, 1);
+	VPP_PR("vpp osd1 matrix rgb2yuv..............\n");
 }
 
 static void set_vpp_osd2_rgb2yuv(bool on)
@@ -1381,7 +1402,7 @@ void vpp_pq_load(void)
 
 	if (cnt == 4) {
 		for (i = 0; i < 4; i++) {
-			val[i] = simple_strtol(tmp[i], NULL, 10);
+			val[i] = getenv_ulong(tmp[i], 10, 0);
 			/* VPP_PR("pq[%d]: %d\n", i, val[i]); */
 		}
 		vpp_pq_init(val[0], val[1], val[2], val[3]);
@@ -1424,50 +1445,86 @@ void vpp_load_gamma_table(unsigned short *data, unsigned int len, enum vpp_gamma
 
 void vpp_enable_lcd_gamma_table(void)
 {
-	vpp_reg_setb(L_GAMMA_CNTL_PORT, 1, GAMMA_EN, 1);
+	unsigned int reg;
+
+	if (get_cpu_id().family_id >= MESON_CPU_MAJOR_ID_T5W)
+		reg = LCD_GAMMA_CNTL_PORT0;
+	else
+		reg = L_GAMMA_CNTL_PORT;
+
+	vpp_reg_setb(reg, 1, GAMMA_EN, 1);
 }
 
 void vpp_disable_lcd_gamma_table(void)
 {
-	vpp_reg_setb(L_GAMMA_CNTL_PORT, 0, GAMMA_EN, 1);
+	unsigned int reg;
+
+	if (get_cpu_id().family_id >= MESON_CPU_MAJOR_ID_T5W)
+		reg = LCD_GAMMA_CNTL_PORT0;
+	else
+		reg = L_GAMMA_CNTL_PORT;
+
+	vpp_reg_setb(reg, 0, GAMMA_EN, 1);
 }
 
 #define GAMMA_RETRY        1000
 static void vpp_set_lcd_gamma_table(u16 *data, u32 rgb_mask)
 {
+	unsigned int reg_encl_en, reg_cntl_port, reg_data_port, reg_addr_port;
 	int i;
 	int cnt = 0;
 
-	if (!(vpp_reg_read(ENCL_VIDEO_EN) & 0x1))
+	if (get_cpu_id().family_id >= MESON_CPU_MAJOR_ID_T5W) {
+		reg_encl_en = ENCL_VIDEO_EN;
+		reg_cntl_port = LCD_GAMMA_CNTL_PORT0;
+		reg_data_port = LCD_GAMMA_DATA_PORT0;
+		reg_addr_port = LCD_GAMMA_ADDR_PORT0;
+	} else {
+		reg_encl_en = ENCL_VIDEO_EN;
+		reg_cntl_port = L_GAMMA_CNTL_PORT;
+		reg_data_port = L_GAMMA_DATA_PORT;
+		reg_addr_port = L_GAMMA_ADDR_PORT;
+	}
+
+	if (get_cpu_id().family_id >= MESON_CPU_MAJOR_ID_T5W) {
+		vpp_reg_write(reg_addr_port, (1 << 8));
+		for (i = 0; i < 256; i++)
+			vpp_reg_write(reg_data_port,
+				(data[i] << 20) |
+				(data[i] << 10) |
+				(data[i] << 0));
+		return;
+	}
+
+	if (!(vpp_reg_read(reg_encl_en) & 0x1))
 		return;
 
-	vpp_reg_setb(L_GAMMA_CNTL_PORT,
-				0, GAMMA_EN, 1);
+	vpp_reg_setb(reg_cntl_port, 0, GAMMA_EN, 1);
 
-	while (!(vpp_reg_read(L_GAMMA_CNTL_PORT) & (0x1 << ADR_RDY))) {
+	while (!(vpp_reg_read(reg_cntl_port) & (0x1 << ADR_RDY))) {
 		udelay(10);
 		if (cnt++ > GAMMA_RETRY)
 			break;
 	}
 	cnt = 0;
-	vpp_reg_write(L_GAMMA_ADDR_PORT, (0x1 << H_AUTO_INC) |
+	vpp_reg_write(reg_addr_port, (0x1 << H_AUTO_INC) |
 				    (0x1 << rgb_mask)   |
 				    (0x0 << HADR));
 	for (i = 0; i < 256; i++) {
-		while (!(vpp_reg_read(L_GAMMA_CNTL_PORT) & (0x1 << WR_RDY))) {
+		while (!(vpp_reg_read(reg_cntl_port) & (0x1 << WR_RDY))) {
 			udelay(10);
 			if (cnt++ > GAMMA_RETRY)
 				break;
 		}
 		cnt = 0;
-		vpp_reg_write(L_GAMMA_DATA_PORT, data[i]);
+		vpp_reg_write(reg_data_port, data[i]);
 	}
-	while (!(vpp_reg_read(L_GAMMA_CNTL_PORT) & (0x1 << ADR_RDY))) {
+	while (!(vpp_reg_read(reg_cntl_port) & (0x1 << ADR_RDY))) {
 		udelay(10);
 		if (cnt++ > GAMMA_RETRY)
 			break;
 	}
-	vpp_reg_write(L_GAMMA_ADDR_PORT, (0x1 << H_AUTO_INC) |
+	vpp_reg_write(reg_addr_port, (0x1 << H_AUTO_INC) |
 				    (0x1 << rgb_mask)   |
 				    (0x23 << HADR));
 
@@ -1572,7 +1629,7 @@ static void amvecm_cp_hdr_info(struct master_display_info_s *hdr_data)
 	hdr_data->white_point[0] = bt2020_white_point[0];
 	hdr_data->white_point[1] = bt2020_white_point[1];
 	/* default luminance */
-	hdr_data->luminance[0] = 5000 * 10000;
+	hdr_data->luminance[0] = 1000 * 10000;
 	hdr_data->luminance[1] = 50;
 
 	/* content_light_level */
@@ -1584,29 +1641,21 @@ static void amvecm_cp_hdr_info(struct master_display_info_s *hdr_data)
 
 void hdr_tx_pkt_cb(void)
 {
-	int sdr_mode = 0;
+	ulong hdr_policy = 0;
 	struct master_display_info_s hdr_data;
 	struct hdr_info *hdrinfo;
-	// const char *sdr_mode_env = getenv("sdr2hdr");
-
-	// if (sdr_mode_env == NULL)
-	// 	return;
-
-	// sdr_mode = simple_strtoul(sdr_mode_env, NULL, 10);
+	hdr_policy = getenv_ulong("hdr_policy", 10, 0);
 	hdrinfo = hdmitx_get_rx_hdr_info();
-	if (hdrinfo && !hdrinfo->hdr_sup_eotf_smpte_st_2084)
-		sdr_mode = 2;
 
-	// follow source HDR_BYPASS
 	if ((hdrinfo && hdrinfo->hdr_sup_eotf_smpte_st_2084) &&
-		(sdr_mode == 2)) {
+		(hdr_policy == 0)) {
 		hdr_func(OSD1_HDR, SDR_HDR);
 		hdr_func(VD1_HDR, SDR_HDR);
 		amvecm_cp_hdr_info(&hdr_data);
 		hdmitx_set_drm_pkt(&hdr_data);
 	}
 
-	//VPP_PR("sdr_mode = %d\n", sdr_mode);
+	VPP_PR("hdr_policy = %ld\n", hdr_policy);
 	if (hdrinfo)
 		VPP_PR("Rx hdr_info.hdr_sup_eotf_smpte_st_2084 = %d\n",
 			hdrinfo->hdr_sup_eotf_smpte_st_2084);
@@ -1657,33 +1706,28 @@ void vpp_init(void)
 		set_vpp_bitdepth();
 	} else if (is_osd_high_version()) {
 		/* osd1: rgb->yuv limit,osd2: rgb2yuv limit,osd3: rgb2yuv limit*/
-		if (get_cpu_id().family_id >= MESON_CPU_MAJOR_ID_TM2) {
-			/* tm2: osd out is yuv */
-			set_osd1_rgb2yuv(1);
-			set_osd2_rgb2yuv(1);
-			set_osd3_rgb2yuv(1);
-		} else {
-			/* g12a ~ sm1: osd out is rgb */
-			set_vpp_osd2_rgb2yuv(1);
-		}
-		#if 0
-		set_osd1_rgb2yuv(1);
-		set_osd2_rgb2yuv(1);
 
-		if ((get_cpu_id().family_id != MESON_CPU_MAJOR_ID_TL1))
-			set_osd3_rgb2yuv(1);
-		#endif
+		/* >= g12a: osd out is rgb */
+		/* for t5/t5d need rgb2yuv after osd1 to vpp, no hdr matrix */
+		if (get_cpu_id().family_id == MESON_CPU_MAJOR_ID_T5 ||
+			get_cpu_id().family_id == MESON_CPU_MAJOR_ID_T5D)
+			set_vpp_osd1_rgb2yuv(1);
+		/* need rgb2yuv after osd2 to vpp, no hdr matrix */
+		set_vpp_osd2_rgb2yuv(1);
+
 		/* set vpp data path to u12 */
 		set_vpp_bitdepth();
-		if ((get_cpu_id().family_id == MESON_CPU_MAJOR_ID_G12A) ||
-			(get_cpu_id().family_id == MESON_CPU_MAJOR_ID_G12B) ||
-			 (get_cpu_id().family_id == MESON_CPU_MAJOR_ID_TL1) ||
-			 (get_cpu_id().family_id == MESON_CPU_MAJOR_ID_SM1))
-			hdr_func(OSD1_HDR, HDR_BYPASS);
+		if (get_cpu_id().family_id >= MESON_CPU_MAJOR_ID_G12A) {
+			hdr_func(OSD1_HDR, HDR_BYPASS | RGB_OSD);
+			hdr_func(VD1_HDR, HDR_BYPASS);
+			hdr_func(VD2_HDR, HDR_BYPASS);
+		}
 	} else {
 		/* set dummy data default YUV black */
 		vpp_reg_write(VPP_DUMMY_DATA1, 0x108080);
 		/* osd1: rgb->yuv limit , osd2: yuv limit */
+		if (get_cpu_id().family_id == MESON_CPU_MAJOR_ID_GXL)
+			vpp_reg_setb(VPP_MISC, 0, 10, 1);
 		set_osd1_rgb2yuv(1);
 	}
 }

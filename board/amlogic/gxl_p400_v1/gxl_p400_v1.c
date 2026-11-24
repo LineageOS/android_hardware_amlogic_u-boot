@@ -1,22 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
+ * board/amlogic/gxl_p400_v1/gxl_p400_v1.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #include <common.h>
 #include <malloc.h>
@@ -127,7 +115,7 @@ static void setup_net_chip(void)
 {
 	eth_aml_reg0_t eth_reg0;
 
-	//setup ethernet clk need calibrate to configre
+	//setup ethernet clk need calibrate to configure
 	setbits_le32(P_PERIPHS_PIN_MUX_4, 0xfffc00);
 
 	eth_reg0.d32 = 0;
@@ -447,6 +435,11 @@ U_BOOT_CMD(hdmi_init, CONFIG_SYS_MAXARGS, 0, do_hdmi_init,
 #ifdef CONFIG_BOARD_LATE_INIT
 int board_late_init(void){
 	int ret;
+	//default uboot env need before anyone use it
+	if (getenv("default_env")) {
+		printf("factory reset, need default all uboot env.\n");
+		run_command("defenv_reserv; setenv upgrade_step 2; saveenv;", 0);
+	}
 
 	//update env before anyone using it
 	run_command("get_rebootmode; echo reboot_mode=${reboot_mode}; "\
@@ -476,7 +469,7 @@ int board_late_init(void){
 	vpp_init();
 #ifndef CONFIG_AML_IRDETECT_EARLY
 	/* after  */
-	run_command("cvbs init;hdmitx hpd", 0);
+	run_command("cvbs init;hdmitx hpd;hdmitx get_parse_edid", 0);
 	run_command("vout output $outputmode", 0);
 #endif
 
@@ -492,6 +485,32 @@ int board_late_init(void){
 
 	/* load uboot pq value */
 	vpp_pq_load();
+
+	unsigned char chipid[16];
+
+	memset(chipid, 0, 16);
+
+	if (get_chip_id(chipid, 16) != -1) {
+		char chipid_str[32];
+		int i, j;
+		char buf_tmp[4];
+
+		memset(chipid_str, 0, 32);
+
+		char *buff = &chipid_str[0];
+
+		for (i = 0, j = 0; i < 12; ++i) {
+			sprintf(&buf_tmp[0], "%02x", chipid[15 - i]);
+			if (strcmp(buf_tmp, "00") != 0) {
+				sprintf(buff + j, "%02x", chipid[15 - i]);
+				j = j + 2;
+			}
+		}
+		setenv("cpu_id", chipid_str);
+		printf("buff: %s\n", buff);
+	} else {
+		setenv("cpu_id", "1234567890");
+	}
 
 	return 0;
 }

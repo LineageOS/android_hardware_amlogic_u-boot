@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * drivers/usb/gadget/v2_burning/v2_common/optimus_download.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include "../v2_burning_i.h"
 #include <libfdt.h>
@@ -69,10 +57,14 @@ store_read_ops_(unsigned char *partition_name,unsigned char * buf, uint64_t off,
 #define store_read_ops_ store_read_ops
 #endif//#if SUM_FUNC_TIME_COST
 
+#ifndef CONFIG_V2_USB_TOOL
+#define platform_busy_increase_un_reported_size(sz)
+#endif//#ifndef CONFIG_V2_USB_TOOL
+
 static unsigned long _dtb_is_loaded = 0;
 
 
-#define IMG_VERIFY_ALG_NONE     0 //not need to veryfy
+#define IMG_VERIFY_ALG_NONE     0 //not need to verify
 #define IMG_VERIFY_ALG_SHA1SUM  1
 #define IMG_VERIFY_ALG_CRC32    2
 #define IMG_VERIFY_ALG_ADDSUM   3
@@ -110,9 +102,9 @@ struct ImgBurnInfo{
     u64 partBaseOffset;//start offset of this part
 
     void* devHdle;
-    char partName[32];//
+    char partName[48];//
 
-    u8  burnInfoPrivate[IMG_BURN_INFO_SZ - 32 - sizeof(void*) - sizeof(u64) * 5];//needed private info when verify, for example when we read ext4 to sparse file
+    u8  burnInfoPrivate[IMG_BURN_INFO_SZ - 48 - sizeof(void*) - sizeof(u64) * 5];//needed private info when verify, for example when we read ext4 to sparse file
 };
 
 static struct ImgBurnInfo OptimusImgBurnInfo = {0};
@@ -199,7 +191,7 @@ static int optimus_verify_dtb(struct ImgBurnInfo* pDownInfo, u8* genSum)
     return ret;
 }
 
-//32k, Now nand not need align any more, but I remember spi nor flash need 32k aligh
+//32k, Now nand not need align any more, but I remember spi nor flash need 32k align
 #define BOOTLOADER_ALIGN_BITS   0//15
 
 //return value is the actual size it write
@@ -633,7 +625,7 @@ static u32 optimus_func_download_image(struct ImgBurnInfo* pDownInfo, u32 dataSz
 
     ret = optimus_storage_open(pDownInfo, data, dataSz);
     if (OPT_DOWN_OK != ret) {
-        sprintf(errInfo, "Fail to open stoarge\n");
+        sprintf(errInfo, "Fail to open storage\n");
         DWN_ERR(errInfo);
         return 0;
     }
@@ -738,7 +730,7 @@ static int _parse_img_download_info(struct ImgBurnInfo* pDownInfo, const char* p
         if (strcmp("bootloader", partName) && strcmp("_aml_dtb", partName)) //get size if not bootloader
         {
             u64 partCap = 0;
-            ret = store_get_partititon_size((u8*)partName, &partCap);
+		ret = store_get_partition_size((u8 *)partName, &partCap);
             if (ret) {
                 DWN_ERR("Fail to get size for part %s\n", partName);
                 return __LINE__;
@@ -823,8 +815,7 @@ int optimus_storage_init(int toErase)
     else{
 #ifdef CONFIG_AML_MTD
         if ( NAND_BOOT_FLAG == device_boot_flag ) {
-            extern int check_valid_dts(unsigned char *buffer);
-            ret =  check_valid_dts(dtbLoadedAddr);
+            ret =  check_valid_dts(dtbLoadedAddr, NULL);
         } else
 #endif // #ifdef CONFIG_AML_MTD
         ret = get_partition_from_dts(dtbLoadedAddr);
@@ -908,14 +899,6 @@ int optimus_storage_init(int toErase)
                // if (fdtsz < _dtb_is_loaded)
                         memmove((char*)dtbLoadedAddr, (char*)fdtAddr, fdtsz);
         }
-        if (toErase > 0) {
-            extern int store_ddr_parameter_erase(void);
-            DWN_MSG("to erase ddr parameters\n");
-            if (store_ddr_parameter_erase()) {
-                DWN_ERR("Fail in erase ddr parameters\n");
-                return -__LINE__;
-            }
-        }
     }
 
     return ret;
@@ -977,7 +960,7 @@ static int optimus_sha1sum_verify_partition(const char* partName, const u64 veri
         return OPT_DOWN_FAIL;
     }
 
-    memset(buff, 0xde, 1024);//clear 1kb data before verfiy, in case read buffer not overlapped
+    memset(buff, 0xde, 1024);//clear 1kb data before verify, in case read buffer not overlapped
     if (IMG_TYPE_BOOTLOADER == imgType)
     {
         return optimus_verify_bootloader(&OptimusImgBurnInfo, genSum);
@@ -1216,7 +1199,7 @@ u32 optimus_dump_storage_data(u8* pBuf, const u32 wantSz, char* errInfo)
     pDownInfo->isDumpMode = 1; //do not do any erase in dump mode
     ret = optimus_storage_open(pDownInfo, pBuf, wantSz);
     if (OPT_DOWN_OK != ret) {
-        sprintf(errInfo, "Fail to open stoarge\n");
+        sprintf(errInfo, "Fail to open storage\n");
         DWN_ERR(errInfo);
         return 0;
     }
@@ -1265,7 +1248,7 @@ int is_the_flash_first_burned(void)
     return !strcmp(s, "0");//"0" indicate first boot
 }
 
-//FIXME: check whether 'saveenv' failed and exception when usb prodcing mode from code boot mode if without env_relocate
+//FIXME: check whether 'saveenv' failed and exception when usb producing mode from code boot mode if without env_relocate
 int optimus_set_burn_complete_flag(void)
 {
     int rc = 0;
@@ -1411,50 +1394,7 @@ int optimus_burn_complete(const int choice)
     return rc;
 }
 
-static int optimus_enable_romboot_skip_boot(const char* extBootDev)
-{
-    if (!strcmp("usb", extBootDev))
-    {
-#if ROM_BOOT_SKIP_BOOT_ENABLED_4_USB
-#if SCPI_CMD_USB_UNBOOT
-        set_boot_first_timeout(SCPI_CMD_USB_UNBOOT);
-#else
-        set_usb_boot_function(FORCE_USB_BOOT);
-#endif// #if SCPI_CMD_USB_UNBOOT
-#endif// #if ROM_BOOT_SKIP_BOOT_ENABLED_4_USB
-    }
-
-    if (!strcmp("sdc", extBootDev))
-    {
-#if ROM_BOOT_SKIP_BOOT_ENABLED_4_SDC
-        set_boot_first_timeout(SCPI_CMD_SDCARD_BOOT);
-#endif// #if ROM_BOOT_SKIP_BOOT_ENABLED_4_SDC
-    }
-
-    return 0;
-}
-
-//I assume that store_inited yet when "bootloader_is_old"!!!!
-int optimus_erase_bootloader(const char* extBootDev)
-{
-    if (!strcmp("usb", extBootDev))
-    {
-#if ROM_BOOT_SKIP_BOOT_ENABLED_4_USB
-    return optimus_enable_romboot_skip_boot("usb");
-#endif// #if ROM_BOOT_SKIP_BOOT_ENABLED_4_USB
-    }
-
-    if (!strcmp("sdc", extBootDev))
-    {
-#if ROM_BOOT_SKIP_BOOT_ENABLED_4_SDC
-    return optimus_enable_romboot_skip_boot("sdc");
-#endif// #if ROM_BOOT_SKIP_BOOT_ENABLED_4_SDC
-    }
-
-    return store_erase_ops((u8*)"boot", 0, 0, 0);
-}
-
-//getenv wrapper to avoid coverity tained string error
+//getenv wrapper to avoid coverity stained string error
 const char* getenv_optimus(const char* name)
 {
     char* envBuf = OPTIMUS_GETENV_BUF;

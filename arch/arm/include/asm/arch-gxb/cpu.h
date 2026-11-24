@@ -1,23 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
  * arch/arm/include/asm/arch-gxb/cpu.h
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #ifndef _CPU_H
 #define _CPU_H
@@ -58,7 +45,7 @@
 
 #define CONFIG_AML_CUSTOMER_ID  (0)
 
-#define CONFIG_SILENT_CONSOLE
+//#define CONFIG_SILENT_CONSOLE
 #define CONFIG_SILENT_CONSOLE_UPDATE_ON_RELOC
 #define CONFIG_SILENT_U_BOOT_ONLY
 
@@ -66,5 +53,11 @@
 
 #define CONFIG_OF_LIBFDT_OVERLAY 1
 #define CONFIG_CMD_DTIMG 1
+
+/*DDR MMU mem map*/
+#define MMU_MT_NORMAL_BASE          0x00000000
+#define MMU_MT_NORMAL_SIZE          0xC0000000
+#define MMU_MT_DEVICE_NGNRNE_BASE   0xC0000000
+#define MMU_MT_DEVICE_NGNRNE_SIZE   (0x100000000 - 0xC0000000)
 
 #endif /* _CPU_H */

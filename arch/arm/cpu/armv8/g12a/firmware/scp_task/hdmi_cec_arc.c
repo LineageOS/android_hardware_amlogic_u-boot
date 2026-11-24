@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * arch/arm/cpu/armv8/g12a/firmware/scp_task/hdmi_cec_arc.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 /**************************************************
  *           HDMI CEC uboot code                  *
@@ -96,6 +84,9 @@ struct cec_tx_msg {
 
 struct cec_tx_msg cec_tx_msgs = {};
 
+/* [0] for msg len */
+static unsigned char cec_otp_msg[17];
+static unsigned char cec_as_msg[17];
 
 static int cec_strlen(char *p)
 {
@@ -271,7 +262,7 @@ void cec_hw_reset(void)
 {
 	unsigned int reg;
 
-	cec_dbg_prints("cec hw reset\n");
+	/*cec_dbg_prints("cec hw reset\n");*/
 
 	reg = (0 << 31) |
 		(0 << 30) |
@@ -326,7 +317,7 @@ static unsigned char remote_cec_ll_rx(void)
 	unsigned char rx_msg_length = cec_rd_reg(CEC_RX_MSG_LENGTH) + 1;
 
 	cec_dbg_prints("cec R:");
-	for (i = 0; i < rx_msg_length; i++) {
+	for (i = 0; rx_msg_length <= 16 && i < rx_msg_length; i++) {
 		cec_msg.buf[cec_msg.rx_write_pos].msg[i] = cec_rd_reg(CEC_RX_MSG_0_HEADER + i);
 		if (print) {
 			cec_dbg_print(" ", cec_msg.buf[cec_msg.rx_write_pos].msg[i]);
@@ -380,7 +371,7 @@ static int cec_queue_tx_msg(unsigned char *msg, unsigned char len)
 	return 0;
 }
 
-static int cec_triggle_tx(unsigned char *msg, unsigned char len)
+static int cec_trigger_tx(unsigned char *msg, unsigned char len)
 {
 	int i;
 
@@ -402,7 +393,7 @@ static int cec_triggle_tx(unsigned char *msg, unsigned char len)
 static int remote_cec_ll_tx(unsigned char *msg, unsigned char len)
 {
 	cec_queue_tx_msg(msg, len);
-	cec_triggle_tx(msg, len);
+	cec_trigger_tx(msg, len);
 
 	return 0;
 }
@@ -414,7 +405,7 @@ static int ping_cec_ll_tx(unsigned char *msg, unsigned char len)
 	unsigned int n = 800;
 	unsigned int reg;
 
-	cec_triggle_tx(msg, len);
+	cec_trigger_tx(msg, len);
 
 	while (cec_rd_reg(CEC_TX_MSG_STATUS) == TX_BUSY) {
 		/*
@@ -515,6 +506,7 @@ static void cec_set_stream_path(void)
 {
 	unsigned char phy_addr_ab = (cec_mailbox.phy_addr >> 8) & 0xff;
 	unsigned char phy_addr_cd = cec_mailbox.phy_addr & 0xff;
+	unsigned char msg_len = cec_msg.buf[cec_msg.rx_read_pos].msg_len;
 
 	if ((hdmi_cec_func_config >> CEC_FUNC_MASK) & 0x1) {
 		if ((hdmi_cec_func_config >> AUTO_POWER_ON_MASK) & 0x1) {
@@ -523,6 +515,13 @@ static void cec_set_stream_path(void)
 				cec_msg.cec_power = 0x1;
 				cec_msg.active_source = 1;
 				uart_puts("stream path power on\n");
+				memset(cec_otp_msg, 0, sizeof(cec_otp_msg));
+				cec_otp_msg[0] = msg_len;
+				memcpy(&cec_otp_msg[1],
+				       cec_msg.buf[cec_msg.rx_read_pos].msg,
+				       cec_otp_msg[0]);
+				set_cec_wk_msg(CEC_OC_IMAGE_VIEW_ON,
+					       cec_otp_msg);
 			}
 		}
 	}
@@ -532,6 +531,7 @@ void cec_routing_change(void)
 {
 	unsigned char phy_addr_ab = (cec_mailbox.phy_addr >> 8) & 0xff;
 	unsigned char phy_addr_cd = cec_mailbox.phy_addr & 0xff;
+	unsigned char msg_len = cec_msg.buf[cec_msg.rx_read_pos].msg_len;
 
 	if ((hdmi_cec_func_config >> CEC_FUNC_MASK) & 0x1) {
 		if ((hdmi_cec_func_config >> AUTO_POWER_ON_MASK) & 0x1) {
@@ -541,6 +541,13 @@ void cec_routing_change(void)
 				cec_msg.cec_power = 0x1;
 				cec_msg.active_source = 1;
 				uart_puts("routing chg power on\n");
+				memset(cec_otp_msg, 0, sizeof(cec_otp_msg));
+				cec_otp_msg[0] = msg_len;
+				memcpy(&cec_otp_msg[1],
+				       cec_msg.buf[cec_msg.rx_read_pos].msg,
+				       cec_otp_msg[0]);
+				set_cec_wk_msg(CEC_OC_IMAGE_VIEW_ON,
+					       cec_otp_msg);
 			}
 		}
 	}
@@ -704,6 +711,7 @@ static unsigned int cec_handle_message(void)
 	unsigned char opcode;
 	unsigned char source;
 	unsigned int  phy_addr;
+	unsigned char msg_len = cec_msg.buf[cec_msg.rx_read_pos].msg_len;
 
 	source = (cec_msg.buf[cec_msg.rx_read_pos].msg[0] >> 4) & 0xf;
 	if (((hdmi_cec_func_config>>CEC_FUNC_MASK) & 0x1) &&
@@ -743,6 +751,13 @@ static unsigned int cec_handle_message(void)
 			     (0x09 == cec_msg.buf[cec_msg.rx_read_pos].msg[2]) )) {
 				cec_msg.cec_power = 0x1;
 				uart_puts("user power on\n");
+				memset(cec_otp_msg, 0, sizeof(cec_otp_msg));
+				cec_otp_msg[0] = msg_len;
+				memcpy(&cec_otp_msg[1],
+				       cec_msg.buf[cec_msg.rx_read_pos].msg,
+				       cec_otp_msg[0]);
+				set_cec_wk_msg(CEC_OC_IMAGE_VIEW_ON,
+					       cec_otp_msg);
 			}
 			break;
 		case CEC_OC_MENU_REQUEST:
@@ -763,6 +778,13 @@ static unsigned int cec_handle_message(void)
 				cec_wakup.wk_phy_addr = phy_addr;
 				set_cec_val1(*((unsigned int *)&cec_wakup));
 				uart_puts("otp power on\n");
+				memset(cec_otp_msg, 0, sizeof(cec_otp_msg));
+				cec_otp_msg[0] = msg_len;
+				memcpy(&cec_otp_msg[1],
+				       cec_msg.buf[cec_msg.rx_read_pos].msg,
+				       cec_otp_msg[0]);
+				set_cec_wk_msg(CEC_OC_IMAGE_VIEW_ON,
+					       cec_otp_msg);
 			}
 			break;
 
@@ -783,6 +805,13 @@ static unsigned int cec_handle_message(void)
 				cec_wakup.wk_phy_addr = phy_addr;
 				set_cec_val1(*((unsigned int *)&cec_wakup));
 				uart_puts("active src power on\n");
+				memset(cec_as_msg, 0, sizeof(cec_as_msg));
+				cec_as_msg[0] = msg_len;
+				memcpy(&cec_as_msg[1],
+				       cec_msg.buf[cec_msg.rx_read_pos].msg,
+				       cec_as_msg[0]);
+				set_cec_wk_msg(CEC_OC_ACTIVE_SOURCE,
+					       cec_as_msg);
 			}
 			break;
 		case CEC_OC_REPORT_PHYSICAL_ADDRESS:
@@ -863,7 +892,7 @@ unsigned int cec_handler(void)
 		s_idx = cec_tx_msgs.send_idx;
 		if (cec_tx_msgs.send_idx != cec_tx_msgs.queue_idx) {
 			cec_dbg_prints("TX_OK\n");
-			cec_triggle_tx(cec_tx_msgs.msg[s_idx].buf,
+			cec_trigger_tx(cec_tx_msgs.msg[s_idx].buf,
 				       cec_tx_msgs.msg[s_idx].len);
 		} else {
 			cec_dbg_prints("TX_END\n");
@@ -881,7 +910,7 @@ unsigned int cec_handler(void)
 			s_idx = cec_tx_msgs.send_idx;
 			if (cec_tx_msgs.msg[s_idx].retry < 5) {
 				cec_tx_msgs.msg[s_idx].retry++;
-				cec_triggle_tx(cec_tx_msgs.msg[s_idx].buf,
+				cec_trigger_tx(cec_tx_msgs.msg[s_idx].buf,
 					       cec_tx_msgs.msg[s_idx].len);
 			} else {
 				cec_dbg_prints("TX retry too much, abort msg\n");
@@ -893,8 +922,8 @@ unsigned int cec_handler(void)
 
 	 case TX_IDLE:
 		s_idx = cec_tx_msgs.send_idx;
-		if (cec_tx_msgs.send_idx != cec_tx_msgs.queue_idx) { // triggle tx if idle
-			cec_triggle_tx(cec_tx_msgs.msg[s_idx].buf,
+		if (cec_tx_msgs.send_idx != cec_tx_msgs.queue_idx) { // trigger tx if idle
+			cec_trigger_tx(cec_tx_msgs.msg[s_idx].buf,
 				       cec_tx_msgs.msg[s_idx].len);
 		}
 		busy_count = 0;
@@ -950,6 +979,8 @@ void cec_node_init(void)
 	}
 	writel(0, P_AO_RTI_STATUS_REG1);
 	memset(&cec_wakup, 0, sizeof(cec_wakup));
+	memset(cec_otp_msg, 0, sizeof(cec_otp_msg));
+	memset(cec_as_msg, 0, sizeof(cec_as_msg));
 	if (probe == NULL) {
 		cec_msg.rx_read_pos = 0;
 		cec_msg.rx_write_pos = 0;
@@ -1024,12 +1055,12 @@ void cec_node_init(void)
 		/*remote_cec_ll_tx(msg, 3);*/
 		return;
 	} else if (tx_stat == TX_DONE) {
-		cec_dbg_print("sombody takes cec log_addr:0x", probe[i]);
+		cec_dbg_print("somebody takes cec log_addr:0x", probe[i]);
 		uart_puts("\n");
 		regist_devs |= (1 << i);
 		retry += (4 - (retry & 0x03));
 		if (regist_devs == 0x07) {
-			/* No avilable logical address */
+			/* No available logical address */
 			cec_msg.log_addr = 0x0f;
 			cec_set_log_addr(15);
 			uart_puts("CEC allocate logic address failed\n");

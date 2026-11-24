@@ -1,14 +1,9 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * arch/arm/include/asm/arch-tl1/hdmirx_reg.h
+ * arch/arm/include/asm/arch-tm2/hdmirx_reg.h
  *
- * rx_reg.h brief registers address in HDMI RX module.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * Copyright (C) 2012 AMLOGIC, INC. All Rights Reserved.
- * Author: hongmin hua <hongmin hua@amlogic.com>
- *
- * This program is free software; you can redistribute it and/or modify
- * it under the smems of the GNU General Public License as published by
- * the Free Software Foundation; version 2 of the License.
  */
 
 #ifndef HDMIRX_REG_H_
@@ -701,7 +696,7 @@
 /** Register address: auxiliary video information info frame */
 #define DWC_PDEC_AVI_HB		(0x3A0UL)
 /** AVI content type*/
-#define CONETNT_TYPE		MSK(2, 28)
+#define CONTENT_TYPE		MSK(2, 28)
 /** PR3-0, pixel repetition factor */
 #define		PIX_REP_FACTOR			MSK(4, 24)
 /** Q1-0, YUV quantization range */

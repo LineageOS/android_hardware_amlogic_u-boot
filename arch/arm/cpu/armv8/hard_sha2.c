@@ -1,29 +1,11 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
-
-
-/*
- * plat/gxb/sha2.c
+ * arch/arm/cpu/armv8/hard_sha2.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
-*/
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
+
 #include <common.h>
 #include <linux/string.h>
 #include <u-boot/sha256.h>
@@ -177,7 +159,7 @@ static void SHA2_HW_update(sha2_ctx *ctx, const uint8_t *data, uint32_t len)
 	if (ctx->len) {
 		fill_len = SHA256_BLOCK_SIZE - ctx->len;
 		memcpy(&ctx->block[ctx->len], data, fill_len);
-		/* after mempcy,must flush data to ddr */
+		/* after memcpy,must flush data to ddr */
 		flush_dcache_range((unsigned long)ctx->block,(unsigned long)ctx->block+128);
 		data_len -= fill_len;
 		offset = fill_len;
@@ -206,7 +188,7 @@ static void SHA2_HW_update(sha2_ctx *ctx, const uint8_t *data, uint32_t len)
 	if (rem_len) {
 		/* save the remaining data */
 		memcpy(ctx->block, &data[offset], rem_len);
-		/* after mempcy,must flush data to ddr */
+		/* after memcpy,must flush data to ddr */
 		flush_dcache_range((unsigned long)ctx->block,(unsigned long)ctx->block+128);
 		ctx->len = rem_len;
 	}

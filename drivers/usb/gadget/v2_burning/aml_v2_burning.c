@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * drivers/usb/gadget/v2_burning/aml_v2_burning.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include "v2_burning_i.h"
 #include <mmc.h>
@@ -59,7 +47,7 @@ int aml_check_is_ready_for_sdc_produce(void)
         setenv("sdcburncfg", sdc_cfg_file);
     }
 
-    cmd = "fatsize mmc 0 ${sdcburncfg}";
+	cmd = "fatload mmc 0 $loadaddr ${sdcburncfg} 64";
     ret = run_command(cmd, 0);
     if (ret) {
         DWN_DBG("%s not exist\n", sdc_cfg_file);
@@ -129,7 +117,7 @@ int aml_burn_usb_producing(int flag, bd_t* bis)
     set_usb_boot_function(CLEAR_USB_BOOT);
     optimus_work_mode_set(OPTIMUS_WORK_MODE_USB_PRODUCE);
 
-    close_usb_phy_clock(0);//disconect before re-connect to enhance pc compatibility
+    close_usb_phy_clock(0);//disconnect before re-connect to enhance pc compatibility
     return v2_usbburning(20000);
 }
 

@@ -1,23 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
  * drivers/mmc/aml_sd_emmc.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #include <common.h>
 #include <malloc.h>
@@ -138,14 +125,13 @@ int aml_fixdiv_calc(struct mmc *mmc)
 void aml_sd_cfg_swth(struct mmc *mmc)
 {
 	unsigned sd_emmc_clkc =	0,clk,clk_src,clk_div = 0;
-	unsigned vconf;
+	unsigned int vconf = 0;
 	unsigned bus_width=(mmc->bus_width == 1)?0:mmc->bus_width/4;
 	struct aml_card_sd_info *aml_priv = mmc->priv;
 	struct sd_emmc_global_regs *sd_emmc_reg = aml_priv->sd_emmc_reg;
-	struct sd_emmc_config* sd_emmc_cfg = (struct sd_emmc_config*)&vconf;
+	//struct sd_emmc_config* sd_emmc_cfg = (struct sd_emmc_config*)&vconf;
 	emmc_debug("mmc->clock=%d; clk_div=%d\n",mmc->clock ,clk_div);
 	unsigned int adj = 0;
-
 	/* reset gdelay , gadjust register */
 	sd_emmc_reg->gdelay = 0;
 	sd_emmc_reg->gadjust = 0;
@@ -171,6 +157,7 @@ void aml_sd_cfg_swth(struct mmc *mmc)
 	}
 #endif
 
+
 	sd_emmc_clkc =((0 << Cfg_irq_sdio_sleep_ds) |
 						(0 << Cfg_irq_sdio_sleep) |
 						(1 << Cfg_always_on) |
@@ -185,17 +172,16 @@ void aml_sd_cfg_swth(struct mmc *mmc)
 
 
 	sd_emmc_reg->gclock = sd_emmc_clkc;
-	vconf = sd_emmc_reg->gcfg;
+	//vconf = sd_emmc_reg->gcfg;
 
-	sd_emmc_cfg->bus_width = bus_width;    //1bit mode
-	sd_emmc_cfg->bl_len = 9;               //512byte block length
-	sd_emmc_cfg->resp_timeout = 7;         //64 CLK cycle, here 2^8 = 256 clk cycles
-	sd_emmc_cfg->rc_cc = 4;                //1024 CLK cycle, Max. 100mS.
+	vconf = bus_width & 0x3;    //1bit mode
+	vconf |= (9 & 0xf) << 4;               //512byte block length
+	vconf |= (7 & 0xf) << 8 ;         //64 CLK cycle, here 2^8 = 256 clk cycles
+	vconf |= (4 & 0xf) << 12;                //1024 CLK cycle, Max. 100mS.
 #if CONFIG_EMMC_DDR52_EN
-	sd_emmc_cfg->ddr = mmc->ddr_mode;
+	vconf |= (mmc->ddr_mode & 0x1) << 2;
 #endif
 	sd_emmc_reg->gcfg = vconf;
-
 	sd_emmc_para_config(sd_emmc_reg, mmc->clock, aml_priv->sd_emmc_port);
 
 	if (mmc->cfg->ops->calc && (!strcmp(mmc->cfg->name, "SDIO Port C"))) {
@@ -348,13 +334,11 @@ static int sd_inand_staff_init(struct mmc *mmc)
 	return SD_NO_ERROR;
 }
 
-
 /*
  * **********************************************************************************************
  * u-boot interface function
  * **********************************************************************************************
  */
-
 int aml_sd_send_cmd_ffu(struct mmc *mmc, struct mmc_cmd *cmd, struct mmc_data *data)
 {
 	int ret = SD_NO_ERROR;
@@ -395,7 +379,7 @@ int aml_sd_send_cmd_ffu(struct mmc *mmc, struct mmc_cmd *cmd, struct mmc_data *d
 
 		des_cmd_cur->resp_num = 0;
 		desc_cur->resp_addr = resp_buffer;
-	}else
+	} else
 		des_cmd_cur->no_resp = 1;
 
 	if (data) {
@@ -467,6 +451,7 @@ int aml_sd_send_cmd_ffu(struct mmc *mmc, struct mmc_cmd *cmd, struct mmc_data *d
 		if (status_irq_reg->end_of_chain)
 			break;
 	}
+
 	if (status_irq_reg->rxd_err) {
 		ret |= SD_EMMC_RXD_ERROR;
 		if (!mmc->refix)
@@ -482,7 +467,7 @@ int aml_sd_send_cmd_ffu(struct mmc *mmc, struct mmc_cmd *cmd, struct mmc_data *d
 	if (status_irq_reg->desc_err) {
 		ret |= SD_EMMC_DESC_ERROR;
 		if (!mmc->refix)
-			printf("emmc/sd descripter error, cmd%d, status=0x%x\n",
+			printf("emmc/sd descriptor error, cmd%d, status=0x%x\n",
 					cmd->cmdidx, status_irq);
 	}
 	if (status_irq_reg->resp_err) {
@@ -500,7 +485,7 @@ int aml_sd_send_cmd_ffu(struct mmc *mmc, struct mmc_cmd *cmd, struct mmc_data *d
 	if (status_irq_reg->desc_timeout) {
 		ret |= SD_EMMC_DESC_TIMEOUT_ERROR;
 		if (!mmc->refix)
-			printf("emmc/sd descripter timeout, cmd%d, status=0x%x\n",
+			printf("emmc/sd descriptor timeout, cmd%d, status=0x%x\n",
 					cmd->cmdidx, status_irq);
 	}
 
@@ -649,7 +634,7 @@ int aml_sd_send_cmd(struct mmc *mmc, struct mmc_cmd *cmd, struct mmc_data *data)
 	sd_emmc_reg->gcmd_arg = desc_cur->cmd_arg;
 #endif
 	//waiting end of chain
-	//mmc->refix = 0;
+//	mmc->refix = 0;
 	while (1) {
 		status_irq = sd_emmc_reg->gstatus;
 		if (status_irq_reg->end_of_chain)
@@ -670,7 +655,7 @@ int aml_sd_send_cmd(struct mmc *mmc, struct mmc_cmd *cmd, struct mmc_data *data)
 	if (status_irq_reg->desc_err) {
 		ret |= SD_EMMC_DESC_ERROR;
 		if (!mmc->refix)
-			printf("emmc/sd descripter error, cmd%d, cmd->cmdarg=0x%x, status=0x%x\n",
+			printf("emmc/sd descriptor error, cmd%d, cmd->cmdarg=0x%x, status=0x%x\n",
 				cmd->cmdidx, cmd->cmdarg, status_irq);
 	}
 	if (status_irq_reg->resp_err) {
@@ -688,11 +673,13 @@ int aml_sd_send_cmd(struct mmc *mmc, struct mmc_cmd *cmd, struct mmc_data *data)
 	if (status_irq_reg->desc_timeout) {
 		ret |= SD_EMMC_DESC_TIMEOUT_ERROR;
 		if (!mmc->refix)
-			printf("emmc/sd descripter timeout, cmd%d, cmd->cmdarg=0x%x, status=0x%x\n",
+			printf("emmc/sd descriptor timeout, cmd%d, cmd->cmdarg=0x%x, status=0x%x\n",
 				cmd->cmdidx, cmd->cmdarg, status_irq);
 	}
 	if (data) {
 		if ((data->blocks*data->blocksize <0x200) && (data->flags == MMC_DATA_READ)) {
+			invalidate_dcache_range((ulong)data->dest,
+					(ulong)data->dest + data->blocks * data->blocksize);
 			memcpy(data->dest, (const void *)sd_emmc_reg->gping,data->blocks*data->blocksize);
 		}
 	}
@@ -731,6 +718,10 @@ int aml_sd_send_cmd(struct mmc *mmc, struct mmc_cmd *cmd, struct mmc_data *data)
 		else
 			return ret;
 	}
+
+	if (data && data->dest && data->flags == MMC_DATA_READ)
+		invalidate_dcache_range((ulong)data->dest,
+				(ulong)data->dest + data->blocks * data->blocksize);
 
 	return SD_NO_ERROR;
 }
@@ -894,7 +885,7 @@ int aml_sd_retry_refix(struct mmc *mmc)
 	struct sd_emmc_adjust *gadjust = (struct sd_emmc_adjust *)&adjust;
 	int err = 0, ret = 0, adj_delay = 0;
 	char *blk_test = NULL;
-#ifdef MMC_HS200_MODE
+#ifdef MMC_HS400_MODE
 	int pre_status = 0;
 	int start = 0;
 #endif
@@ -1025,7 +1016,7 @@ int aml_sd_retry_refix(struct mmc *mmc)
 	emmc_debug("%s [%d]: adj_delay = %d\n", __func__, __LINE__, adj_delay);
 	free(blk_test);
 
-#ifdef MMC_HS200_MODE
+#ifdef MMC_HS400_MODE
 	for (n = 0; n < clkc->div; n++) {
 		if (n == clkc->div - 1) {
 			if (rx_tuning_result[n] == ntries && pre_status == 1)
@@ -1120,11 +1111,7 @@ void sd_emmc_register(struct aml_card_sd_info * aml_priv)
 				 MMC_MODE_HC;
 #endif
 	cfg->f_min = 400000;
-#ifdef MMC_HS200_MODE
-	cfg->f_max = 198000000;
-#else
 	cfg->f_max = 40000000;
-#endif
 	/**
 	 * For blank emmc, part-type should be unknown.
 	 * But fastboot will not happy about this when

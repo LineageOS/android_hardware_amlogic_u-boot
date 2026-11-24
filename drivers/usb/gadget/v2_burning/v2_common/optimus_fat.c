@@ -47,6 +47,9 @@
 
 #define FAT_MSG(fmt...) printf("[fat]"fmt)
 
+#undef DIRENTSPERCLUST
+#define DIRENTSPERCLUST	(((uint64_t)mydata->clust_size * mydata->sect_size) / sizeof(dir_entry))
+
 static int disk_read (__u32 startblock, __u32 getsize, __u8 * bufptr);
 
 #if 0
@@ -157,6 +160,14 @@ int optimus_fat_register_device(block_dev_desc_t *dev_desc, int part_no)
      defined(CONFIG_CMD_USB) || \
      defined(CONFIG_MMC) || \
      defined(CONFIG_SYSTEMACE) )
+    if (part_no < 0) {
+        int p = 1;
+        for (; p <= MAX_SEARCH_PARTITIONS; p++) {
+            if (get_partition_info(dev_desc, p, &info)) continue;
+            part_no = p;
+            break;
+        }
+    }
     /* First we assume, there is a MBR */
 	if (!get_partition_info (dev_desc, part_no, &info)) {
         part_offset = info.start;
@@ -1178,7 +1189,7 @@ unsigned do_fat_get_bytesperclust(int fd)
 static long _do_fat_fread(int fd, __u8 *buffer, unsigned long maxsize)
 #else
 // clusters need to read:
-// data moddule: <first cluser not engouh cluster> + <n * Consecutive clusters > + <last cluster not engouh cluster>
+// data module: <first cluser not enough cluster> + <n * Consecutive clusters > + <last cluster not enough cluster>
 long do_fat_fread(int fd, __u8 *buffer, unsigned long maxsize)
 #endif// #if SUM_FUNC_TIME_COST
 {
@@ -1370,6 +1381,7 @@ void
 do_fat_fclose(int fd)
 {
 
+    if (fd < 0 || fd >= FILE_MAX) return;
     if (fd >= 0)
     {
         memset(&files[fd], 0, sizeof(struct file));
@@ -1401,12 +1413,12 @@ s64 do_fat_get_fileSz(const char* imgItemPath)
     if (!strcmp(usb_update,"1"))
     {
         //fatexist usb host 0 imgItemPath
-        sprintf(cmdBuf, "fatsize usb 0 %s", imgItemPath);
+        sprintf(cmdBuf, "fatsize usb 0:auto %s", imgItemPath);
     }
     else
     {
         optimus_sdc_burn_switch_to_extmmc();
-        sprintf(cmdBuf, "fatsize mmc 0 %s", imgItemPath);
+        sprintf(cmdBuf, "fatsize mmc 0:auto %s", imgItemPath);
     }
     /*SDC_DBG("to run cmd [%s]\n", cmdBuf);*/
     rcode = run_command(cmdBuf, 0);

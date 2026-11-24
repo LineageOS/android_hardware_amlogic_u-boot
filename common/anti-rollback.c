@@ -1,31 +1,14 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * Copyright (C) 2014-2017 Amlogic, Inc. All rights reserved.
+ * common/anti-rollback.c
  *
- * All information contained herein is Amlogic confidential.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This software is provided to you pursuant to Software License Agreement
- * (SLA) with Amlogic Inc ("Amlogic"). This software may be used
- * only in accordance with the terms of this agreement.
- *
- * Redistribution and use in source and binary forms, with or without
- * modification is strictly prohibited without prior written permission from
- * Amlogic.
- *
- * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
- * "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
- * LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
- * A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
- * OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
- * SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
- * LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
- * DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
- * THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
- * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
- * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
 #include <common.h>
 #include <asm/arch/bl31_apis.h>
+#include <linux/arm-smccc.h>
 #include "anti-rollback.h"
 
 #define FUNCID_ANTIROLLBACK_VERSION_CHECK     0xb2000010
@@ -47,22 +30,11 @@
 static uint32_t antirollback_image_version_check(uint32_t type,
 							uint32_t version)
 {
-	register uint32_t x0 asm("x0") = FUNCID_ANTIROLLBACK_VERSION_CHECK;
-	register uint32_t x1 asm("x1") = type;
-	register uint32_t x2 asm("x2") = version;
+	struct arm_smccc_res res;
 
-	do {
-		asm volatile(
-			__asmeq("%0", "x0")
-			__asmeq("%1", "x0")
-			__asmeq("%2", "x1")
-			__asmeq("%3", "x2")
-			"smc	#0\n"
-			: "=r"(x0)
-			: "r"(x0), "r"(x1), "r"(x2));
-	} while (0);
+	arm_smccc_smc(FUNCID_ANTIROLLBACK_VERSION_CHECK, type, version, 0, 0, 0, 0, 0, &res);
 
-	return x0;
+	return res.a0;
 }
 
 bool check_antirollback(uint32_t kernel_version)
@@ -98,95 +70,51 @@ bool check_antirollback(uint32_t kernel_version)
 
 bool set_avb_antirollback(uint32_t index, uint32_t version)
 {
-	register uint32_t x0 asm("x0") = FUNCID_AVB_VERSION_SET;
-	register uint32_t x1 asm("x1") = index;
-	register uint32_t x2 asm("x2") = version;
+	struct arm_smccc_res res;
 
-	do {
-		asm volatile(
-			__asmeq("%0", "x0")
-			__asmeq("%1", "x0")
-			__asmeq("%2", "x1")
-			__asmeq("%3", "x2")
-			"smc	#0\n"
-			: "=r"(x0)
-			: "r"(x0), "r"(x1), "r"(x2));
-	} while (0);
+	arm_smccc_smc(FUNCID_AVB_VERSION_SET, index, version, 0, 0, 0, 0, 0, &res);
 
-	return 0 == x0;
+	return res.a0 == 0;
 }
 
 bool get_avb_antirollback(uint32_t index, uint32_t* version)
 {
-	register uint32_t x0 asm("x0") = FUNCID_AVB_VERSION_GET;
-	register uint32_t x1 asm("x1") = index;
+	struct arm_smccc_res res;
 
-	do {
-		asm volatile(
-			__asmeq("%0", "x0")
-			__asmeq("%1", "x1")
-			__asmeq("%2", "x0")
-			__asmeq("%3", "x1")
-			"smc	#0\n"
-			: "=r"(x0), "=r"(x1)
-			: "r"(x0), "r"(x1));
-	} while (0);
+	arm_smccc_smc(FUNCID_AVB_VERSION_GET, index, 0, 0, 0, 0, 0, 0, &res);
 
-	if (0 == x0)
-		*version = x1;
+	if (res.a0 == 0)
+		*version = res.a1;
 
-	return 0 == x0;
+	return res.a0 == 0;
 }
 
 bool get_avb_lock_state(uint32_t* lock_state)
 {
-	register uint32_t x0 asm("x0") = FUNCID_AVB_LOCK_STATE_GET;
-	register uint32_t x1 asm("x1") = 0;
+	struct arm_smccc_res res;
 
-	do {
-		asm volatile(
-			__asmeq("%0", "x0")
-			__asmeq("%1", "x1")
-			__asmeq("%2", "x0")
-			"smc	#0\n"
-			: "=r"(x0), "=r"(x1)
-			: "r"(x0));
-	} while (0);
+	arm_smccc_smc(FUNCID_AVB_LOCK_STATE_GET, 0, 0, 0, 0, 0, 0, 0, &res);
 
-	if (0 == x0)
-		*lock_state = x1;
+	if (res.a0 == 0)
+		*lock_state = res.a1;
 
-	return 0 == x0;
+	return res.a0 == 0;
 }
 
 bool avb_lock(void)
 {
-	register uint32_t x0 asm("x0") = FUNCID_AVB_LOCK;
+	struct arm_smccc_res res;
 
-	do {
-		asm volatile(
-			__asmeq("%0", "x0")
-			__asmeq("%1", "x0")
-			"smc	#0\n"
-			: "=r"(x0)
-			: "r"(x0));
-	} while (0);
+	arm_smccc_smc(FUNCID_AVB_LOCK, 0, 0, 0, 0, 0, 0, 0, &res);
 
-	return 0 == x0;
+	return res.a0 == 0;
 }
 
 bool avb_unlock(void)
 {
-	register uint32_t x0 asm("x0") = FUNCID_AVB_UNLOCK;
+	struct arm_smccc_res res;
 
-	do {
-		asm volatile(
-			__asmeq("%0", "x0")
-			__asmeq("%1", "x0")
-			"smc	#0\n"
-			: "=r"(x0)
-			: "r"(x0));
-	} while (0);
+	arm_smccc_smc(FUNCID_AVB_UNLOCK, 0, 0, 0, 0, 0, 0, 0, &res);
 
-	return 0 == x0;
+	return res.a0 == 0;
 }

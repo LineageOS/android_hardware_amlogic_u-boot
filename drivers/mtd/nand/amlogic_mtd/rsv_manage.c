@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * drivers/mtd/nand/amlogic_mtd/rsv_manage.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include <common.h>
 #include <environment.h>
@@ -92,7 +80,11 @@ static struct free_node_t *get_free_node(struct mtd_info *mtd)
 			__func__, __LINE__, index);
 		return NULL;
 	}
-	test_and_set_bit(index, (void *)&aml_chip->freeNodeBitmask);
+
+	if (test_and_set_bit(index, (void *)&aml_chip->freeNodeBitmask)) {
+		pr_info("%s: duplicate setting\n", __func__);
+		return NULL;
+	}
 #ifdef CONFIG_DBG_BITMAP
 	printk("%s %d: bitmap=%llx\n", __func__, __LINE__,
 		aml_chip->freeNodeBitmask);
@@ -126,7 +118,7 @@ static void release_free_node(struct mtd_info *mtd,
 int aml_nand_rsv_erase_protect(struct mtd_info *mtd, unsigned int block_addr)
 {
 	struct aml_nand_chip *aml_chip = mtd_to_nand_chip(mtd);
-	/* skip protect if we disprotect it in porpose */
+	/* skip protect if we disprotect it in purpose */
 	if (!_aml_rsv_isprotect())
 		return 0;
 
@@ -139,8 +131,9 @@ int aml_nand_rsv_erase_protect(struct mtd_info *mtd, unsigned int block_addr)
 		}
 	if (aml_chip->aml_nandbbt_info != NULL) {
 		if (aml_chip->aml_nandbbt_info->valid)
-	if ((block_addr >= aml_chip->aml_nandbbt_info->start_block)
-		&&(block_addr < aml_chip->aml_nandbbt_info->end_block))
+	if ((!(info_disprotect & DISPROTECT_FBBT))
+		&& ((block_addr >= aml_chip->aml_nandbbt_info->start_block)
+		&&(block_addr < aml_chip->aml_nandbbt_info->end_block)))
 			return -1; /*need skip bbt blocks*/
 		}
 	return 0;
@@ -193,7 +186,9 @@ int aml_nand_scan_shipped_bbt(struct mtd_info *mtd)
 				else
 					break;
 		    } else {
-				if (aml_chip->mfr_type  == NAND_MFR_SANDISK) {
+				if ((aml_chip->mfr_type  == NAND_MFR_SANDISK) ||
+					(aml_chip->mfr_type  == 0xc8) ||
+					(aml_chip->mfr_type  == 0xc2)) {
 					addr = offset + read_cnt*mtd->writesize;
 				} else
 					addr = offset +
@@ -295,21 +290,22 @@ int aml_nand_scan_shipped_bbt(struct mtd_info *mtd)
 
 				//printk("col0_data =%x\n",col0_data);
 
-				if (aml_chip->mfr_type  != NAND_MFR_SANDISK)
-					aml_chip->aml_nand_command(aml_chip,
-						NAND_CMD_RNDOUT,
-						aml_chip->page_size, -1, i);
-				udelay(2);
+			if (aml_chip->mfr_type  != NAND_MFR_SANDISK)
+				aml_chip->aml_nand_command(aml_chip,
+					NAND_CMD_RNDOUT,
+					aml_chip->page_size, -1, i);
+			udelay(2);
 
-				if (aml_chip->mfr_type  == NAND_MFR_SANDISK)
-					col0_oob = 0x0;
-				else
-					col0_oob = chip->read_byte(mtd);
+			if (aml_chip->mfr_type  == NAND_MFR_SANDISK)
+				col0_oob = 0x0;
+			else
+				col0_oob = chip->read_byte(mtd);
 				//printk("col0_oob =%x\n",col0_oob);
 			}
 
-	if ((aml_chip->mfr_type  == 0xC8 )) {
-		if ((col0_oob != 0xFF) || (col0_data != 0xFF)) {
+	if ((aml_chip->mfr_type  == 0xC8 ) ||
+		(aml_chip->mfr_type  == 0xc2 )) {
+		if (col0_oob != 0xFF) {
 			printk("detect factory Bad block:%llx blk:%d chip:%d\n",
 				(uint64_t)addr, start_blk, i);
 			aml_chip->nand_bbt_info->nand_bbt[bad_blk_cnt++] =
@@ -335,20 +331,11 @@ int aml_nand_scan_shipped_bbt(struct mtd_info *mtd)
 
 	if (col0_oob != 0xFF) {
 		printk("%s:%d factory ship bbt found\n", __func__, __LINE__);
-		if (aml_chip->mfr_type  == 0xc2 ) {
-			if (col0_oob != 0xFF) {
-				printk("detect factory Bad block:%llx blk=%d chip=%d\n",
-					(uint64_t)addr, start_blk, i);
-				aml_chip->nand_bbt_info->nand_bbt[bad_blk_cnt++] = start_blk|0x8000;
-				aml_chip->block_status[start_blk] = NAND_FACTORY_BAD;
-				break;
-			}
-		}
-
 		if (aml_chip->mfr_type  == NAND_MFR_DOSILICON ||
 		    aml_chip->mfr_type  == NAND_MFR_ATO ||
 			aml_chip->mfr_type  == NAND_MFR_HYNIX ||
-			aml_chip->mfr_type  == NAND_MFR_ZETTA) {
+			aml_chip->mfr_type  == NAND_MFR_ZETTA ||
+			aml_chip->mfr_type  == NAND_MFR_FORESEE) {
 			if (col0_oob != 0xFF) {
 				pr_info("detect a fbb:%llx blk=%d chip=%d\n",
 					(uint64_t)addr, start_blk, i);
@@ -435,7 +422,7 @@ int aml_nand_read_rsv_info (struct mtd_info *mtd,
 	struct aml_nand_chip *aml_chip = mtd_to_nand_chip(mtd);
 	struct oobinfo_t *oobinfo;
 	int error = 0, ret = 0;
-	loff_t addr = 0;
+	u64 addr = 0;
 	size_t amount_loaded = 0;
 	size_t len;
 	unsigned char *data_buf;
@@ -446,7 +433,7 @@ int aml_nand_read_rsv_info (struct mtd_info *mtd,
 READ_RSV_AGAIN:
 	addr = nandrsv_info->valid_node->phy_blk_addr;
 	addr *= mtd->erasesize;
-	addr += nandrsv_info->valid_node->phy_page_addr * mtd->writesize;
+	addr += ((u64)nandrsv_info->valid_node->phy_page_addr) * mtd->writesize;
 	printk("%s:%d,read %s info to %llx\n",__func__, __LINE__,
 		nandrsv_info->name, addr);
 
@@ -479,7 +466,7 @@ READ_RSV_AGAIN:
 			else
 				goto READ_RSV_AGAIN;
 		}
-		memcpy(oob_buf, chip->oob_poi, mtd->oobavail);
+		memcpy(oob_buf, chip->oob_poi, sizeof(struct oobinfo_t));
 		if (memcmp(oobinfo->name, nandrsv_info->name, 4))
 			printk("invalid nand info %s magic: %llx\n",
 				nandrsv_info->name, (uint64_t)addr);
@@ -581,7 +568,7 @@ static int aml_nand_write_rsv(struct mtd_info *mtd,
 		page = (int)(addr >> chip->page_shift);
 		chipnr = (int)(addr >> chip->chip_shift);
 		memset(chip->oob_poi, 0xff, mtd->oobsize);
-		memcpy(chip->oob_poi, oob_buf, mtd->oobsize);
+		memcpy(chip->oob_poi, oob_buf, sizeof(oob_buf));
 		chip->select_chip(mtd, chipnr);
 		error = chip->write_page(mtd, chip, 0, len, data_buf,
 			1, page, 0, 0);
@@ -673,13 +660,13 @@ int aml_nand_save_rsv_info(struct mtd_info *mtd,
 {
 	struct free_node_t *free_node = NULL, *tmp_node = NULL;
 	int error = 0, pages_per_blk, i = 1;
-	loff_t addr = 0;
+	u64 addr = 0;
 	int chipnr, page;
 	struct nand_chip *chip = mtd->priv;
 
 	pages_per_blk = mtd->erasesize / mtd->writesize;
 
-	/*solve these abnormals caused by power off and ecc error*/
+	/*solve these abnormal caused by power off and ecc error*/
 	if ((nandrsv_info->valid_node->status & POWER_ABNORMAL_FLAG)
 		|| (nandrsv_info->valid_node->status & ECC_ABNORMAL_FLAG))
 		nandrsv_info->valid_node->phy_page_addr = pages_per_blk;
@@ -749,7 +736,7 @@ RE_SEARCH:
 
 	addr = nandrsv_info->valid_node->phy_blk_addr;
 	addr *= mtd->erasesize;
-	addr += nandrsv_info->valid_node->phy_page_addr * mtd->writesize;
+	addr += ((u64)nandrsv_info->valid_node->phy_page_addr) * mtd->writesize;
 
 	printk("%s:%d,save info to %llx\n",__func__, __LINE__, addr);
 
@@ -999,7 +986,7 @@ int aml_nand_scan_rsv_info(struct mtd_info *mtd,
 	struct oobinfo_t *oobinfo;
 	struct free_node_t *free_node, *tmp_node = NULL;
 	unsigned char oob_buf[sizeof(struct oobinfo_t)];
-	loff_t offset;
+	u64 offset;
 	unsigned char *data_buf, good_addr[256] = {0};
 	int start_blk, max_scan_blk, i , k, scan_status = 0, env_status=0;
 	int phys_erase_shift, pages_per_blk, page_num;
@@ -1049,7 +1036,7 @@ RE_RSV_INFO:
 		goto RE_RSV_INFO;
 	}
 
-	memcpy(oob_buf, chip->oob_poi, mtd->oobavail);
+	memcpy(oob_buf, chip->oob_poi, sizeof(struct oobinfo_t));
 	nandrsv_info->init = 1;
 	nandrsv_info->valid_node->status = 0;
 	if (!memcmp(oobinfo->name, nandrsv_info->name, 4)) {
@@ -1148,7 +1135,7 @@ RE_RSV_INFO:
 
 		offset = nandrsv_info->valid_node->phy_blk_addr;
 		offset *= mtd->erasesize;
-		offset += i * mtd->writesize;
+		offset += ((u64)i) * mtd->writesize;
 		//error = mtd->_read_oob(mtd, offset, &aml_oob_ops);
 		realpage = (int)(offset >> chip->page_shift);
 		page = realpage & chip->pagemask;
@@ -1167,7 +1154,7 @@ RE_RSV_INFO:
 			continue;
 		}
 
-		memcpy(oob_buf, chip->oob_poi, mtd->oobavail);
+		memcpy(oob_buf, chip->oob_poi, sizeof(struct oobinfo_t));
 		if (!memcmp(oobinfo->name, nandrsv_info->name, 4)) {
 			good_addr[i] = 1;
 			nandrsv_info->valid_node->phy_page_addr = i;
@@ -1214,7 +1201,7 @@ RE_RSV_INFO:
 
 	offset = nandrsv_info->valid_node->phy_blk_addr;
 	offset *= mtd->erasesize;
-	offset += nandrsv_info->valid_node->phy_page_addr * mtd->writesize;
+	offset += ((u64)nandrsv_info->valid_node->phy_page_addr) * mtd->writesize;
 	printk("%s valid addr: %llx\n", nandrsv_info->name, (uint64_t)offset);
 	return ret;
 }

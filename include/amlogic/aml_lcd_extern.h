@@ -1,15 +1,8 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
  * include/amlogic/aml_lcd_extern.h
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the named License,
- * or any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
  */
 
@@ -48,7 +41,7 @@ enum lcd_extern_type_e {
 #define LCD_EXTERN_NAME_LEN_MAX       30
 
 #define LCD_EXTERN_NUM_MAX            20
-
+#define EXTERN_MUL_MAX	      10
 struct lcd_extern_config_s {
 	unsigned char index;
 	char name[LCD_EXTERN_NAME_LEN_MAX];
@@ -59,6 +52,8 @@ struct lcd_extern_config_s {
 
 	unsigned char i2c_addr;
 	unsigned char i2c_addr2;
+	unsigned char i2c_addr3;
+	unsigned char i2c_addr4;
 	unsigned char i2c_bus;
 	unsigned char i2c_sck_gpio;
 	unsigned char i2c_sda_gpio;
@@ -92,20 +87,29 @@ struct lcd_extern_common_s {
 	unsigned int pinmux_clr[LCD_PINMUX_NUM][2];
 };
 
+struct lcd_extern_multi_list_s {
+	unsigned int index;
+	unsigned int type;
+	unsigned char data_len;
+	unsigned char *data_buf;
+	struct lcd_extern_multi_list_s *next;
+};
+
 //global API
 struct aml_lcd_extern_driver_s {
 	struct lcd_extern_config_s *config;
-	struct lcd_extern_common_s *common;
+	struct lcd_extern_multi_list_s *multi_list_header;
 	int (*reg_read)  (unsigned char reg, unsigned char *buf);
 	int (*reg_write) (unsigned char *buf, unsigned int len);
 	int (*power_on)(void);
 	int (*power_off)(void);
-	void (*info_print)(void);
+	void (*info_print)(struct aml_lcd_extern_driver_s *edrv);
 };
 
-extern struct aml_lcd_extern_driver_s *aml_lcd_extern_get_driver(void);
+struct aml_lcd_extern_driver_s *aml_lcd_extern_get_driver(int index);
 extern int aml_lcd_extern_probe(char *dtaddr, int index);
 extern int aml_lcd_extern_remove(void);
+int aml_lcd_extern_init(void);
 
 extern struct lcd_extern_config_s ext_config_dtf[LCD_EXTERN_NUM_MAX];
 extern struct lcd_extern_common_s ext_common_dft;

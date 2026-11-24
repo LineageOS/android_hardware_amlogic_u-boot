@@ -1,23 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * arch/arm/cpu/armv8/txl/hdmitx20/hdmitx_tvenc.c
+ * arch/arm/cpu/armv8/g12a/hdmitx20/hdmitx_tvenc.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #include "mach_reg.h"
 #include "hdmitx_tvenc.h"
@@ -704,35 +691,12 @@ static const struct reg_t tvregs_vesa_1024x600p60hz[] = {
 
 	{P_ENCP_VIDEO_MODE, 0x4040,},
 	{P_ENCP_VIDEO_MODE_ADV, 0x18,},
-	{P_ENCP_VIDEO_MAX_PXCNT, 0x47F,},
-	{P_ENCP_VIDEO_MAX_LNCNT, 0x284,},
-	{P_ENCP_VIDEO_HAVON_BEGIN, 0x58,},
-	{P_ENCP_VIDEO_HAVON_END, 0x457,},
-	{P_ENCP_VIDEO_VAVON_BLINE, 0x20,},
-	{P_ENCP_VIDEO_VAVON_ELINE, 0x277,},
-	{P_ENCP_VIDEO_HSO_BEGIN, 0x0,},
-	{P_ENCP_VIDEO_HSO_END, 0x30,},
-	{P_ENCP_VIDEO_VSO_BEGIN, 0x1E,},
-	{P_ENCP_VIDEO_VSO_END, 0x32,},
-	{P_ENCP_VIDEO_VSO_BLINE, 0x0,},
-	{P_ENCP_VIDEO_VSO_ELINE, 0x6,},
-
-	{P_ENCI_VIDEO_EN, 0,},
-	{MREG_END_MARKER, 0}
-};
-
-static const struct reg_t tvregs_vesa_1024x768p60hz[] = {
-	{P_ENCP_VIDEO_EN, 0,},
-	{P_ENCI_VIDEO_EN, 0,},
-
-	{P_ENCP_VIDEO_MODE, 0x4040,},
-	{P_ENCP_VIDEO_MODE_ADV, 0x18,},
 	{P_ENCP_VIDEO_MAX_PXCNT, 0x53F,},
-	{P_ENCP_VIDEO_MAX_LNCNT, 0x325,},
+	{P_ENCP_VIDEO_MAX_LNCNT, 0x27D,},
 	{P_ENCP_VIDEO_HAVON_BEGIN, 0x128,},
 	{P_ENCP_VIDEO_HAVON_END, 0x527,},
 	{P_ENCP_VIDEO_VAVON_BLINE, 0x23,},
-	{P_ENCP_VIDEO_VAVON_ELINE, 0x322,},
+	{P_ENCP_VIDEO_VAVON_ELINE, 0x27A,},
 	{P_ENCP_VIDEO_HSO_BEGIN, 0x0,},
 	{P_ENCP_VIDEO_HSO_END, 0x88,},
 	{P_ENCP_VIDEO_VSO_BEGIN, 0x1E,},
@@ -740,144 +704,22 @@ static const struct reg_t tvregs_vesa_1024x768p60hz[] = {
 	{P_ENCP_VIDEO_VSO_BLINE, 0x0,},
 	{P_ENCP_VIDEO_VSO_ELINE, 0x6,},
 
-	{P_ENCP_VIDEO_EN, 1,},
 	{P_ENCI_VIDEO_EN, 0,},
 	{MREG_END_MARKER, 0}
 };
 
-static const struct reg_t tvregs_vesa_1440x900p60hz[] = {
+static const struct reg_t tvregs_vesa_2048x1080p24hz[] = {
 	{P_ENCP_VIDEO_EN, 0,},
 	{P_ENCI_VIDEO_EN, 0,},
 
 	{P_ENCP_VIDEO_MODE, 0x4040,},
 	{P_ENCP_VIDEO_MODE_ADV, 0x18,},
-	{P_ENCP_VIDEO_MAX_PXCNT, 0x76F,},
-	{P_ENCP_VIDEO_MAX_LNCNT, 0x3A5,},
-	{P_ENCP_VIDEO_HAVON_BEGIN, 0x180,},
-	{P_ENCP_VIDEO_HAVON_END, 0x71F,},
-	{P_ENCP_VIDEO_VAVON_BLINE, 0x1F,},
-	{P_ENCP_VIDEO_VAVON_ELINE, 0x3A2,},
-	{P_ENCP_VIDEO_HSO_BEGIN, 0x0,},
-	{P_ENCP_VIDEO_HSO_END, 0x98,},
-	{P_ENCP_VIDEO_VSO_BEGIN, 0x1E,},
-	{P_ENCP_VIDEO_VSO_END, 0x32,},
-	{P_ENCP_VIDEO_VSO_BLINE, 0x0,},
-	{P_ENCP_VIDEO_VSO_ELINE, 0x6,},
-
-	{P_ENCP_VIDEO_EN, 1,},
-	{P_ENCI_VIDEO_EN, 0,},
-	{MREG_END_MARKER, 0}
-};
-
-static const struct reg_t tvregs_vesa_640x480p60hz[] = {
-	{P_ENCP_VIDEO_EN, 0,},
-	{P_ENCI_VIDEO_EN, 0,},
-
-	{P_ENCP_VIDEO_MODE, 0x4040,},
-	{P_ENCP_VIDEO_MODE_ADV, 0x18,},
-	{P_ENCP_VIDEO_MAX_PXCNT, 0x31F,},
-	{P_ENCP_VIDEO_MAX_LNCNT, 0x20C,},
-	{P_ENCP_VIDEO_HAVON_BEGIN, 0x90,},
-	{P_ENCP_VIDEO_HAVON_END, 0x30F,},
-	{P_ENCP_VIDEO_VAVON_BLINE, 0x23,},
-	{P_ENCP_VIDEO_VAVON_ELINE, 0x202,},
-	{P_ENCP_VIDEO_HSO_BEGIN, 0x0,},
-	{P_ENCP_VIDEO_HSO_END, 0x60,},
-	{P_ENCP_VIDEO_VSO_BEGIN, 0x1E,},
-	{P_ENCP_VIDEO_VSO_END, 0x32,},
-	{P_ENCP_VIDEO_VSO_BLINE, 0x0,},
-	{P_ENCP_VIDEO_VSO_ELINE, 0x2,},
-
-	{P_ENCP_VIDEO_EN, 1,},
-	{P_ENCI_VIDEO_EN, 0,},
-	{MREG_END_MARKER, 0}
-};
-
-static const struct reg_t tvregs_vesa_800x600p60hz[] = {
-	{P_ENCP_VIDEO_EN, 0,},
-	{P_ENCI_VIDEO_EN, 0,},
-
-	{P_ENCP_VIDEO_MODE, 0x4040,},
-	{P_ENCP_VIDEO_MODE_ADV, 0x18,},
-	{P_ENCP_VIDEO_MAX_PXCNT, 0x41F,},
-	{P_ENCP_VIDEO_MAX_LNCNT, 0x273,},
-	{P_ENCP_VIDEO_HAVON_BEGIN, 0xD8,},
-	{P_ENCP_VIDEO_HAVON_END, 0x3F7,},
-	{P_ENCP_VIDEO_VAVON_BLINE, 0x1B,},
-	{P_ENCP_VIDEO_VAVON_ELINE, 0x272,},
-	{P_ENCP_VIDEO_HSO_BEGIN, 0x0,},
-	{P_ENCP_VIDEO_HSO_END, 0x80,},
-	{P_ENCP_VIDEO_VSO_BEGIN, 0x1E,},
-	{P_ENCP_VIDEO_VSO_END, 0x32,},
-	{P_ENCP_VIDEO_VSO_BLINE, 0x0,},
-	{P_ENCP_VIDEO_VSO_ELINE, 0x4,},
-
-	{P_ENCP_VIDEO_EN, 1,},
-	{P_ENCI_VIDEO_EN, 0,},
-	{MREG_END_MARKER, 0}
-};
-
-static const struct reg_t tvregs_vesa_2560x1600p60hz[] = {
-	{P_ENCP_VIDEO_EN, 0,},
-	{P_ENCI_VIDEO_EN, 0,},
-
-	{P_ENCP_VIDEO_MODE, 0x4040,},
-	{P_ENCP_VIDEO_MODE_ADV, 0x18,},
-	{P_ENCP_VIDEO_MAX_PXCNT, 0xDAF,},
-	{P_ENCP_VIDEO_MAX_LNCNT, 0x679,},
-	{P_ENCP_VIDEO_HAVON_BEGIN, 0x2F0,},
-	{P_ENCP_VIDEO_HAVON_END, 0xCEF,},
-	{P_ENCP_VIDEO_VAVON_BLINE, 0x37,},
-	{P_ENCP_VIDEO_VAVON_ELINE, 0x676,},
-	{P_ENCP_VIDEO_HSO_BEGIN, 0x0,},
-	{P_ENCP_VIDEO_HSO_END, 0x118,},
-	{P_ENCP_VIDEO_VSO_BEGIN, 0x1E,},
-	{P_ENCP_VIDEO_VSO_END, 0x32,},
-	{P_ENCP_VIDEO_VSO_BLINE, 0x0,},
-	{P_ENCP_VIDEO_VSO_ELINE, 0x6,},
-
-	{P_ENCP_VIDEO_EN, 1,},
-	{P_ENCI_VIDEO_EN, 0},
-	{MREG_END_MARKER, 0}
-};
-
-static const struct reg_t tvregs_vesa_2560x1440p60hz[] = {
-	{P_ENCP_VIDEO_EN, 0,},
-	{P_ENCI_VIDEO_EN, 0,},
-
-	{P_ENCP_VIDEO_MODE, 0x4040,},
-	{P_ENCP_VIDEO_MODE_ADV, 0x18,},
-	{P_ENCP_VIDEO_MAX_PXCNT, 0xA9F,},
-	{P_ENCP_VIDEO_MAX_LNCNT, 0x5C8,},
-	{P_ENCP_VIDEO_HAVON_BEGIN, 0x70,},
-	{P_ENCP_VIDEO_HAVON_END, 0xA6F,},
-	{P_ENCP_VIDEO_VAVON_BLINE, 0x27,},
-	{P_ENCP_VIDEO_VAVON_ELINE, 0x5C6,},
-	{P_ENCP_VIDEO_HSO_BEGIN, 0x0,},
-	{P_ENCP_VIDEO_HSO_END, 0x20,},
-	{P_ENCP_VIDEO_VSO_BEGIN, 0x1E,},
-	{P_ENCP_VIDEO_VSO_END, 0x32,},
-	{P_ENCP_VIDEO_VSO_BLINE, 0x0,},
-	{P_ENCP_VIDEO_VSO_ELINE, 0x5,},
-
-	{P_ENCP_VIDEO_EN, 1,},
-	{P_ENCI_VIDEO_EN, 0},
-	{MREG_END_MARKER, 0}
-};
-
-static const struct reg_t tvregs_vesa_2560x1080p60hz[] = {
-	{P_ENCP_VIDEO_EN, 0,},
-	{P_ENCI_VIDEO_EN, 0,},
-
-
-	{P_ENCP_VIDEO_MODE, 0x4040,},
-	{P_ENCP_VIDEO_MODE_ADV, 0x18,},
-	{P_ENCP_VIDEO_MAX_PXCNT, 0xBB7,},
-	{P_ENCP_VIDEO_MAX_LNCNT, 0x44B,},
-	{P_ENCP_VIDEO_HAVON_BEGIN, 0xC0,},
-	{P_ENCP_VIDEO_HAVON_END, 0xABF,},
-	{P_ENCP_VIDEO_VAVON_BLINE, 0x10,},
-	{P_ENCP_VIDEO_VAVON_ELINE, 0x447,},
+	{P_ENCP_VIDEO_MAX_PXCNT, 0xABD,},
+	{P_ENCP_VIDEO_MAX_LNCNT, 0x464,},
+	{P_ENCP_VIDEO_HAVON_BEGIN, 0x22A,},
+	{P_ENCP_VIDEO_HAVON_END, 0xA29,},
+	{P_ENCP_VIDEO_VAVON_BLINE, 0x29,},
+	{P_ENCP_VIDEO_VAVON_ELINE, 0x460,},
 	{P_ENCP_VIDEO_HSO_BEGIN, 0x0,},
 	{P_ENCP_VIDEO_HSO_END, 0x2C,},
 	{P_ENCP_VIDEO_VSO_BEGIN, 0x1E,},
@@ -885,206 +727,30 @@ static const struct reg_t tvregs_vesa_2560x1080p60hz[] = {
 	{P_ENCP_VIDEO_VSO_BLINE, 0x0,},
 	{P_ENCP_VIDEO_VSO_ELINE, 0x5,},
 
-	{P_ENCP_VIDEO_EN, 1,},
 	{P_ENCI_VIDEO_EN, 0},
 	{MREG_END_MARKER, 0}
 };
 
-
-static const struct reg_t tvregs_vesa_1920x1200p60hz[] = {
+static const struct reg_t tvregs_vesa_3840x1080p60hz[] = {
 	{P_ENCP_VIDEO_EN, 0,},
 	{P_ENCI_VIDEO_EN, 0,},
 
-
 	{P_ENCP_VIDEO_MODE, 0x4040,},
 	{P_ENCP_VIDEO_MODE_ADV, 0x18,},
-	{P_ENCP_VIDEO_MAX_PXCNT, 0xA1F,},
-	{P_ENCP_VIDEO_MAX_LNCNT, 0x4DC,},
-	{P_ENCP_VIDEO_HAVON_BEGIN, 0x218,},
-	{P_ENCP_VIDEO_HAVON_END, 0x997,},
-	{P_ENCP_VIDEO_VAVON_BLINE, 0x2A,},
-	{P_ENCP_VIDEO_VAVON_ELINE, 0x4D9,},
+	{P_ENCP_VIDEO_MAX_PXCNT, 0x112F,},
+	{P_ENCP_VIDEO_MAX_LNCNT, 0x464,},
+	{P_ENCP_VIDEO_HAVON_BEGIN, 0x180,},
+	{P_ENCP_VIDEO_HAVON_END, 0x107F,},
+	{P_ENCP_VIDEO_VAVON_BLINE, 0x29,},
+	{P_ENCP_VIDEO_VAVON_ELINE, 0x460,},
 	{P_ENCP_VIDEO_HSO_BEGIN, 0x0,},
-	{P_ENCP_VIDEO_HSO_END, 0xC8,},
+	{P_ENCP_VIDEO_HSO_END, 0x58,},
 	{P_ENCP_VIDEO_VSO_BEGIN, 0x1E,},
 	{P_ENCP_VIDEO_VSO_END, 0x32,},
 	{P_ENCP_VIDEO_VSO_BLINE, 0x0,},
-	{P_ENCP_VIDEO_VSO_ELINE, 0x6,},
+	{P_ENCP_VIDEO_VSO_ELINE, 0x5,},
 
-	{P_ENCP_VIDEO_EN, 1,},
 	{P_ENCI_VIDEO_EN, 0},
-	{MREG_END_MARKER, 0}
-};
-
-static const struct reg_t tvregs_vesa_1600x1200p60hz[] = {
-
-	{P_ENCP_VIDEO_EN, 0,},
-	{P_ENCI_VIDEO_EN, 0,},
-
-	{P_ENCP_VIDEO_MODE, 0x4040,},
-	{P_ENCP_VIDEO_MODE_ADV, 0x18,},
-	{P_ENCP_VIDEO_MAX_PXCNT, 0x86F,},
-	{P_ENCP_VIDEO_MAX_LNCNT, 0x4E1,},
-	{P_ENCP_VIDEO_HAVON_BEGIN, 0x1F0,},
-	{P_ENCP_VIDEO_HAVON_END, 0x82F,},
-	{P_ENCP_VIDEO_VAVON_BLINE, 0x31,},
-	{P_ENCP_VIDEO_VAVON_ELINE, 0x4E0,},
-	{P_ENCP_VIDEO_HSO_BEGIN, 0x0,},
-	{P_ENCP_VIDEO_HSO_END, 0xC0,},
-	{P_ENCP_VIDEO_VSO_BEGIN, 0x1E,},
-	{P_ENCP_VIDEO_VSO_END, 0x32,},
-	{P_ENCP_VIDEO_VSO_BLINE, 0x0,},
-	{P_ENCP_VIDEO_VSO_ELINE, 0x3,},
-
-	{P_ENCP_VIDEO_EN, 1,},
-	{P_ENCI_VIDEO_EN, 0,},
-	{MREG_END_MARKER, 0}
-};
-
-static const struct reg_t tvregs_vesa_1600x900p60hz[] = {
-	{P_ENCP_VIDEO_EN, 0,},
-	{P_ENCI_VIDEO_EN, 0,},
-
-	{P_ENCP_VIDEO_MODE, 0x4040,},
-	{P_ENCP_VIDEO_MODE_ADV, 0x18,},
-	{P_ENCP_VIDEO_MAX_PXCNT, 0x707,},
-	{P_ENCP_VIDEO_MAX_LNCNT, 0x3E7,},
-	{P_ENCP_VIDEO_HAVON_BEGIN, 0xB0,},
-	{P_ENCP_VIDEO_HAVON_END, 0x6EF,},
-	{P_ENCP_VIDEO_VAVON_BLINE, 0x63,},
-	{P_ENCP_VIDEO_VAVON_ELINE, 0x3E6,},
-	{P_ENCP_VIDEO_HSO_BEGIN, 0x0,},
-	{P_ENCP_VIDEO_HSO_END, 0x50,},
-	{P_ENCP_VIDEO_VSO_BEGIN, 0x1E,},
-	{P_ENCP_VIDEO_VSO_END, 0x32,},
-	{P_ENCP_VIDEO_VSO_BLINE, 0x0,},
-	{P_ENCP_VIDEO_VSO_ELINE, 0x3,},
-
-	{P_ENCP_VIDEO_EN, 1,},
-	{P_ENCI_VIDEO_EN, 0,},
-	{MREG_END_MARKER, 0}
-};
-
-static const struct reg_t tvregs_vesa_1360x768p60hz[] = {
-	{P_ENCP_VIDEO_EN, 0,},
-	{P_ENCI_VIDEO_EN, 0,},
-
-	{P_ENCP_VIDEO_MODE, 0x4040,},
-	{P_ENCP_VIDEO_MODE_ADV, 0x18,},
-	{P_ENCP_VIDEO_MAX_PXCNT, 0x6FF,},
-	{P_ENCP_VIDEO_MAX_LNCNT, 0x31A,},
-	{P_ENCP_VIDEO_HAVON_BEGIN, 0x170,},
-	{P_ENCP_VIDEO_HAVON_END, 0x6BF,},
-	{P_ENCP_VIDEO_VAVON_BLINE, 0x18,},
-	{P_ENCP_VIDEO_VAVON_ELINE, 0x317,},
-	{P_ENCP_VIDEO_HSO_BEGIN, 0x0,},
-	{P_ENCP_VIDEO_HSO_END, 0x70,},
-	{P_ENCP_VIDEO_VSO_BEGIN, 0x1E,},
-	{P_ENCP_VIDEO_VSO_END, 0x32,},
-	{P_ENCP_VIDEO_VSO_BLINE, 0x0,},
-	{P_ENCP_VIDEO_VSO_ELINE, 0x6,},
-
-	{P_ENCP_VIDEO_EN, 1,},
-	{P_ENCI_VIDEO_EN, 0,},
-	{MREG_END_MARKER, 0}
-};
-
-
-static const struct reg_t tvregs_vesa_1280x800p60hz[] = {
-	{P_ENCP_VIDEO_EN, 0,},
-	{P_ENCI_VIDEO_EN, 0,},
-
-	{P_ENCP_VIDEO_MODE, 0x4040,},
-	{P_ENCP_VIDEO_MODE_ADV, 0x18,},
-	{P_ENCP_VIDEO_MAX_PXCNT, 0x59F,},
-	{P_ENCP_VIDEO_MAX_LNCNT, 0x336,},
-	{P_ENCP_VIDEO_HAVON_BEGIN, 0x70,},
-	{P_ENCP_VIDEO_HAVON_END, 0x56F,},
-	{P_ENCP_VIDEO_VAVON_BLINE, 0x14,},
-	{P_ENCP_VIDEO_VAVON_ELINE, 0x333,},
-	{P_ENCP_VIDEO_HSO_BEGIN, 0x0,},
-	{P_ENCP_VIDEO_HSO_END, 0x20,},
-	{P_ENCP_VIDEO_VSO_BEGIN, 0x1E,},
-	{P_ENCP_VIDEO_VSO_END, 0x32,},
-	{P_ENCP_VIDEO_VSO_BLINE, 0x0,},
-	{P_ENCP_VIDEO_VSO_ELINE, 0x6,},
-
-	{P_ENCP_VIDEO_EN, 1,},
-	{P_ENCI_VIDEO_EN, 0},
-	{MREG_END_MARKER, 0}
-};
-
-static const struct reg_t tvregs_vesa_480x320p_60hz[] = {
-	{P_ENCP_VIDEO_EN, 0,},
-	{P_ENCI_VIDEO_EN, 0,},
-
-	{P_ENCP_VIDEO_MODE, 0x4040,},
-	{P_ENCP_VIDEO_MODE_ADV, 0x18,},
-
-	{P_ENCP_VIDEO_MAX_PXCNT, 0x31F,},
-	{P_ENCP_VIDEO_MAX_LNCNT, 0x20C,},
-	{P_ENCP_VIDEO_HAVON_BEGIN, 0x64,},
-	{P_ENCP_VIDEO_HAVON_END, 0x243,},
-	{P_ENCP_VIDEO_VAVON_BLINE, 0xBD,},
-	{P_ENCP_VIDEO_VAVON_ELINE, 0x1FC,},
-	{P_ENCP_VIDEO_HSO_BEGIN, 0x0,},
-	{P_ENCP_VIDEO_HSO_END, 0x64,},
-	{P_ENCP_VIDEO_VSO_BEGIN, 0x1E,},
-	{P_ENCP_VIDEO_VSO_END, 0x32,},
-	{P_ENCP_VIDEO_VSO_BLINE, 0x0,},
-	{P_ENCP_VIDEO_VSO_ELINE, 0x8,},
-
-	{P_ENCP_VIDEO_EN, 1,},
-	{P_ENCI_VIDEO_EN, 0,},
-	{MREG_END_MARKER, 0}
-};
-
-static const struct reg_t tvregs_vesa_800x480p_60hz[] = {
-	{P_ENCP_VIDEO_EN, 0,},
-	{P_ENCI_VIDEO_EN, 0,},
-
-	{P_ENCP_VIDEO_MODE, 0x4040,},
-	{P_ENCP_VIDEO_MODE_ADV, 0x18,},
-	{P_ENCP_VIDEO_MAX_PXCNT, 0x39F,},
-	{P_ENCP_VIDEO_MAX_LNCNT, 0x20C,},
-	{P_ENCP_VIDEO_HAVON_BEGIN, 0x58,},
-	{P_ENCP_VIDEO_HAVON_END, 0x377,},
-	{P_ENCP_VIDEO_VAVON_BLINE, 0x20,},
-	{P_ENCP_VIDEO_VAVON_ELINE, 0x1FF,},
-	{P_ENCP_VIDEO_HSO_BEGIN, 0x0,},
-	{P_ENCP_VIDEO_HSO_END, 0x30,},
-	{P_ENCP_VIDEO_VSO_BEGIN, 0x1E,},
-	{P_ENCP_VIDEO_VSO_END, 0x32,},
-	{P_ENCP_VIDEO_VSO_BLINE, 0x0,},
-	{P_ENCP_VIDEO_VSO_ELINE, 0x3,},
-
-	{P_ENCP_VIDEO_EN, 1,},
-	{P_ENCI_VIDEO_EN, 0,},
-	{MREG_END_MARKER, 0}
-};
-
-static const struct reg_t tvregs_vesa_1280x480p_60hz[] = {
-	{P_ENCP_VIDEO_EN, 0,},
-	{P_ENCI_VIDEO_EN, 0,},
-
-	{P_ENCP_VIDEO_MODE, 0x4040,},
-	{P_ENCP_VIDEO_MODE_ADV, 0x18,},
-
-	{P_ENCP_VIDEO_MAX_PXCNT, 0x59F,},
-	{P_ENCP_VIDEO_MAX_LNCNT, 0x1F3,},
-	{P_ENCP_VIDEO_HAVON_BEGIN, 0x70,},
-	{P_ENCP_VIDEO_HAVON_END, 0x56F,},
-	{P_ENCP_VIDEO_VAVON_BLINE, 0x11,},
-	{P_ENCP_VIDEO_VAVON_ELINE, 0x1F0,},
-	{P_ENCP_VIDEO_HSO_BEGIN, 0x0,},
-	{P_ENCP_VIDEO_HSO_END, 0x20,},
-	{P_ENCP_VIDEO_VSO_BEGIN, 0x1E,},
-	{P_ENCP_VIDEO_VSO_END, 0x32,},
-	{P_ENCP_VIDEO_VSO_BLINE, 0x0,},
-	{P_ENCP_VIDEO_VSO_ELINE, 0x7,},
-
-	{P_ENCP_VIDEO_EN, 1,},
-	{P_ENCI_VIDEO_EN, 0,},
 	{MREG_END_MARKER, 0}
 };
 
@@ -1095,16 +761,21 @@ struct vic_tvregs_set {
 
 /* Using HDMI vic as index */
 static struct vic_tvregs_set tvregsTab[] = {
+	{HDMI_720x480i60_4x3, tvregs_480i},
 	{HDMI_720x480i60_16x9, tvregs_480i},
 	{HDMI_2880x480i60_16x9, tvregs_480i},
+	{HDMI_720x480p60_4x3, tvregs_480p},
 	{HDMI_720x480p60_16x9, tvregs_480p},
 	{HDMI_2880x240p60_16x9, tvregs_480p},
+	{HDMI_720x576i50_4x3, tvregs_576i},
 	{HDMI_720x576i50_16x9, tvregs_576i},
 	{HDMI_2880x576i50_16x9, tvregs_576i},
+	{HDMI_720x576p50_4x3, tvregs_576p},
 	{HDMI_720x576p50_16x9, tvregs_576p},
 	{HDMI_2880x576p50_16x9, tvregs_576p},
 	{HDMI_1280x720p60_16x9, tvregs_720p},
 	{HDMI_1920x1080i60_16x9, tvregs_1080i},
+	{HDMI_1920x1080p120_16x9, tvregs_1080p},
 	{HDMI_1920x1080p60_16x9, tvregs_1080p},
 	{HDMI_1920x1080p30_16x9, tvregs_1080p},
 	{HDMI_1280x720p50_16x9, tvregs_720p_50hz},
@@ -1126,27 +797,14 @@ static struct vic_tvregs_set tvregsTab[] = {
 	{HDMI_3840x2160p50_16x9, tvregs_4k2k_25hz},
 	{HDMI_3840x2160p60_16x9_Y420, tvregs_4k2k_30hz},
 	{HDMI_3840x2160p50_16x9_Y420, tvregs_4k2k_25hz},
-	{HDMIV_480x320p60hz, tvregs_vesa_480x320p_60hz},
-	{HDMIV_640x480p60hz, tvregs_vesa_640x480p60hz},
-	{HDMIV_800x480p60hz, tvregs_vesa_800x480p_60hz},
-	{HDMIV_800x600p60hz, tvregs_vesa_800x600p60hz},
-	{HDMIV_1024x600p60hz, tvregs_vesa_1024x600p60hz},
-	{HDMIV_1024x768p60hz, tvregs_vesa_1024x768p60hz},
-	{HDMIV_1280x480p60hz, tvregs_vesa_1280x480p_60hz},
-	{HDMIV_1280x800p60hz, tvregs_vesa_1280x800p60hz},
-	{HDMIV_1280x1024p60hz, tvregs_vesa_1280x1024p60hz},
-	{HDMIV_1360x768p60hz, tvregs_vesa_1360x768p60hz},
-	{HDMIV_1440x900p60hz, tvregs_vesa_1440x900p60hz},
 	{HDMIV_1440x2560p60hz, tvregs_vesa_1440x2560p60hz},
-	{HDMIV_1600x900p60hz, tvregs_vesa_1600x900p60hz},
-	{HDMIV_1600x1200p60hz, tvregs_vesa_1600x1200p60hz},
-	{HDMIV_1680x1050p60hz, tvregs_vesa_1680x1050p60hz},
-	{HDMIV_1920x1200p60hz, tvregs_vesa_1920x1200p60hz},
-	{HDMIV_2400x1200p90hz, tvregs_vesa_2400x1200p90hz},
-	{HDMIV_2560x1080p60hz, tvregs_vesa_2560x1080p60hz},
-	{HDMIV_2560x1440p60hz, tvregs_vesa_2560x1440p60hz},
-	{HDMIV_2560x1600p60hz, tvregs_vesa_2560x1600p60hz},
+	{HDMIV_2048x1080p24hz, tvregs_vesa_2048x1080p24hz},
+	{HDMIV_3840x1080p60hz, tvregs_vesa_3840x1080p60hz},
 	{HDMIV_3440x1440p60hz, tvregs_vesa_3440x1440p60hz},
+	{HDMIV_2400x1200p90hz, tvregs_vesa_2400x1200p90hz},
+	{HDMIV_1280x1024p60hz, tvregs_vesa_1280x1024p60hz},
+	{HDMIV_1680x1050p60hz, tvregs_vesa_1680x1050p60hz},
+	{HDMIV_1024x600p60hz, tvregs_vesa_1024x600p60hz},
 };
 
 static inline void setreg(const struct reg_t *r)

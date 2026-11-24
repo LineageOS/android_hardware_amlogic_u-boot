@@ -1,23 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * arch/arm/cpu/armv8/txl/firmware/scp_task/cec_tx_reg.h
+ * arch/arm/cpu/armv8/tm2/firmware/scp_task/cec_tx_reg.h
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #ifndef _CEC_TX_REG_H
 #define _CEC_TX_REG_H
@@ -25,8 +12,6 @@
 #ifndef CONFIG_CEC_OSD_NAME
 #define CONFIG_CEC_OSD_NAME "AML_TV"
 #endif
-
-#define CEC_VERSION "cec ver:2018/12/26"
 
 /* FOR AO_CECB */
 #define DWC_CECB_CTRL                0x00
@@ -153,6 +138,7 @@
 #define	CEC_OC_VENDOR_REMOTE_BUTTON_DOWN 			0x8A
 #define	CEC_OC_VENDOR_REMOTE_BUTTON_UP 				0x8B
 
+#if 0
 /*CEC UI MASK*/
 #define CEC_FUNC_MASK                        0
 #define ONE_TOUCH_PLAY_MASK                  1
@@ -223,6 +209,7 @@ void remote_cec_hw_reset(void);
 //void cec_give_device_power_status(void);
 extern void udelay(int i);
 int cec_power_on_check(void);
+#endif
 
 #endif  // _HDMI_RX_REG_H
 

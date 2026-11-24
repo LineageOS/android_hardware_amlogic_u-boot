@@ -1,23 +1,10 @@
-
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
+ * board/amlogic/gxl_p212_v1/firmware/timing.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #include <asm/arch/timing.h>
 #include <asm/arch/ddr_define.h>
@@ -415,7 +402,7 @@ ddr_timing_t __ddr_timming[] = {
 		.cfg_ddr_cwl			= (6),
 		.cfg_ddr_al				= (0),
 		.cfg_ddr_exsr			= (112),
-		.cfg_ddr_dqs			= 9,//9,// (4),//rank0 rank1 turn aroud time jiaxing modify should big for 2rank lpddr3
+		.cfg_ddr_dqs			= 9,//9,// (4),//rank0 rank1 turn around time jiaxing modify should big for 2rank lpddr3
 		.cfg_ddr_cksre			= 12,// (12),//pctl need 2?
 		.cfg_ddr_cksrx			= 12,// (12),//pctl need 2?
 		.cfg_ddr_zqcs			= (100),
@@ -551,7 +538,7 @@ ddr_set_t __ddr_setting = {
 	.t_pub_zq3pr			= 0x1dd1d,   //PUB ZQ3PR
 
 /* 2layer board
-	.t_pub_zq0pr			= 0x00007759,   //PUB ZQ0PR, 0x5aa59,0x59959,  0x58859,  //99drriver s912 ddr4 maybe 950m is bad
+	.t_pub_zq0pr			= 0x00007759,   //PUB ZQ0PR, 0x5aa59,0x59959,  0x58859,  //99driver s912 ddr4 maybe 950m is bad
 	.t_pub_zq1pr			= 0x0006fc5d,   //PUB ZQ1PR//0x8fc5d, 0x4f95d,
 	.t_pub_zq2pr			= 0x0006fc5d,   //PUB ZQ2PR//0x3fc5d, 0x4f95d,
 */
@@ -617,7 +604,7 @@ ddr_set_t __ddr_setting = {
 #else // ddr3 and auto
 //4layer ddr3
 	.t_pub_acbdlr0			= 0,
-	.t_pub_aclcdlr			= 0,//0x18,   ///1t  ,if 2t can add some value
+	.t_pub_aclcdlr			= 0x30,//0x18,   ///1t  ,if 2t can add some value
 	.t_pub_acbdlr3			= 0,//0xa,  //cs
 #endif
 	.t_pub_soc_vref_dram_vref =((((CONFIG_SOC_VREF<45)?(0):((((CONFIG_SOC_VREF*1000-44070)/698)>0X3F)?(0X3F):(((CONFIG_SOC_VREF*1000-44070)/698))))<<8)|(

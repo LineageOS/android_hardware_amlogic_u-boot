@@ -1,23 +1,14 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
  * drivers/display/lcd/aml_lcd_unifykey.h
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
-*/
+ */
 
 #ifndef __AML_LCD_UNIFYKEY_H__
 #define __AML_LCD_UNIFYKEY_H__
+#include <amlogic/aml_lcd_tcon_data.h>
 
 #define LCD_UKEY_RETRY_CNT_MAX   5
 
@@ -38,23 +29,24 @@
 struct aml_lcd_unifykey_header_s {
 	unsigned int crc32;
 	unsigned short data_len;
-	unsigned short version;
-	unsigned short reserved;
+	unsigned char version;
+	unsigned char block_next_flag;
+	unsigned short block_cur_size;
 };
 
 /* ********************************
  * lcd
  * ********************************* */
 /* V1: 265 */
-/* V2: 319 */
-#define LCD_UKEY_LCD_SIZE          319
+/* V2: 424 */
+#define LCD_UKEY_LCD_SIZE          700 //265+424
 
 /* header (10Byte) */
 /* LCD_UKEY_HEAD_SIZE */
 /* basic (36Byte) */
 #define LCD_UKEY_MODEL_NAME        (LCD_UKEY_HEAD_SIZE + 0)
 #define LCD_UKEY_INTERFACE         (LCD_UKEY_MODEL_NAME + 30)
-#define LCD_UKEY_LCD_BITS          (LCD_UKEY_MODEL_NAME + 31)
+#define LCD_UKEY_LCD_BITS_CFMT     (LCD_UKEY_MODEL_NAME + 31)
 #define LCD_UKEY_SCREEN_WIDTH      (LCD_UKEY_MODEL_NAME + 32)
 #define LCD_UKEY_SCREEN_HEIGHT     (LCD_UKEY_MODEL_NAME + 34)
 /* timing (18Byte) */
@@ -62,12 +54,12 @@ struct aml_lcd_unifykey_header_s {
 #define LCD_UKEY_V_ACTIVE          (LCD_UKEY_MODEL_NAME + 38)
 #define LCD_UKEY_H_PERIOD          (LCD_UKEY_MODEL_NAME + 40)
 #define LCD_UKEY_V_PERIOD          (LCD_UKEY_MODEL_NAME + 42)
-#define LCD_UKEY_HS_WIDTH          (LCD_UKEY_MODEL_NAME + 44)
+#define LCD_UKEY_HS_WIDTH_POL      (LCD_UKEY_MODEL_NAME + 44)
 #define LCD_UKEY_HS_BP             (LCD_UKEY_MODEL_NAME + 46)
-#define LCD_UKEY_HS_POL            (LCD_UKEY_MODEL_NAME + 48)
-#define LCD_UKEY_VS_WIDTH          (LCD_UKEY_MODEL_NAME + 49)
+#define LCD_UKEY_PRE_DE_H          (LCD_UKEY_MODEL_NAME + 48)
+#define LCD_UKEY_VS_WIDTH_POL      (LCD_UKEY_MODEL_NAME + 49)
 #define LCD_UKEY_VS_BP             (LCD_UKEY_MODEL_NAME + 51)
-#define LCD_UKEY_VS_POL            (LCD_UKEY_MODEL_NAME + 53)
+#define LCD_UKEY_PRE_DE_V          (LCD_UKEY_MODEL_NAME + 53)
 /* customer (31Byte) */
 #define LCD_UKEY_FR_ADJ_TYPE       (LCD_UKEY_MODEL_NAME + 54)/* +36+18 byte */
 #define LCD_UKEY_SS_LEVEL          (LCD_UKEY_MODEL_NAME + 55)
@@ -79,8 +71,15 @@ struct aml_lcd_unifykey_header_s {
 #define LCD_UKEY_V_PERIOD_MAX      (LCD_UKEY_MODEL_NAME + 67)
 #define LCD_UKEY_PCLK_MIN          (LCD_UKEY_MODEL_NAME + 69)
 #define LCD_UKEY_PCLK_MAX          (LCD_UKEY_MODEL_NAME + 73)
-#define LCD_UKEY_CUST_VAL_8        (LCD_UKEY_MODEL_NAME + 77)
-#define LCD_UKEY_CUST_VAL_9        (LCD_UKEY_MODEL_NAME + 81)
+#define LCD_UKEY_VLOCK_VAL_0       (LCD_UKEY_MODEL_NAME + 77)
+#define LCD_UKEY_VLOCK_VAL_1       (LCD_UKEY_MODEL_NAME + 78)
+#define LCD_UKEY_VLOCK_VAL_2       (LCD_UKEY_MODEL_NAME + 79)
+#define LCD_UKEY_VLOCK_VAL_3       (LCD_UKEY_MODEL_NAME + 80)
+#define LCD_UKEY_CUST_PINMUX       (LCD_UKEY_MODEL_NAME + 81)
+#define LCD_UKEY_FR_AUTO_CUS       (LCD_UKEY_MODEL_NAME + 82)
+#define LCD_UKEY_FRAME_RATE_MIN    (LCD_UKEY_MODEL_NAME + 83)
+#define LCD_UKEY_FRAME_RATE_MAX    (LCD_UKEY_MODEL_NAME + 84)
+
 /* interface (20Byte) */
 #define LCD_UKEY_IF_ATTR_0         (LCD_UKEY_MODEL_NAME + 85)/* +36+18+31 byte */
 #define LCD_UKEY_IF_ATTR_1         (LCD_UKEY_MODEL_NAME + 87)
@@ -92,55 +91,60 @@ struct aml_lcd_unifykey_header_s {
 #define LCD_UKEY_IF_ATTR_7         (LCD_UKEY_MODEL_NAME + 99)
 #define LCD_UKEY_IF_ATTR_8         (LCD_UKEY_MODEL_NAME + 101)
 #define LCD_UKEY_IF_ATTR_9         (LCD_UKEY_MODEL_NAME + 103)
-/* ctrl (44Byte) */ /* V2 */
-#define LCD_UKEY_CTRL_FLAG         (LCD_UKEY_MODEL_NAME + 105)/* +36+18+31+20 byte */
-#define LCD_UKEY_CTRL_ATTR_0       (LCD_UKEY_MODEL_NAME + 109)
-#define LCD_UKEY_CTRL_ATTR_1       (LCD_UKEY_MODEL_NAME + 111)
-#define LCD_UKEY_CTRL_ATTR_2       (LCD_UKEY_MODEL_NAME + 113)
-#define LCD_UKEY_CTRL_ATTR_3       (LCD_UKEY_MODEL_NAME + 115)
-#define LCD_UKEY_CTRL_ATTR_4       (LCD_UKEY_MODEL_NAME + 117)
-#define LCD_UKEY_CTRL_ATTR_5       (LCD_UKEY_MODEL_NAME + 119)
-#define LCD_UKEY_CTRL_ATTR_6       (LCD_UKEY_MODEL_NAME + 121)
-#define LCD_UKEY_CTRL_ATTR_7       (LCD_UKEY_MODEL_NAME + 123)
-#define LCD_UKEY_CTRL_ATTR_8       (LCD_UKEY_MODEL_NAME + 125)
-#define LCD_UKEY_CTRL_ATTR_9       (LCD_UKEY_MODEL_NAME + 127)
-#define LCD_UKEY_CTRL_ATTR_10      (LCD_UKEY_MODEL_NAME + 129)
-#define LCD_UKEY_CTRL_ATTR_11      (LCD_UKEY_MODEL_NAME + 131)
-#define LCD_UKEY_CTRL_ATTR_12      (LCD_UKEY_MODEL_NAME + 133)
-#define LCD_UKEY_CTRL_ATTR_13      (LCD_UKEY_MODEL_NAME + 135)
-#define LCD_UKEY_CTRL_ATTR_14      (LCD_UKEY_MODEL_NAME + 137)
-#define LCD_UKEY_CTRL_ATTR_15      (LCD_UKEY_MODEL_NAME + 139)
-#define LCD_UKEY_CTRL_ATTR_16      (LCD_UKEY_MODEL_NAME + 141)
-#define LCD_UKEY_CTRL_ATTR_17      (LCD_UKEY_MODEL_NAME + 143)
-#define LCD_UKEY_CTRL_ATTR_18      (LCD_UKEY_MODEL_NAME + 145)
-#define LCD_UKEY_CTRL_ATTR_19      (LCD_UKEY_MODEL_NAME + 147)
-/* phy (10Byte) */ /* V2 */
-#define LCD_UKEY_PHY_ATTR_0        (LCD_UKEY_MODEL_NAME + 149)/* +36+18+31+20+44 byte */
-#define LCD_UKEY_PHY_ATTR_1        (LCD_UKEY_MODEL_NAME + 150)
-#define LCD_UKEY_PHY_ATTR_2        (LCD_UKEY_MODEL_NAME + 151)
-#define LCD_UKEY_PHY_ATTR_3        (LCD_UKEY_MODEL_NAME + 152)
-#define LCD_UKEY_PHY_ATTR_4        (LCD_UKEY_MODEL_NAME + 153)
-#define LCD_UKEY_PHY_ATTR_5        (LCD_UKEY_MODEL_NAME + 154)
-#define LCD_UKEY_PHY_ATTR_6        (LCD_UKEY_MODEL_NAME + 155)
-#define LCD_UKEY_PHY_ATTR_7        (LCD_UKEY_MODEL_NAME + 156)
-#define LCD_UKEY_PHY_ATTR_8        (LCD_UKEY_MODEL_NAME + 157)
-#define LCD_UKEY_PHY_ATTR_9        (LCD_UKEY_MODEL_NAME + 158)
 
-#define LCD_UKEY_DATA_LEN_V1        (LCD_UKEY_MODEL_NAME + 105)
-#define LCD_UKEY_DATA_LEN_V2        (LCD_UKEY_MODEL_NAME + 159)
+/* version 1 */
+#define LCD_UKEY_DATA_LEN_V1       (LCD_UKEY_MODEL_NAME + 105)
+
 /* power (5Byte * n) */
 /* v1/v2  p + offsite*/
 /* 10+36+18+31+20 byte */
 /* 10+36+18+31+20+44+10 byte */
+#define LCD_UKEY_PWR_STEP          (LCD_UKEY_MODEL_NAME + 105)
 #define LCD_UKEY_PWR_TYPE          (0)
 #define LCD_UKEY_PWR_INDEX         (1)
 #define LCD_UKEY_PWR_VAL           (2)
 #define LCD_UKEY_PWR_DELAY         (3)
 
+/* version 2 */
+#define LCD_UKEY_DATA_LEN_V2        424
+
+/* header (10Byte) */
+/* LCD_UKEY_HEAD_SIZE */
+/* phy (356Byte) */
+#define LCD_UKEY_PHY_ATTR_FLAG          (LCD_UKEY_HEAD_SIZE + 0)
+#define LCD_UKEY_PHY_ATTR_0             (LCD_UKEY_HEAD_SIZE + 4)
+#define LCD_UKEY_PHY_ATTR_1             (LCD_UKEY_HEAD_SIZE + 6)
+#define LCD_UKEY_PHY_ATTR_2             (LCD_UKEY_HEAD_SIZE + 8)
+#define LCD_UKEY_PHY_ATTR_3             (LCD_UKEY_HEAD_SIZE + 10)
+#define LCD_UKEY_PHY_ATTR_4             (LCD_UKEY_HEAD_SIZE + 12)
+#define LCD_UKEY_PHY_ATTR_5             (LCD_UKEY_HEAD_SIZE + 14)
+#define LCD_UKEY_PHY_ATTR_6             (LCD_UKEY_HEAD_SIZE + 16)
+#define LCD_UKEY_PHY_ATTR_7             (LCD_UKEY_HEAD_SIZE + 18)
+#define LCD_UKEY_PHY_ATTR_8             (LCD_UKEY_HEAD_SIZE + 20)
+#define LCD_UKEY_PHY_ATTR_9             (LCD_UKEY_HEAD_SIZE + 22)
+#define LCD_UKEY_PHY_ATTR_10            (LCD_UKEY_HEAD_SIZE + 24)
+#define LCD_UKEY_PHY_ATTR_11            (LCD_UKEY_HEAD_SIZE + 26)
+#define LCD_UKEY_PHY_LANE_CTRL          (LCD_UKEY_HEAD_SIZE + 28)//64*4
+#define LCD_UKEY_PHY_LANE_PN_SWAP       (LCD_UKEY_HEAD_SIZE + 284)//8
+#define LCD_UKEY_PHY_LANE_SWAP          (LCD_UKEY_HEAD_SIZE + 292)//64
+/* custom ctrl (76Byte) */
+#define LCD_UKEY_CUS_CTRL_ATTR_FLAG     (LCD_UKEY_HEAD_SIZE + 356)
+#define LCD_UKEY_CUS_CTRL_ATTR_0        (LCD_UKEY_HEAD_SIZE + 360)
+#define LCD_UKEY_CUS_CTRL_ATTR_0_PARM0  (LCD_UKEY_HEAD_SIZE + 362)
+#define LCD_UKEY_CUS_CTRL_ATTR_0_PARM1  (LCD_UKEY_HEAD_SIZE + 364)
+#define LCD_UKEY_CUS_CTRL_ATTR_0_PARM2  (LCD_UKEY_HEAD_SIZE + 366)
+#define LCD_UKEY_CUS_CTRL_ATTR_0_PARM3  (LCD_UKEY_HEAD_SIZE + 368)
+#define LCD_UKEY_CUS_CTRL_ATTR_0_PARM4  (LCD_UKEY_HEAD_SIZE + 370)
+#define LCD_UKEY_CUS_CTRL_ATTR_0_PARM5  (LCD_UKEY_HEAD_SIZE + 372)
+#define LCD_UKEY_CUS_CTRL_ATTR_0_PARM6  (LCD_UKEY_HEAD_SIZE + 374)
+#define LCD_UKEY_CUS_CTRL_ATTR_0_PARM7  (LCD_UKEY_HEAD_SIZE + 376)
+#define LCD_UKEY_CUS_CTRL_END           (LCD_UKEY_HEAD_SIZE + 424)
+//#define LCD_UKEY_CUS_CTRL_END           (LCD_UKEY_HEAD_SIZE + 432)
+
 /* ********************************
  * lcd extern
  * ********************************* */
-#define LCD_UKEY_LCD_EXT_SIZE       550
+#define LCD_UKEY_LCD_EXT_SIZE       3150
 
 /* header (10Byte) */
 /* LCD_UKEY_HEAD_SIZE */
@@ -237,25 +241,78 @@ struct aml_lcd_unifykey_header_s {
 #define LCD_UKEY_TCON_SIZE          4096
 #define LCD_UKEY_TCON_SIZE_NEW      24000
 
+#define LCD_UKEY_TCON_SPI_SIZE      1552  /* 16+48*32 */
+
+#define LCD_UKEY_TCON_SPI_HEAD_SIZE               16
+#define LCD_UKEY_TCON_SPI_HEAD_CRC32              4
+#define LCD_UKEY_TCON_SPI_HEAD_DATA_LEN           4
+#define LCD_UKEY_TCON_SPI_HEAD_VERSION            2
+#define LCD_UKEY_TCON_SPI_HEAD_DATA_LOAD_LEVEL    2
+#define LCD_UKEY_TCON_SPI_HEAD_BLOCK_CNT          2
+
+#define LCD_UKEY_TCON_SPI_BLOCK_CNT_MAX           32
+
+struct aml_lcd_tcon_spi_unifykey_header_s {
+	unsigned int crc32;
+	unsigned int data_size;
+	unsigned short version;
+	unsigned short load_level;
+	unsigned short reserved;
+	unsigned short block_cnt;
+};
+
+/* ********************************
+ * lcd optical
+ * *********************************
+ */
+#define LCD_UKEY_OPTICAL_SIZE              102 /*10 + 52 + 40*/
+
+/* header (10Byte) */
+/* LCD_UKEY_HEAD_SIZE */
+/* attr (52Byte) */
+#define LCD_UKEY_OPT_HDR_SUPPORT           (LCD_UKEY_HEAD_SIZE + 0)
+#define LCD_UKEY_OPT_FEATURES              (LCD_UKEY_OPT_HDR_SUPPORT + 4)
+#define LCD_UKEY_OPT_PRI_R_X               (LCD_UKEY_OPT_HDR_SUPPORT + 8)
+#define LCD_UKEY_OPT_PRI_R_Y               (LCD_UKEY_OPT_HDR_SUPPORT + 12)
+#define LCD_UKEY_OPT_PRI_G_X               (LCD_UKEY_OPT_HDR_SUPPORT + 16)
+#define LCD_UKEY_OPT_PRI_G_Y               (LCD_UKEY_OPT_HDR_SUPPORT + 20)
+#define LCD_UKEY_OPT_PRI_B_X               (LCD_UKEY_OPT_HDR_SUPPORT + 24)
+#define LCD_UKEY_OPT_PRI_B_Y               (LCD_UKEY_OPT_HDR_SUPPORT + 28)
+#define LCD_UKEY_OPT_WHITE_X               (LCD_UKEY_OPT_HDR_SUPPORT + 32)
+#define LCD_UKEY_OPT_WHITE_Y               (LCD_UKEY_OPT_HDR_SUPPORT + 36)
+#define LCD_UKEY_OPT_LUMA_MAX              (LCD_UKEY_OPT_HDR_SUPPORT + 40)
+#define LCD_UKEY_OPT_LUMA_MIN              (LCD_UKEY_OPT_HDR_SUPPORT + 44)
+#define LCD_UKEY_OPT_LUMA_AVG              (LCD_UKEY_OPT_HDR_SUPPORT + 48)
+/* adv (40Byte) */
+#define LCD_UKEY_OPT_ADV_VAL0              (LCD_UKEY_OPT_HDR_SUPPORT + 52)
+#define LCD_UKEY_OPT_ADV_VAL1              (LCD_UKEY_OPT_HDR_SUPPORT + 56)
+#define LCD_UKEY_OPT_ADV_VAL2              (LCD_UKEY_OPT_HDR_SUPPORT + 60)
+#define LCD_UKEY_OPT_ADV_VAL3              (LCD_UKEY_OPT_HDR_SUPPORT + 64)
+#define LCD_UKEY_OPT_ADV_VAL4              (LCD_UKEY_OPT_HDR_SUPPORT + 68)
+#define LCD_UKEY_OPT_ADV_VAL5              (LCD_UKEY_OPT_HDR_SUPPORT + 72)
+#define LCD_UKEY_OPT_ADV_VAL6              (LCD_UKEY_OPT_HDR_SUPPORT + 76)
+#define LCD_UKEY_OPT_ADV_VAL7              (LCD_UKEY_OPT_HDR_SUPPORT + 80)
+#define LCD_UKEY_OPT_ADV_VAL8              (LCD_UKEY_OPT_HDR_SUPPORT + 84)
+#define LCD_UKEY_OPT_ADV_VAL9              (LCD_UKEY_OPT_HDR_SUPPORT + 88)
 
 /* ********************************
  * debug flag
  * ********************************* */
-#define LCD_UKEY_DEBUG_NORMAL          (1 << 0)
-#define LCD_UKEY_DEBUG_TCON            (1 << 1)
+#define LCD_UKEY_DEBUG_TCON_LEN_MASK   (0xffffff)
+#define LCD_UKEY_DEBUG_NORMAL          (1 << 24)
+#define LCD_UKEY_DEBUG_TCON            (1 << 25)
 
 /* ********************************
  * API
  * ********************************* */
-extern int aml_lcd_unifykey_len_check(int key_len, int len);
-extern int aml_lcd_unifykey_header_check(unsigned char *buf, struct aml_lcd_unifykey_header_s *header);
-extern int aml_lcd_unifykey_check(const char *key_name);
-extern int aml_lcd_unifykey_get(const char *key_name, unsigned char *buf, int *len);
-extern int aml_lcd_unifykey_check_no_header(const char *key_name);
-extern int aml_lcd_unifykey_get_no_header(const char *key_name, unsigned char *buf, int *len);
-
-extern void aml_lcd_unifykey_test(void);
-extern void aml_lcd_unifykey_tcon_test(int n);
-extern void aml_lcd_unifykey_dump(int flag);
+int aml_lcd_unifykey_len_check(int key_len, int len);
+int aml_lcd_unifykey_check_exist(const char *key_name);
+int aml_lcd_unifykey_check(const char *key_name);
+int aml_lcd_unifykey_get_size(const char *key_name, int *len);
+int aml_lcd_unifykey_get(const char *key_name, unsigned char *buf, int len);
+int aml_lcd_unifykey_get_tcon(const char *key_name, unsigned char *buf, int len);
+int aml_lcd_unifykey_get_no_header(const char *key_name, unsigned char *buf, int len);
+int aml_lcd_unifykey_write(const char *key_name, unsigned char *buf, int len);
+void aml_lcd_unifykey_dump(unsigned int flag);
 
 #endif

@@ -16,6 +16,14 @@
 #ifndef _AML_LCD_PHY_CONFIG_H
 #define _AML_LCD_PHY_CONFIG_H
 
+struct lcd_phy_ctrl_s {
+	void (*phy_set_lvds)(struct lcd_config_s *pconf, int status);
+	void (*phy_set_vx1)(struct lcd_config_s *pconf, int status);
+	void (*phy_set_mlvds)(struct lcd_config_s *pconf, int status);
+	void (*phy_set_p2p)(struct lcd_config_s *pconf, int status);
+	void (*phy_set_mipi)(struct lcd_config_s *pconf, int status);
+};
+
 /* -------------------------- */
 /* lvsd phy parameters define */
 /* -------------------------- */
@@ -63,24 +71,36 @@
 #define DSI_LANE_COUNT_4        (DSI_LANE_CLK | DSI_LANE_0 |\
 					DSI_LANE_1 | DSI_LANE_2 | DSI_LANE_3)
 
+#define DSI_LANE_0_G12A         0x10 //(1 << 4)
+#define DSI_LANE_CLK_G12A       0x08 //(1 << 3)
+#define DSI_LANE_1_G12A         0x04 //(1 << 2)
+#define DSI_LANE_2_G12A         0x02 //(1 << 1)
+#define DSI_LANE_3_G12A         0x01 //(1 << 0)
+#define DSI_LANE_COUNT_1_G12A   (DSI_LANE_CLK_G12A | DSI_LANE_0_G12A)
+#define DSI_LANE_COUNT_2_G12A   (DSI_LANE_CLK_G12A | DSI_LANE_0_G12A | DSI_LANE_1_G12A)
+#define DSI_LANE_COUNT_3_G12A   (DSI_LANE_CLK_G12A | DSI_LANE_0_G12A |\
+					DSI_LANE_1_G12A | DSI_LANE_2_G12A)
+#define DSI_LANE_COUNT_4_G12A   (DSI_LANE_CLK_G12A | DSI_LANE_0_G12A |\
+					DSI_LANE_1_G12A | DSI_LANE_2_G12A | DSI_LANE_3_G12A)
+static unsigned int lvds_vx1_p2p_phy_ch_tl1 = 0x00020002;
 static unsigned int lvds_vx1_p2p_phy_preem_tl1[] = {
-	0x06020602,
-	0x26022602,
-	0x46024602,
-	0x66026602,
-	0x86028602,
-	0xa602a602,
-	0xf602f602,
+	0x06,
+	0x26,
+	0x46,
+	0x66,
+	0x86,
+	0xa6,
+	0xf6,
 };
 
+static unsigned int p2p_low_common_phy_ch_tl1 = 0x000b000b;
 static unsigned int p2p_low_common_phy_preem_tl1[] = {
-	0x070b070b,
-	0x170b170b,
-	0x370b370b,
-	0x770b770b,
-	0xf70bf70b,
-	0xff0bff0b,
+	0x07,
+	0x17,
+	0x37,
+	0x77,
+	0xf7,
+	0xff,
 };
-
 #endif
 

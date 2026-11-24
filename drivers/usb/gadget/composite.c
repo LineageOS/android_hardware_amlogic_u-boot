@@ -233,9 +233,6 @@ static int config_desc(struct usb_composite_dev *cdev, unsigned w_value)
 		if (speed == USB_SPEED_HIGH) {
 			if (!c->highspeed)
 				continue;
-		} else {
-			if (!c->fullspeed)
-				continue;
 		}
 		if (w_value == 0)
 			return config_buf(c, speed, cdev->req->buf, type);
@@ -761,9 +758,7 @@ composite_setup(struct usb_gadget *gadget, const struct usb_ctrlrequest *ctrl)
 				value = min(w_length, (u16) value);
 			break;
 		case USB_DT_DEBUG:
-			//USB_DT_DEBUG is used for nothing, and the command also can be ignored.
 			value = 4;
-			memcpy(req->buf, "1234", value); //only for init
 			break;
 		default:
 			goto unknown;

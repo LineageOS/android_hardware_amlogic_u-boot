@@ -111,6 +111,7 @@
 #define OCR_ACCESS_MODE		0x60000000
 
 #define SECURE_ERASE		0x80000000
+#define NORMAL_ERASE		0x00000000
 
 #define MMC_STATUS_MASK		(~0x0206BF7F)
 #define MMC_STATUS_SWITCH_ERROR	(1 << 7)
@@ -169,6 +170,8 @@
 #define EXT_CSD_WR_REL_SET		167	/* R/W */
 #define EXT_CSD_RPMB_MULT		168	/* RO */
 #define EXT_CSD_USER_WP             171 /* R/W */
+#define EXT_CSD_BOOT_WP             173 /* R/W/C_P */
+#define EXT_CSD_BOOT_WP_STATUS      174 /* R */
 #define EXT_CSD_ERASE_GROUP_DEF		175	/* R/W */
 #define EXT_CSD_BOOT_BUS_WIDTH		177
 #define EXT_CSD_PART_CONF		179	/* R/W */
@@ -308,9 +311,48 @@
 #define MMC_HIGH_DDR_MAX_DTR	52000000
 #define MMC_HS200_MAX_DTR	200000000
 
+#define     MMC_KEY_SIZE                    (256*1024)
+#define     EMMC_KEY_DEV                    (1)
+
 //#define MMC_CMD23
 //#define MMC_HS200_MODE
 //#define MMC_HS400_MODE
+
+struct hs400_para {
+	unsigned int delay1;
+	unsigned int delay2;
+	unsigned int intf3;
+	unsigned int flag;
+};
+
+struct hs200_para {
+	unsigned int adjust;
+};
+
+struct hs_para {
+	unsigned int adjust;
+};
+
+struct tuning_para {
+	uint8_t chip_id[16];
+	unsigned int magic;
+	unsigned int vddee;
+	struct hs400_para hs4[7];
+	struct hs200_para hs2;
+	struct hs_para hs;
+	unsigned int version;
+	unsigned int bus_Mode;
+	unsigned int update;
+	int temperature;
+	long long checksum;
+};
+
+/* flag is "AML" */
+#define TUNED_FLAG            0x004C4D41
+/* version is "V2" */
+#define TUNED_VERSION         0x00003256
+/* magic is 0x00487e44 */
+#define TUNED_MAGIC           0x00487e44
 
 struct mmc_cid {
 	unsigned long psn;
@@ -407,6 +449,7 @@ struct mmc {
 	ushort rca;
 	char part_config;
 	char part_num;
+	char key_stamp;
 	uint tran_speed;
 	u8 part_support;
 	u8 part_attr;
@@ -431,6 +474,7 @@ struct mmc {
 	unsigned char calout[20][20];
 	int refix;
 	int fixdiv;
+	int save_para;
 	uint hc_wp_grp_size;	/* in 512-byte sectors */
 };
 struct mmc_hwpart_conf {
@@ -452,6 +496,12 @@ enum mmc_hwpart_conf_mode {
 	MMC_HWPART_CONF_CHECK,
 	MMC_HWPART_CONF_SET,
 	MMC_HWPART_CONF_COMPLETE,
+};
+
+struct aml_key_info {
+	u64 checksum;
+	u32 stamp;
+	u32 magic;
 };
 
 int emmc_eyetest_log(struct mmc *mmc, u32 line);

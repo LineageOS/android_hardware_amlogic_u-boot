@@ -46,7 +46,8 @@ struct lmb;
 
 #if defined(CONFIG_FIT)
 #include <hash.h>
-#include <libfdt.h>
+//#include <libfdt.h>
+#include "libfdt.h"
 #include <fdt_support.h>
 # ifdef CONFIG_SPL_BUILD
 #  ifdef CONFIG_SPL_CRC32_SUPPORT
@@ -152,6 +153,7 @@ struct lmb;
 #define IH_OS_INTEGRITY		21	/* INTEGRITY	*/
 #define IH_OS_OSE		22	/* OSE		*/
 #define IH_OS_PLAN9		23	/* Plan 9	*/
+#define IH_OS_ZIRCON		24	/* Zircon	*/
 
 /*
  * CPU Architecture Codes (supported by Linux)
@@ -441,6 +443,7 @@ int boot_get_setup(bootm_headers_t *images, uint8_t arch, ulong *setup_start,
 #endif
 #define IMAGE_FORMAT_FIT	0x02	/* new, libfdt based format */
 #define IMAGE_FORMAT_ANDROID	0x03	/* Android boot image */
+#define IMAGE_FORMAT_ZIRCON	0x04	/* Zircon boot image */
 
 ulong genimg_get_kernel_addr_fit(char * const img_addr,
 			         const char **fit_uname_config,
@@ -723,6 +726,8 @@ int bootz_setup(ulong image, ulong *start, ulong *end);
 #define FIT_VALUE_PROP		"value"
 #define FIT_IGNORE_PROP		"uboot-ignore"
 #define FIT_SIG_NODENAME	"signature"
+#define FIT_KEY_REQUIRED	"required"
+#define FIT_KEY_HINT		"key-name-hint"
 
 /* image node */
 #define FIT_DATA_PROP		"data"
@@ -1072,17 +1077,29 @@ static inline int fit_image_check_target_arch(const void *fdt, int node)
 #endif /* CONFIG_FIT */
 
 #if defined(CONFIG_ANDROID_BOOT_IMAGE)
-struct andr_img_hdr;
-int android_image_check_header(const struct andr_img_hdr *hdr);
-int android_image_get_kernel(const struct andr_img_hdr *hdr, int verify,
-			     ulong *os_data, ulong *os_len);
-int android_image_get_ramdisk(const struct andr_img_hdr *hdr,
-			      ulong *rd_data, ulong *rd_len);
-ulong android_image_get_end(const struct andr_img_hdr *hdr);
-ulong android_image_get_kload(const struct andr_img_hdr *hdr);
-ulong android_image_get_comp(const struct andr_img_hdr *hdr);
-int android_image_need_move(ulong *img_addr,const struct andr_img_hdr *hdr);
+#include <android_image.h>
+int android_image_check_header(const boot_img_hdr_t *hdr);
+int android_image_get_kernel(const  boot_img_hdr_t *hdr,int verify,ulong *os_data, ulong *os_len);
+int android_image_get_ramdisk(const boot_img_hdr_t *hdr,ulong *rd_data, ulong *rd_len);
+ulong android_image_get_end(const boot_img_hdr_t *hdr);
+ulong android_image_get_kload(const boot_img_hdr_t *hdr);
+ulong android_image_get_comp(const boot_img_hdr_t *hdr);
+int android_image_need_move(ulong *img_addr,const boot_img_hdr_t *hdr);
+int is_android_r_image(void *img_addr);
+/*android R*/
+int android_image_get_ramdisk_v3(const boot_img_hdr_v3_t *hdr, ulong *rd_data, ulong *rd_len);
+int vendor_boot_image_check_header(const vendor_boot_img_hdr_t * hdr);
 
 #endif /* CONFIG_ANDROID_BOOT_IMAGE */
+
+#if defined(CONFIG_ZIRCON_BOOT_IMAGE)
+struct andr_img_hdr;
+int zircon_image_check_header(const void *hdr);
+int zircon_image_get_kernel(const void* hdr, int verify,
+			     ulong *os_data, ulong *os_len);
+ulong zircon_image_get_end(const void *hdr);
+ulong zircon_image_get_kload(const void *hdr);
+ulong zircon_image_get_comp(const void *hdr);
+#endif /* CONFIG_ZIRCON_BOOT_IMAGE */
 
 #endif	/* __IMAGE_H__ */

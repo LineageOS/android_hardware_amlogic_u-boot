@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * drivers/usb/gadget/v2_burning/v2_sdc_burn/optimus_sdc_burn_i.h
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #ifndef __OPTIMUS_SDC_BURN_I_H__
 #define __OPTIMUS_SDC_BURN_I_H__
@@ -42,12 +30,14 @@ typedef struct _customPara{
     int         eraseFlash;
     int         rebootAfterBurn;
     int         keyOverwrite;
+    int         eraseDdrPara;
     struct{
         unsigned eraseBootloader    : 1;
         unsigned eraseFlash         : 1;
         unsigned rebootAfterBurn    : 1;
         unsigned keyOverwrite       : 1;
-        unsigned resev              : 32 - 4;
+        unsigned eraseDdrPara       : 1;
+        unsigned resev              : 32 - 5;
     }bitsMap;
 }CustomPara_t;
 
@@ -81,14 +71,18 @@ typedef struct _ConfigPara{
 
 //ini parser
 int _optimus_parse_buf_2_lines(char* pTextBuf, const unsigned textSz, const char* lines[],
-                unsigned* totalLineNum, const unsigned MaxLines);//parse text context to linces delimitted by (\r)\n
+                unsigned* totalLineNum, const unsigned MaxLines);//parse text context to lines delimitted by (\r)\n
+
 int parse_ini_file_2_valid_lines(const char* filePath, char* iniBuf, const unsigned bufSz, char* lines[]);
+int parse_ini_buf_2_valid_lines(char* iniBuf, const unsigned bufSz, char* lines[]);
+
 int _optimus_abandon_ini_comment_lines(char* lines[], const unsigned lineNum);
 int optimus_ini_trans_lines_2_usr_params(const char* const lines[], const unsigned lineNum,
                         int (*pCheckSetUseFul)(const char* setName),
                         int (*pParseCfgVal)(const char* setName, const char* keyName, const char* keyVal));
 
 int parse_ini_cfg_file(const char* filePath);
+int parse_ini_cfg_from_item(HIMAGE hImg);
 
 int check_cfg_burn_parts(const ConfigPara_t* burnPara);
 int print_burn_parts_para(const BurnParts_t* pBurnParts);
@@ -107,7 +101,7 @@ int get_burn_parts_from_img(HIMAGE hImg, ConfigPara_t* pcfg);
 int optimus_sdc_burn_partitions(ConfigPara_t* pCfgPara, HIMAGE hImg, __hdle hUiProgress, int needVerify);
 int optimus_sdc_burn_dtb_load(HIMAGE hImg);
 
-int optimus_burn_bootlader(HIMAGE hImg);
+int optimus_burn_bootloader(HIMAGE hImg);
 
 int optimus_report_burn_complete_sta(int isFailed, int rebootAfterBurn);
 

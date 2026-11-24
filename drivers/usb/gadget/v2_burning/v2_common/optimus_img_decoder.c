@@ -1,24 +1,13 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * drivers/usb/gadget/v2_burning/v2_common/optimus_img_decoder.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include "../v2_sdc_burn/optimus_sdc_burn_i.h"
+static int image_check_last_verify_item(HIMAGE hImg);
 
 //FIMXE:
 COMPILE_TYPE_CHK(128 == sizeof(ItemInfo_V1), _op_a);
@@ -43,7 +32,7 @@ COMPILE_TYPE_CHK(512  == sizeof(ImgSrcIf_t), bb);
 typedef struct _ImgInfo_s
 {
         ImgSrcIf_t          imgSrcIf;
-        AmlFirmwareImg_t    imgHead;//Must begin align 512, or store read wiill exception
+        AmlFirmwareImg_t    imgHead;//Must begin align 512, or store read will exception
         union               ItemInfo_u{
                             ItemInfo_V1 v1[MAX_ITEM_NUM];
                             ItemInfo_V2 v2[MAX_ITEM_NUM];
@@ -99,7 +88,8 @@ HIMAGE image_open(const char* interface, const char* device, const char* part, c
             }
             _hFile = pFile;
 
-            ret = do_fat_fread(pFile, (u8*)&hImg->imgHead, HeadSz);
+            /*ret = do_fat_fread(pFile, (u8*)&hImg->imgHead, HeadSz);*///This cause coverity overrun buffer event
+            ret = do_fat_fread(pFile, (u8*)(OPTIMUS_BURN_PKG_HEAD_BUF_ADDR) + sizeof(ImgSrcIf_t), HeadSz);
             if (ret != HeadSz) {
                     DWN_ERR("want to read %d, but %d\n", HeadSz, ret);
                     goto _err;
@@ -114,7 +104,7 @@ HIMAGE image_open(const char* interface, const char* device, const char* part, c
     }
     imgVer = hImg->imgHead.version;
     if (AML_FRMWRM_VER_V1 !=  imgVer && AML_FRMWRM_VER_V2 != imgVer) {
-        DWN_ERR("error verison 0x%x\n", hImg->imgHead.version);
+	DWN_ERR("error version 0x%x\n", hImg->imgHead.version);
         goto _err;
     }
     DWN_MSG("image version [0x%08x]\n", imgVer);
@@ -122,6 +112,11 @@ HIMAGE image_open(const char* interface, const char* device, const char* part, c
             DWN_ERR("max itemNum(%d)<actual itemNum (%d)\n", MAX_ITEM_NUM, hImg->imgHead.itemNum);
             goto _err;
     }
+
+	if (image_check_last_verify_item(hImg)) {
+		DWN_ERR("Fail in check image integrity\n");
+		return NULL;
+	}
 
     return hImg;
 _err:
@@ -427,6 +422,38 @@ __u64 image_get_item_size_by_index(HIMAGE hImg, const int itemId)
     return pItem->itemSz;
 }
 
+static int image_check_last_verify_item(HIMAGE hImg)
+{
+	int i = 0;
+	int last_index = get_total_itemnr(hImg) - 1;
+	ItemInfo *cur_info = NULL;
+	const int rd_len = 32;
+	char rd_buf[rd_len];
+	char *Vry_head = "sha1sum ";
+
+	for (i = last_index; i >= 0; --i) {
+		cur_info = get_item(hImg, i);
+		if (!cur_info) {
+			DWN_ERR("Fail in get item by id\n");
+			return -__LINE__;
+		}
+		if (strcmp(cur_info->itemMainType, "VERIFY"))
+			continue;
+		break;//find last verify item
+	}
+	if (image_item_read(hImg, cur_info, rd_buf, rd_len)) {
+		DWN_ERR("Fail read last vry item\n");
+		return -__LINE__;
+	}
+	DWN_DBG("rd_buf %s\n", rd_buf);
+	if (strncmp(rd_buf, Vry_head, strlen(Vry_head))) {
+		DWN_ERR("verify item head error\n");
+		return -__LINE__;
+	}
+
+	return 0;
+}
+
 u64 optimus_img_decoder_get_data_parts_size(HIMAGE hImg, int* hasBootloader)
 {
     int i = 0;
@@ -461,6 +488,99 @@ u64 optimus_img_decoder_get_data_parts_size(HIMAGE hImg, int* hasBootloader)
 
     return dataPartsSz;
 }
+
+int optimus_img_item2buf(HIMAGE hImg, const char* main, const char* sub, char* buf, int* bufsz)
+{
+    HIMAGEITEM hImgItem = NULL;
+    hImgItem = image_item_open(hImg, main, sub);
+
+    if (!hImgItem) {
+        DWN_WRN("Fail to open item [%s,%s]\n", main, sub);
+        return ITEM_NOT_EXIST;
+    }
+
+    const s64 itemSz = image_item_get_size(hImgItem);
+    if (!itemSz) {
+        DWN_ERR("Item size 0\n");
+        image_item_close(hImgItem); return __LINE__;
+    }
+    if (itemSz > *bufsz) {
+        DWN_ERR("item sz %lld > bufsz %d\n", itemSz, *bufsz);
+        image_item_close(hImgItem); return __LINE__;
+    }
+
+    int rc = image_item_read(hImg, hImgItem, buf, (unsigned)itemSz);
+    if (rc) {
+        DWN_ERR("Fail read item data, rc %d\n", rc);
+        image_item_close(hImgItem); return __LINE__;
+    }
+
+    image_item_close(hImgItem);
+    *bufsz = itemSz;
+    return 0;
+}
+
+//get item num which has same main_type
+int get_subtype_nr(HIMAGE hImg, const char* main_type)
+{
+    int i = 0;
+    int ret = 0;
+    int itemNum = 0;
+    const int totalItemNum = get_total_itemnr(hImg);
+
+    for (i = 0; i < totalItemNum; i++)
+    {
+        const char* mainType = NULL;
+        const char* sub_type  = NULL;
+
+        ret = get_item_name(hImg, i, &mainType, &sub_type);
+        if (ret) {
+            DWN_ERR("Exception:fail to get item name!\n");
+            return -__LINE__;
+        }
+
+        if (strcmp(main_type, mainType)) continue;
+        itemNum += 1;
+    }
+
+    return itemNum;
+}
+
+int get_subtype_nm_by_index(HIMAGE hImg, const char* main_type, const char** sub_type, const int itemIndex)
+{
+    int i = 0;
+    int ret = 0;
+    int itemNum = 0;
+    const int totalItemNum = get_total_itemnr(hImg);
+    const int nSubType     = get_subtype_nr(hImg, main_type);
+
+    if (nSubType < 1) {
+        DWN_ERR("err main type[%s]\n", main_type);
+        return -__LINE__;
+    }
+    if (nSubType <= itemIndex) {
+        DWN_ERR("item index %d > max %d for main[%s]\n", itemIndex, nSubType, main_type);
+        return -__LINE__;
+    }
+
+    for (i = 0; i < totalItemNum; i++)
+    {
+        const char* mainType = NULL;
+
+        ret = get_item_name(hImg, i, &mainType, sub_type);
+        if (ret) {
+            DWN_ERR("Exception:fail to get item name!\n");
+            return __LINE__;
+        }
+
+        if (strcmp(mainType, main_type)) continue;
+        if (itemIndex == itemNum) return OPT_DOWN_OK;
+        itemNum += 1;
+    }
+
+    return OPT_DOWN_FAIL;
+}
+
 
 #define MYDBG 0
 #if MYDBG

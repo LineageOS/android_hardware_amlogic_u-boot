@@ -108,13 +108,12 @@ DECLARE_GLOBAL_DATA_PTR;
  * field for read-only partitions */
 #define MTD_WRITEABLE_CMD		1
 
-/* overide mtd part in envs */
-#ifdef CONFIFG_AML_MTDPART
+/* override mtd part in envs */
+#ifdef CONFIG_AML_MTDPART
 struct part_info *amlmtd_part = NULL;
 int amlmtd_part_cnt = 0;
 extern int mtdparts_init(void);
-#endif
-
+#else
 /* default values for mtdids and mtdparts variables */
 #if defined(MTDIDS_DEFAULT)
 static const char *const mtdids_default = MTDIDS_DEFAULT;
@@ -125,7 +124,8 @@ static const char *const mtdids_default = NULL;
 #if defined(MTDPARTS_DEFAULT)
 static const char *const mtdparts_default = MTDPARTS_DEFAULT;
 #else
-static const char *const mtdparts_default = NULL;
+static const char *const mtdparts_default;
+#endif
 #endif
 
 /* copies of last seen 'mtdids', 'mtdparts' and 'partition' env variables */
@@ -200,7 +200,7 @@ static u64 memsize_parse (const char *const ptr, const char **retptr)
  * @param buf output buffer
  * @param size size to be converted to string
  */
-#ifndef CONFIFG_AML_MTDPART
+#ifndef CONFIG_AML_MTDPART
 static void memsize_format(char *buf, u64 size)
 {
 #define SIZE_GB ((u32)1024*1024*1024)
@@ -261,7 +261,7 @@ static void index_partitions(void)
  */
 static void current_save(void)
 {
-	char buf[16];
+	char buf[PARTITION_MAXLEN];
 
 	debug("--- current_save ---\n");
 
@@ -270,7 +270,7 @@ static void current_save(void)
 					current_mtd_dev->id->num, current_mtd_partnum);
 
 		setenv("partition", buf);
-		strncpy(last_partition, buf, 16);
+		strncpy(last_partition, buf, PARTITION_MAXLEN - 1);
 
 		debug("=> partition %s\n", buf);
 	} else {
@@ -438,7 +438,7 @@ static int part_validate(struct mtdids *id, struct part_info *part)
  * @param part partition to delete
  * @return 0 on success, 1 otherwise
  */
-#ifndef CONFIFG_AML_MTDPART
+#ifndef CONFIG_AML_MTDPART
 static int part_del(struct mtd_device *dev, struct part_info *part)
 {
 	u8 current_save_needed = 0;
@@ -568,7 +568,7 @@ static int part_sort_add(struct mtd_device *dev, struct part_info *part)
  * @param part partition to be added
  * @return 0 on success, 1 otherwise
  */
-#ifndef CONFIFG_AML_MTDPART
+#ifndef CONFIG_AML_MTDPART
 static int part_add(struct mtd_device *dev, struct part_info *part)
 {
 	/* verify alignment and size */
@@ -804,7 +804,7 @@ struct mtd_device *device_find(u8 type, u8 num)
  *
  * @param dev device to be added
  */
-#ifndef CONFIFG_AML_MTDPART
+#ifndef CONFIG_AML_MTDPART
 static void device_add(struct mtd_device *dev)
 {
 	u8 current_save_needed = 0;
@@ -917,12 +917,6 @@ static int device_parse(const char *const mtd_dev, const char **ret, struct mtd_
 		return 1;
 	}
 
-	if (num_parts == 0) {
-		printf("no partitions for device %s%d (%s)\n",
-				MTD_DEV_TYPE(id->type), id->num, id->mtd_id);
-		return 1;
-	}
-
 	debug("\ntotal partitions: %d\n", num_parts);
 
 	/* check for next device presence */
@@ -987,7 +981,7 @@ static int mtd_devices_init(void)
  *
  * @return pointer to the id if it exists, NULL otherwise
  */
-#ifndef CONFIFG_AML_MTDPART
+#ifndef CONFIG_AML_MTDPART
 static struct mtdids* id_find(u8 type, u8 num)
 {
 	struct list_head *entry;
@@ -1085,7 +1079,7 @@ int mtd_id_parse(const char *id, const char **ret_id, u8 *dev_type,
  * @param buflen buffer size
  * @return 0 on success, 1 otherwise
  */
-#ifndef CONFIFG_AML_MTDPART
+#ifndef CONFIG_AML_MTDPART
 static int generate_mtdparts(char *buf, u32 buflen)
 {
 	struct list_head *pentry, *dentry;
@@ -1215,7 +1209,7 @@ cleanup:
  * @param buflen buffer size
  * @return 0 on success, 1 otherwise
  */
-#ifndef CONFIFG_AML_MTDPART
+#ifndef CONFIG_AML_MTDPART
 static int generate_mtdparts_save(char *buf, u32 buflen)
 {
 	int ret;
@@ -1255,7 +1249,7 @@ static uint64_t net_part_size(struct mtd_info *mtd, struct part_info *part)
 }
 #endif
 
-#ifndef CONFIFG_AML_MTDPART
+#ifndef CONFIG_AML_MTDPART
 static void print_partition_table(void)
 {
 	struct list_head *dentry, *pentry;
@@ -1316,7 +1310,7 @@ static void print_partition_table(void)
  */
 static void list_partitions(void)
 {
-	#ifndef CONFIFG_AML_MTDPART
+	#ifndef CONFIG_AML_MTDPART
 	struct part_info *part;
 
 	debug("\n---list_partitions---\n");
@@ -1358,7 +1352,7 @@ static void list_partitions(void)
  * @param part pointer to requested partition (output)
  * @return 0 on success, 1 otherwise
  */
-#ifndef CONFIFG_AML_MTDPART
+#ifndef CONFIG_AML_MTDPART
 int find_dev_and_part(const char *id, struct mtd_device **dev,
 		u8 *part_num, struct part_info **part)
 {
@@ -1450,7 +1444,7 @@ int find_dev_and_part(const char *id, struct mtd_device **dev,
  * @param id string describing device and partition
  * @return 0 on success, 1 otherwise
  */
-#ifndef CONFIFG_AML_MTDPART
+#ifndef CONFIG_AML_MTDPART
 static int delete_partition(const char *id)
 {
 	u8 pnum;
@@ -1583,7 +1577,7 @@ static int spread_partitions(void)
 static int __attribute__((unused))parse_mtdparts(const char *const mtdparts)
 {
 	const char *p = mtdparts;
-	struct mtd_device *dev;
+	struct mtd_device *dev = NULL;
 	int err = 1;
 	char tmp_parts[MTDPARTS_MAXLEN];
 
@@ -1627,8 +1621,11 @@ static int __attribute__((unused))parse_mtdparts(const char *const mtdparts)
 		list_add_tail(&dev->link, &devices);
 		err = 0;
 	}
+
 	if (err == 1) {
 		device_delall(&devices);
+		if (dev)
+			free(dev);
 		return 1;
 	}
 
@@ -1752,7 +1749,7 @@ static int __attribute__((unused))parse_mtdids(const char *const ids)
  *
  * @return 0 on success, 1 otherwise
  */
-#ifndef CONFIFG_AML_MTDPART
+#ifndef CONFIG_AML_MTDPART
 int mtdparts_init(void)
 {
 	static int initialized = 0;
@@ -1990,7 +1987,7 @@ static int do_chpart(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 static int do_mtdparts(cmd_tbl_t *cmdtp, int flag, int argc,
 		       char * const argv[])
 {
-	#ifdef CONFIFG_AML_MTDPART
+	#ifdef CONFIG_AML_MTDPART
 	if (argc > 1) {
 		printf("Don't support mtdpart XXX operation\n");
 		return 0;
@@ -2025,7 +2022,7 @@ static int do_mtdparts(cmd_tbl_t *cmdtp, int flag, int argc,
 		return 0;
 	}
 
-#ifndef CONFIFG_AML_MTDPART
+#ifndef CONFIG_AML_MTDPART
 	/* mtdparts add <mtd-dev> <size>[@<offset>] <name> [ro] */
 	if (((argc == 5) || (argc == 6)) && (strncmp(argv[1], "add", 3) == 0)) {
 #define PART_ADD_DESC_MAXLEN 64

@@ -1,23 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * arch/arm/cpu/armv8/txl/sdio.c
+ * arch/arm/cpu/armv8/g12a/sdio.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #include <config.h>
 #include <asm/arch/io.h>
@@ -65,10 +52,10 @@ int cpu_sd_emmc_init(unsigned port)
 	case SDIO_PORT_B:
 		if (cpuid.chip_rev == 0xA)
 			clrsetbits_le32(P_PAD_DS_REG1A, 0xFFFF, 0x5555);
-		else if (cpuid.chip_rev == 0xB) {
+		else if (cpuid.chip_rev >= 0xB) {
 			clrsetbits_le32(P_PAD_DS_REG1A, 0xFFFF, 0x5555);
 			//setbits_le32(P_PAD_DS_REG1A, 0xFFFF);
-			/* pullup & pullupen */
+			/* pull up & pull up enable */
 			setbits_le32(P_PAD_PULL_UP_EN_REG1, 0x7F);
 			setbits_le32(P_PAD_PULL_UP_REG1, 0x7F);
 			clrbits_le32(P_PREG_PAD_GPIO5_O, 1<<17);
@@ -85,7 +72,7 @@ int cpu_sd_emmc_init(unsigned port)
 		/* set driver strength */
 		if (cpuid.chip_rev == 0xA)
 			writel(0x55555555, P_PAD_DS_REG0A);
-		else if (cpuid.chip_rev == 0xB)
+		else if (cpuid.chip_rev >= 0xB)
 			writel(0xFFFFFFFF, P_PAD_DS_REG0A);
 		/* pull up data by default */
 		setbits_le32(P_PAD_PULL_UP_EN_REG0, 0x35ff);
@@ -163,7 +150,7 @@ __weak void sd_emmc_para_config(struct sd_emmc_global_regs *reg,
 	unsigned int clk = reg->gclock;
 	cpu_id_t cpuid = get_cpu_id();
 
-	if (((cpuid.chip_rev == 0xB)
+	if (((cpuid.chip_rev >= 0xB)
 		|| (cpuid.family_id == MESON_CPU_MAJOR_ID_SM1))
 		&& (port == SDIO_PORT_C)) {
 		clk &= ~(3 << Cfg_co_phase);

@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * common/ini/ini_io.h
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #ifndef __INI_IO_H__
 #define __INI_IO_H__
@@ -26,6 +14,8 @@ Description:
 #define CS_LCD_EXT_ITEM_NAME                      "lcd_extern"
 #define CS_BACKLIGHT_ITEM_NAME                    "backlight"
 #define CS_LCD_TCON_ITEM_NAME                     "lcd_tcon"
+#define CS_LCD_TCON_SPI_ITEM_NAME                 "lcd_tcon_spi"
+#define CS_LCD_OPTICAL_ITEM_NAME                  "lcd_optical"
 #define CS_PANEL_INI_PATH_ITEM_NAME               "panel_ini_path"
 #define CS_PANEL_PQ_PATH_ITEM_NAME                "panel_pq_path"
 #define CS_PANEL_ALL_INFO_ITEM_NAME               "panel_all_info"
@@ -44,8 +34,12 @@ int ReadLCDExternParam(unsigned char data_buf[]);
 int SaveLCDExternParam(int wr_size, unsigned char data_buf[]);
 int ReadBackLightParam(unsigned char data_buf[]);
 int SaveBackLightParam(int wr_size, unsigned char data_buf[]);
+int ReadTconSpiParam(unsigned char data_buf[]);
+int SaveTconSpiParam(int wr_size, unsigned char data_buf[]);
 int ReadTconBinParam(unsigned char data_buf[]);
 int SaveTconBinParam(int wr_size, unsigned char data_buf[]);
+int ReadLcdOpticalParam(unsigned char data_buf[]);
+int SaveLcdOpticalParam(int wr_size, unsigned char data_buf[]);
 int ReadPanelIniName(char data_buf[]);
 int SavePanelIniName(char data_buf[]);
 int ReadPanelPQPath(char data_buf[]);

@@ -25,23 +25,34 @@
 #include "../aml_lcd_common.h"
 #include "../aml_lcd_reg.h"
 
+static char *dt_addr;
+static int lcd_extern_drv_cnt;
+static int lcd_extern_index_lut[EXTERN_MUL_MAX];
+static struct lcd_extern_common_s *ext_common;
+static struct aml_lcd_extern_driver_s *lcd_ext_driver[EXTERN_MUL_MAX];
 
-static char *dt_addr = NULL;
-
-static struct aml_lcd_extern_driver_s *lcd_ext_driver;
-
-struct aml_lcd_extern_driver_s *aml_lcd_extern_get_driver(void)
+struct aml_lcd_extern_driver_s *aml_lcd_extern_get_driver(int index)
 {
-	if (lcd_ext_driver == NULL)
-		EXTERR("invalid driver\n");
-	return lcd_ext_driver;
+	int i = 0;
+
+	if (index >= LCD_EXTERN_INDEX_INVALID)
+		return NULL;
+
+	for (i = 0; i < lcd_extern_drv_cnt; i++) {
+		if (lcd_ext_driver[i] &&
+		    (lcd_ext_driver[i]->config->index == index))
+				return lcd_ext_driver[i];
+	}
+
+	EXTERR("invalid driver index: %d\n", index);
+	return NULL;
 }
 
 static void aml_lcd_extern_init_table_dynamic_size_print(
 		struct lcd_extern_config_s *econf, int flag)
 {
 	int i, j, max_len;
-	unsigned char cmd_size;
+	unsigned char type, size;
 	unsigned char *table;
 
 	if (flag) {
@@ -62,83 +73,91 @@ static void aml_lcd_extern_init_table_dynamic_size_print(
 	case LCD_EXTERN_I2C:
 	case LCD_EXTERN_SPI:
 		while ((i + 1) < max_len) {
-			if (table[i] == LCD_EXT_CMD_TYPE_END) {
-				printf("  0x%02x,%d,\n", table[i], table[i+1]);
+			type = table[i];
+			size = table[i+1];
+			if (type == LCD_EXT_CMD_TYPE_END) {
+				printf("  0x%02x,%d,\n", type, size);
 				break;
 			}
-			cmd_size = table[i+1];
-			printf("  0x%02x,%d,", table[i], cmd_size);
-			if (cmd_size == 0)
+			printf("  0x%02x,%d,", type, size);
+			if (size == 0)
 				goto init_table_dynamic_print_i2c_spi_next;
-			if (i + 2 + cmd_size > max_len) {
-				printf("cmd_size out of support\n");
+			if (i + 2 + size > max_len) {
+				printf("size out of support\n");
 				break;
 			}
 
-			if ((table[i] == LCD_EXT_CMD_TYPE_GPIO) ||
-				(table[i] == LCD_EXT_CMD_TYPE_DELAY)) {
-				for (j = 0; j < cmd_size; j++)
+			if ((type == LCD_EXT_CMD_TYPE_GPIO) ||
+				(type == LCD_EXT_CMD_TYPE_DELAY)) {
+				for (j = 0; j < size; j++)
 					printf("%d,", table[i+2+j]);
-			} else if ((table[i] == LCD_EXT_CMD_TYPE_CMD) ||
-				   (table[i] == LCD_EXT_CMD_TYPE_CMD2) ||
-				   (table[i] == LCD_EXT_CMD_TYPE_CMD_BIN) ||
-				   (table[i] == LCD_EXT_CMD_TYPE_CMD2_BIN)) {
-				for (j = 0; j < cmd_size; j++)
+			} else if ((type == LCD_EXT_CMD_TYPE_CMD) ||
+				   (type == LCD_EXT_CMD_TYPE_CMD2) ||
+				   (type == LCD_EXT_CMD_TYPE_CMD3) ||
+				   (type == LCD_EXT_CMD_TYPE_CMD4) ||
+				   (type == LCD_EXT_CMD_TYPE_CMD_BIN) ||
+				   (type == LCD_EXT_CMD_TYPE_CMD2_BIN) ||
+				   (type == LCD_EXT_CMD_TYPE_CMD3_BIN) ||
+				   (type == LCD_EXT_CMD_TYPE_CMD4_BIN) ||
+				   (type == LCD_EXT_CMD_TYPE_CMD_BIN_DATA) ||
+				   (type == LCD_EXT_CMD_TYPE_CMD2_BIN_DATA) ||
+				   (type == LCD_EXT_CMD_TYPE_CMD3_BIN_DATA) ||
+				   (type == LCD_EXT_CMD_TYPE_CMD4_BIN_DATA)) {
+				for (j = 0; j < size; j++)
 					printf("0x%02x,", table[i+2+j]);
-			} else if ((table[i] == LCD_EXT_CMD_TYPE_CMD_DELAY) ||
-				(table[i] == LCD_EXT_CMD_TYPE_CMD2_DELAY)) {
-				for (j = 0; j < (cmd_size - 1); j++)
+			} else if ((type == LCD_EXT_CMD_TYPE_CMD_DELAY) ||
+				(type == LCD_EXT_CMD_TYPE_CMD2_DELAY)) {
+				for (j = 0; j < (size - 1); j++)
 					printf("0x%02x,", table[i+2+j]);
-				printf("%d,", table[i+cmd_size+1]);
+				printf("%d,", table[i+size+1]);
 			} else {
-				for (j = 0; j < cmd_size; j++)
+				for (j = 0; j < size; j++)
 					printf("0x%02x,", table[i+2+j]);
 			}
 init_table_dynamic_print_i2c_spi_next:
 			printf("\n");
-			i += (cmd_size + 2);
+			i += (size + 2);
 		}
 		break;
 	case LCD_EXTERN_MIPI:
 		while ((i + 1) < max_len) {
-			cmd_size = table[i+1];
-			if (table[i] == LCD_EXT_CMD_TYPE_END) {
-				if (cmd_size == 0xff) {
-					printf("  0x%02x,0x%02x,\n",
-						table[i], table[i+1]);
+			type = table[i];
+			size = table[i+1];
+			if (type == LCD_EXT_CMD_TYPE_END) {
+				if (size == 0xff) {
+					printf("  0x%02x,0x%02x,\n", type, size);
 					break;
 				}
-				if (cmd_size == 0) {
-					printf("  0x%02x,%d,\n",
-						table[i], table[i+1]);
+				if (size == 0) {
+					printf("  0x%02x,%d,\n", type, size);
 					break;
 				}
-				cmd_size = 0;
+				size = 0;
 			}
 
-			printf("  0x%02x,%d,", table[i], table[i+1]);
-			if (cmd_size == 0)
+			printf("  0x%02x,%d,", type, table[i+1]);
+			if (size == 0)
 				goto init_table_dynamic_print_mipi_next;
-			if (i + 2 + cmd_size > max_len) {
-				printf("cmd_size out of support\n");
+			if (i + 2 + size > max_len) {
+				printf("size out of support\n");
 				break;
 			}
 
-			if ((table[i] == LCD_EXT_CMD_TYPE_GPIO) ||
-				(table[i] == LCD_EXT_CMD_TYPE_DELAY)) {
-				for (j = 0; j < cmd_size; j++)
+			if ((type == LCD_EXT_CMD_TYPE_GPIO) ||
+				(type == LCD_EXT_CMD_TYPE_DELAY)) {
+				for (j = 0; j < size; j++)
 					printf("%d,", table[i+2+j]);
-			} else if ((table[i] & 0xf) == 0x0) {
+			} else if ((type & 0xf) == 0x0) {
 				printf("  init_%s wrong data_type: 0x%02x\n",
-					flag ? "on" : "off", table[i]);
+					flag ? "on" : "off", type);
 				break;
 			} else {
-				for (j = 0; j < cmd_size; j++)
+				for (j = 0; j < size; j++)
 					printf("0x%02x,", table[i+2+j]);
 			}
 init_table_dynamic_print_mipi_next:
 			printf("\n");
-			i += (cmd_size + 2);
+			i += (size + 2);
 		}
 		break;
 	default:
@@ -181,17 +200,37 @@ static void aml_lcd_extern_init_table_fixed_size_print(
 	}
 }
 
-static void aml_lcd_extern_info_print(void)
+static void lcd_extern_multi_list_print(struct aml_lcd_extern_driver_s *edrv)
 {
-	struct lcd_extern_config_s *econf;
-	struct lcd_extern_common_s *ecommon;
+	struct lcd_extern_multi_list_s *temp_list;
+	int i;
 
-	if (lcd_ext_driver == NULL) {
-		EXTERR("no lcd_extern driver\n");
+	if (!edrv->multi_list_header) {
+		printf("multi_list: NULL\n");
 		return;
 	}
-	econf = lcd_ext_driver->config;
-	ecommon = lcd_ext_driver->common;
+
+	temp_list = edrv->multi_list_header;
+	while (temp_list) {
+		printf("multi_list[%d]:\n", temp_list->index);
+		printf("  type: 0x%x\n", temp_list->type);
+		printf("  data:");
+		for (i = 0; i < temp_list->data_len; i++)
+			printf(" %d", temp_list->data_buf[i]);
+		printf("\n");
+		temp_list = temp_list->next;
+	}
+}
+
+static void aml_lcd_extern_info_print(struct aml_lcd_extern_driver_s *edrv)
+{
+	struct lcd_extern_config_s *econf = edrv->config;
+	struct lcd_extern_common_s *ecommon;
+
+	if (!econf)
+		return;
+
+	ecommon = ext_common;
 
 	LCDPR("lcd_extern info:\n");
 	printf("name:             %s\n"
@@ -205,6 +244,8 @@ static void aml_lcd_extern_info_print(void)
 	case LCD_EXTERN_I2C:
 		printf("i2c_addr:         0x%02x\n"
 			"i2c_addr2:        0x%02x\n"
+			"i2c_addr3:        0x%02x\n"
+			"i2c_addr4:        0x%02x\n"
 			"i2c_bus:          %d\n"
 			"i2c_sck_gpio:     %d\n"
 			"i2c_sck_gpio_off: %d\n"
@@ -212,6 +253,7 @@ static void aml_lcd_extern_info_print(void)
 			"i2c_sda_gpio_off: %d\n"
 			"table_loaded:     %d\n",
 			econf->i2c_addr, econf->i2c_addr2,
+			econf->i2c_addr3, econf->i2c_addr4,
 			ecommon->i2c_bus,
 			ecommon->i2c_sck_gpio,
 			ecommon->i2c_sck_gpio_off,
@@ -235,6 +277,7 @@ static void aml_lcd_extern_info_print(void)
 			aml_lcd_extern_init_table_fixed_size_print(econf, 1);
 			aml_lcd_extern_init_table_fixed_size_print(econf, 0);
 		}
+		lcd_extern_multi_list_print(edrv);
 		break;
 	case LCD_EXTERN_SPI:
 		printf("spi_gpio_cs:      %d\n"
@@ -290,7 +333,7 @@ int aml_lcd_extern_gpio_get(unsigned char index)
 	int gpio;
 	char *str;
 
-	if (lcd_ext_driver == NULL) {
+	if (!ext_common) {
 		EXTERR("no lcd_extern driver\n");
 		return LCD_GPIO_MAX;
 	}
@@ -298,7 +341,7 @@ int aml_lcd_extern_gpio_get(unsigned char index)
 	if (index >= LCD_EXTERN_GPIO_NUM_MAX) {
 		return LCD_GPIO_MAX;
 	}
-	str = lcd_ext_driver->common->gpio_name[index];
+	str = ext_common->gpio_name[index];
 	gpio = aml_lcd_gpio_name_map_num(str);
 	return gpio;
 }
@@ -313,11 +356,10 @@ int aml_lcd_extern_gpio_set(unsigned char index, int value)
 	return ret;
 }
 
-void aml_lcd_extern_pinmux_set(int status)
+void aml_lcd_extern_pinmux_set(struct lcd_extern_config_s *extconf, int status)
 {
 	int i;
-	struct lcd_extern_config_s *extconf = lcd_ext_driver->config;
-	struct lcd_extern_common_s *extcommon = lcd_ext_driver->common;
+	struct lcd_extern_common_s *extcommon = ext_common;
 
 	if (lcd_debug_print_flag)
 		EXTPR("%s: %d\n", __func__, status);
@@ -366,9 +408,13 @@ void aml_lcd_extern_pinmux_set(int status)
 		/* set gpio */
 		if (extconf->type == LCD_EXTERN_I2C) {
 			if (extcommon->i2c_sck_gpio < LCD_EXTERN_GPIO_NUM_MAX)
-				aml_lcd_extern_gpio_set(extcommon->i2c_sck_gpio, extcommon->i2c_sck_gpio_off);
+				aml_lcd_extern_gpio_set
+				(extcommon->i2c_sck_gpio,
+				 extcommon->i2c_sck_gpio_off);
 			if (extcommon->i2c_sda_gpio < LCD_EXTERN_GPIO_NUM_MAX)
-				aml_lcd_extern_gpio_set(extcommon->i2c_sda_gpio, extcommon->i2c_sda_gpio_off);
+				aml_lcd_extern_gpio_set
+				(extcommon->i2c_sda_gpio,
+				 extcommon->i2c_sda_gpio_off);
 		}
 	}
 }
@@ -417,13 +463,13 @@ char *aml_lcd_extern_get_dts_prop(int nodeoffset, char *propname)
 int aml_lcd_extern_get_dts_child(int index)
 {
 	int nodeoffset;
-	char chlid_node[30];
+	char child_node[30];
 	char *propdata;
 
-	sprintf(chlid_node, "/lcd_extern/extern_%d", index);
-	nodeoffset = fdt_path_offset(dt_addr, chlid_node);
+	sprintf(child_node, "/lcd_extern/extern_%d", index);
+	nodeoffset = fdt_path_offset(dt_addr, child_node);
 	if (nodeoffset < 0) {
-		EXTERR("dts: not find  node %s\n", chlid_node);
+		EXTERR("dts: not find  node %s\n", child_node);
 		return nodeoffset;
 	}
 
@@ -826,6 +872,26 @@ static int aml_lcd_extern_get_config_dts(char *dtaddr, int index,
 		}
 		if (lcd_debug_print_flag)
 			EXTPR("%s: i2c_address2=0x%02x\n", extconf->name, extconf->i2c_addr2);
+		propdata = (char *)fdt_getprop(dtaddr, nodeoffset, "i2c_address3", NULL);
+		if (propdata == NULL) {
+			if (lcd_debug_print_flag)
+				EXTPR("%s no i2c_address3 exist\n", extconf->name);
+			extconf->i2c_addr3 = 0xff;
+		} else {
+			extconf->i2c_addr3 = (unsigned char)(be32_to_cpup((u32*)propdata));
+		}
+		if (lcd_debug_print_flag)
+			EXTPR("%s: i2c_address3=0x%02x\n", extconf->name, extconf->i2c_addr3);
+		propdata = (char *)fdt_getprop(dtaddr, nodeoffset, "i2c_address4", NULL);
+		if (propdata == NULL) {
+			if (lcd_debug_print_flag)
+				EXTPR("%s no i2c_address4 exist\n", extconf->name);
+			extconf->i2c_addr4 = 0xff;
+		} else {
+			extconf->i2c_addr4 = (unsigned char)(be32_to_cpup((u32*)propdata));
+		}
+		if (lcd_debug_print_flag)
+			EXTPR("%s: i2c_address4=0x%02x\n", extconf->name, extconf->i2c_addr4);
 
 		if (extcommon->i2c_bus == LCD_EXTERN_I2C_BUS_MAX) { /* compatible for kernel3.14 */
 			propdata = (char *)fdt_getprop(dtaddr, nodeoffset, "i2c_bus", NULL);
@@ -1200,18 +1266,20 @@ static int aml_lcd_extern_get_config_unifykey(int index,
 	unsigned char *para, *p;
 	int key_len, len;
 	const char *str;
-	struct aml_lcd_unifykey_header_s ext_header;
+	struct aml_lcd_unifykey_header_s *ext_header;
 	int ret;
 
 	extconf->table_init_loaded = 0;
-	para = (unsigned char *)malloc(sizeof(unsigned char) * LCD_UKEY_LCD_EXT_SIZE);
+	ret = aml_lcd_unifykey_get_size("lcd_extern", &key_len);
+	if (ret)
+		return -1;
+	para = (unsigned char *)malloc(sizeof(unsigned char) * key_len);
 	if (!para) {
 		EXTERR("%s: Not enough memory\n", __func__);
 		return -1;
 	}
-	key_len = LCD_UKEY_LCD_EXT_SIZE;
 	memset(para, 0, (sizeof(unsigned char) * key_len));
-	ret = aml_lcd_unifykey_get("lcd_extern", para, &key_len);
+	ret = aml_lcd_unifykey_get("lcd_extern", para, key_len);
 	if (ret) {
 		free(para);
 		return -1;
@@ -1227,20 +1295,21 @@ static int aml_lcd_extern_get_config_unifykey(int index,
 	}
 
 	/* header: 10byte */
-	aml_lcd_unifykey_header_check(para, &ext_header);
+	ext_header = (struct aml_lcd_unifykey_header_s *)para;
 	if (lcd_debug_print_flag) {
 		EXTPR("unifykey header:\n");
-		EXTPR("crc32             = 0x%08x\n", ext_header.crc32);
-		EXTPR("data_len          = %d\n", ext_header.data_len);
-		EXTPR("version           = 0x%04x\n", ext_header.version);
-		EXTPR("reserved          = 0x%04x\n", ext_header.reserved);
+		EXTPR("crc32             = 0x%08x\n", ext_header->crc32);
+		EXTPR("data_len          = %d\n", ext_header->data_len);
+		EXTPR("version           = 0x%04x\n", ext_header->version);
+		EXTPR("block_next_flag   = %d\n", ext_header->block_next_flag);
+		EXTPR("block_cur_size   = %d\n", ext_header->block_cur_size);
 	}
 
 	/* basic: 33byte */
 	p = para;
-	*(p + LCD_UKEY_EXT_NAME - 1) = '\0'; /* ensure string ending */
 	str = (const char *)(p + LCD_UKEY_HEAD_SIZE);
-	strcpy(extconf->name, str);
+	strncpy(extconf->name, str, sizeof(extconf->name) - 1);
+	extconf->name[sizeof(extconf->name) - 1] = '\0';
 	extconf->index = *(p + LCD_UKEY_EXT_INDEX);
 	extconf->type = *(p + LCD_UKEY_EXT_TYPE);
 	extconf->status = *(p + LCD_UKEY_EXT_STATUS);
@@ -1254,8 +1323,22 @@ static int aml_lcd_extern_get_config_unifykey(int index,
 	/* type: 10byte */
 	switch (extconf->type) {
 	case LCD_EXTERN_I2C:
-		extconf->i2c_addr = *(p + LCD_UKEY_EXT_TYPE_VAL_0);
-		extconf->i2c_addr2 = *(p + LCD_UKEY_EXT_TYPE_VAL_1);
+		if (*(p + LCD_UKEY_EXT_TYPE_VAL_0))
+			extconf->i2c_addr = *(p + LCD_UKEY_EXT_TYPE_VAL_0);
+		else
+			extconf->i2c_addr = LCD_EXT_I2C_ADDR_INVALID;
+		if (*(p + LCD_UKEY_EXT_TYPE_VAL_1))
+			extconf->i2c_addr2 = *(p + LCD_UKEY_EXT_TYPE_VAL_1);
+		else
+			extconf->i2c_addr2 = LCD_EXT_I2C_ADDR_INVALID;
+		if (*(p + LCD_UKEY_EXT_TYPE_VAL_4))
+			extconf->i2c_addr3 = *(p + LCD_UKEY_EXT_TYPE_VAL_4);
+		else
+			extconf->i2c_addr3 = LCD_EXT_I2C_ADDR_INVALID;
+		if (*(p + LCD_UKEY_EXT_TYPE_VAL_5))
+			extconf->i2c_addr4 = *(p + LCD_UKEY_EXT_TYPE_VAL_5);
+		else
+			extconf->i2c_addr4 = LCD_EXT_I2C_ADDR_INVALID;
 		if (extcommon->i2c_bus == LCD_EXTERN_I2C_BUS_MAX) /* compatible for kernel3.14 */
 			extcommon->i2c_bus = *(p + LCD_UKEY_EXT_TYPE_VAL_2);
 		extconf->i2c_bus = extcommon->i2c_bus;
@@ -1351,6 +1434,98 @@ static int aml_lcd_extern_get_config_unifykey(int index,
 
 	free(para);
 	return 0;
+}
+
+static void lcd_extern_multi_list_add(struct aml_lcd_extern_driver_s *edrv,
+		unsigned int index, unsigned int type,
+		unsigned char data_len, unsigned char *data_buf)
+{
+	struct lcd_extern_multi_list_s *temp_list;
+	struct lcd_extern_multi_list_s *cur_list;
+
+	/* creat list */
+	cur_list = (struct lcd_extern_multi_list_s *)
+		malloc(sizeof(struct lcd_extern_multi_list_s));
+	if (!cur_list)
+		return;
+	memset(cur_list, 0, sizeof(struct lcd_extern_multi_list_s));
+	cur_list->index = index;
+	cur_list->type = type;
+	cur_list->data_len = data_len;
+	cur_list->data_buf = data_buf;
+
+	if (!edrv->multi_list_header) {
+		edrv->multi_list_header = cur_list;
+	} else {
+		temp_list = edrv->multi_list_header;
+		while (temp_list->next) {
+			if (temp_list->index == cur_list->index) {
+				EXTERR("%s: dev: index=%d(type=%d) already in list\n",
+					__func__,
+					cur_list->index, cur_list->type);
+				free(cur_list);
+				return;
+			}
+			temp_list = temp_list->next;
+		}
+		temp_list->next = cur_list;
+	}
+
+	EXTPR("%s: dev: index=%d, type=%d\n", __func__, cur_list->index, cur_list->type);
+}
+
+static int lcd_extern_multi_list_remove(struct aml_lcd_extern_driver_s *edrv)
+{
+	struct lcd_extern_multi_list_s *cur_list;
+	struct lcd_extern_multi_list_s *next_list;
+
+	/* add to exist list */
+	cur_list = edrv->multi_list_header;
+	while (cur_list) {
+		next_list = cur_list->next;
+		free(cur_list);
+		cur_list = next_list;
+	}
+	edrv->multi_list_header = NULL;
+
+	return 0;
+}
+
+static void lcd_extern_config_update_dynamic_size(struct aml_lcd_extern_driver_s *edrv,
+						  int flag)
+{
+	unsigned char type, size, *table;
+	unsigned int max_len = 0, i = 0, j, index;
+
+	if (flag) {
+		max_len = edrv->config->table_init_on_cnt;
+		table = edrv->config->table_init_on;
+	} else {
+		max_len = edrv->config->table_init_off_cnt;
+		table = edrv->config->table_init_off;
+	}
+
+	while ((i + 1) < max_len) {
+		type = table[i];
+		size = table[i + 1];
+		LCDPR("%s size:0x%x\n", __func__, size);
+		if (type == LCD_EXT_CMD_TYPE_END)
+			break;
+		if (size == 0)
+			goto lcd_extern_config_update_dynamic_size_next;
+		if ((i + 2 + size) > max_len)
+			break;
+
+		if (type == LCD_EXT_CMD_TYPE_MULTI_FR) {
+			for (j = 0; j < size; j += 3) {
+				index = i + 2 + j;
+				lcd_extern_multi_list_add(edrv, table[index],
+					type, 2, &table[index + 1]);
+			}
+		}
+lcd_extern_config_update_dynamic_size_next:
+		i += (size + 2);
+	}
 }
 
 static int aml_lcd_extern_add_i2c(struct aml_lcd_extern_driver_s *ext_drv)
@@ -1460,8 +1635,9 @@ static int aml_lcd_extern_add_mipi(struct aml_lcd_extern_driver_s *ext_drv)
 	return ret;
 }
 
-static int aml_lcd_extern_add_driver(struct lcd_extern_config_s *extconf,
-		struct lcd_extern_common_s *extcommon)
+static int aml_lcd_extern_add_driver(int drv_index,
+				     struct lcd_extern_config_s *extconf,
+				     struct lcd_extern_common_s *extcommon)
 {
 	struct aml_lcd_extern_driver_s *ext_drv;
 	int ret = -1;
@@ -1470,23 +1646,24 @@ static int aml_lcd_extern_add_driver(struct lcd_extern_config_s *extconf,
 		EXTERR("%s(%d) is disabled\n", extconf->name, extconf->index);
 		return -1;
 	}
-	lcd_ext_driver = (struct aml_lcd_extern_driver_s *)malloc(
-		sizeof(struct aml_lcd_extern_driver_s));
-	if (lcd_ext_driver == NULL) {
+	lcd_ext_driver[drv_index] = (struct aml_lcd_extern_driver_s *)
+			malloc(sizeof(struct aml_lcd_extern_driver_s));
+	if (lcd_ext_driver[drv_index] == NULL) {
 		EXTERR("failed to alloc driver %s[%d], not enough memory\n",
 			extconf->name, extconf->index);
 		return -1;
 	}
 
 	/* fill config parameters */
-	ext_drv = lcd_ext_driver;
+	ext_drv = lcd_ext_driver[drv_index];
 	ext_drv->config = extconf;
-	ext_drv->common = extcommon;
 	ext_drv->info_print = aml_lcd_extern_info_print;
 	ext_drv->reg_read  = NULL;
 	ext_drv->reg_write = NULL;
 	ext_drv->power_on  = NULL;
 	ext_drv->power_off = NULL;
+	ext_drv->multi_list_header = NULL;
+
 
 	/* fill config parameters by different type */
 	switch (ext_drv->config->type) {
@@ -1504,45 +1681,40 @@ static int aml_lcd_extern_add_driver(struct lcd_extern_config_s *extconf,
 		EXTERR("don't support type %d\n", ext_drv->config->type);
 		break;
 	}
+
 	if (ret) {
 		EXTERR("add driver failed\n");
-		free(lcd_ext_driver);
-		lcd_ext_driver = NULL;
+		free(lcd_ext_driver[drv_index]);
+		lcd_ext_driver[drv_index] = NULL;
 		return -1;
 	}
 
-	EXTPR("add driver %s(%d)\n", ext_drv->config->name, ext_drv->config->index);
+	EXTPR("add driver %s(%d)\n", ext_drv->config->name,
+	      drv_index);
 	return ret;
 }
 
-static int aml_lcd_extern_add_driver_default(int index,
-		struct lcd_extern_config_s *extconf,
-		struct lcd_extern_common_s *extcommon)
+static int aml_lcd_extern_add_driver_default
+	(int drv_index, struct lcd_extern_config_s *extconf,
+	 struct lcd_extern_common_s *extcommon)
 {
-	int drv_index = extconf->index;
 	int ret = -1;
 	struct aml_lcd_extern_driver_s *ext_drv;
-
-	if (index != drv_index) {
-		EXTERR("index %d err, default config index %d\n", index, drv_index);
-		return -1;
-	}
 
 	if (extconf->status == 0) {
 		EXTERR("%s(%d) is disabled\n", extconf->name, drv_index);
 		return -1;
 	}
 
-	lcd_ext_driver = (struct aml_lcd_extern_driver_s *)malloc(
-		sizeof(struct aml_lcd_extern_driver_s));
-	if (lcd_ext_driver == NULL) {
-		EXTERR("failed to alloc driver %d, not enough memory\n", index);
+	lcd_ext_driver[drv_index] = (struct aml_lcd_extern_driver_s *)malloc
+				(sizeof(struct aml_lcd_extern_driver_s));
+	if (lcd_ext_driver[drv_index] == NULL) {
+		EXTERR("failed to alloc driver %d\n", drv_index);
 		return -1;
 	}
 
-	ext_drv = lcd_ext_driver;
+	ext_drv = lcd_ext_driver[drv_index];
 	ext_drv->config = extconf;
-	ext_drv->common = extcommon;
 	ext_drv->config->table_init_loaded = 1;
 	ext_drv->info_print  = aml_lcd_extern_info_print;
 	ext_drv->reg_read  = NULL;
@@ -1556,7 +1728,7 @@ static int aml_lcd_extern_add_driver_default(int index,
 		goto add_driver_default_end;
 	}
 	if ((strcmp(ext_drv->config->name, "mipi_default") == 0) ||
-		(strcmp(ext_drv->config->name, "ext_default") == 0)) {
+	    (strcmp(ext_drv->config->name, "ext_default") == 0)) {
 		ret = aml_lcd_extern_mipi_default_probe(ext_drv);
 		goto add_driver_default_end;
 	}
@@ -1642,38 +1814,60 @@ static int aml_lcd_extern_add_driver_default(int index,
 add_driver_default_end:
 	if (ret) {
 		EXTERR("add driver failed\n");
-		free(lcd_ext_driver);
-		lcd_ext_driver = NULL;
-		return -1;
+		free(lcd_ext_driver[drv_index]);
+		lcd_ext_driver[drv_index] = NULL;
+		return ret;
 	}
-	EXTPR("add default driver: %s(%d)\n", ext_drv->config->name, index);
+	EXTPR("add default driver: %s(%d)\n",
+	      ext_drv->config->name, drv_index);
+
 	return ret;
+}
+
+static void lcd_extern_config_update(struct aml_lcd_extern_driver_s *edrv)
+{
+	if (edrv->config->cmd_size == LCD_EXT_CMD_SIZE_DYNAMIC) {
+		lcd_extern_config_update_dynamic_size(edrv, 1);
+		lcd_extern_config_update_dynamic_size(edrv, 0);
+	}
 }
 
 int aml_lcd_extern_probe(char *dtaddr, int index)
 {
 	struct aml_lcd_drv_s *lcd_drv = aml_lcd_get_driver();
 	struct lcd_extern_config_s *ext_config;
-	struct lcd_extern_common_s *ext_common;
-	int ret, load_id = 0;
+	int ret, i, load_id = 0;
 
-	if (index >= LCD_EXTERN_INDEX_INVALID) {
+	if (index >= LCD_EXTERN_NUM_MAX) {
 		EXTERR("invalid index, %s exit\n", __func__);
 		return -1;
 	}
 
+	if (lcd_extern_drv_cnt >= EXTERN_MUL_MAX) {
+		EXTERR("ext_drv_cnt(%d) is much than max(%d)\n",
+		       lcd_extern_drv_cnt, EXTERN_MUL_MAX);
+		return -1;
+	}
+
 	dt_addr = NULL;
-	ext_common = &ext_common_dft;
+
+	for (i = 0; i < lcd_extern_drv_cnt; i++) {
+		if (lcd_extern_index_lut[i] == index)
+			return 0;
+	}
+
+	lcd_extern_index_lut[lcd_extern_drv_cnt] = index;
 
 	/* check dts config */
 #ifdef CONFIG_OF_LIBFDT
-	if (dtaddr)
+	if (dtaddr) {
 		dt_addr = dtaddr;
-	if (fdt_check_header(dtaddr) < 0) {
-		EXTERR("check dts: %s, use default parameters\n",
-			fdt_strerror(fdt_check_header(dt_addr)));
-	} else {
-		load_id = 1;
+		if (fdt_check_header(dt_addr) < 0) {
+			EXTERR("check dts: %s, use default parameters\n",
+			       fdt_strerror(fdt_check_header(dt_addr)));
+		} else {
+			load_id = 1;
+		}
 	}
 #endif
 
@@ -1697,8 +1891,9 @@ int aml_lcd_extern_probe(char *dtaddr, int index)
 			ret = aml_lcd_unifykey_check("lcd_extern");
 			if (ret == 0) {
 				EXTPR("load config from unifykey\n");
-				ret = aml_lcd_extern_get_config_unifykey(index,
-					ext_config, ext_common);
+				ret = aml_lcd_extern_get_config_unifykey
+					(lcd_extern_drv_cnt, ext_config,
+					 ext_common);
 			}
 		} else {
 			EXTPR("load config from dts\n");
@@ -1706,7 +1901,8 @@ int aml_lcd_extern_probe(char *dtaddr, int index)
 				ext_config, ext_common);
 		}
 		if (ret == 0)
-			ret = aml_lcd_extern_add_driver(ext_config, ext_common);
+			ret = aml_lcd_extern_add_driver(lcd_extern_drv_cnt,
+							ext_config, ext_common);
 		break;
 	default: /* default */
 		if (index >= ext_common_dft.lcd_ext_num) {
@@ -1725,27 +1921,60 @@ int aml_lcd_extern_probe(char *dtaddr, int index)
 			ret = aml_lcd_unifykey_check("lcd_extern");
 			if (ret == 0) {
 				EXTPR("load config from unifykey\n");
-				ret = aml_lcd_extern_get_config_unifykey(index,
-					ext_config, ext_common);
+				ret = aml_lcd_extern_get_config_unifykey
+					(lcd_extern_drv_cnt,
+					 ext_config, ext_common);
 				if (ret == 0)
-					ret = aml_lcd_extern_add_driver(ext_config, ext_common);
+					ret = aml_lcd_extern_add_driver
+						(lcd_extern_drv_cnt, ext_config,
+						 ext_common);
 			}
 		} else {
 			EXTPR("load config from bsp\n");
-			ret = aml_lcd_extern_add_driver_default(index, ext_config, ext_common);
+			ret = aml_lcd_extern_add_driver_default
+				(lcd_extern_drv_cnt, ext_config, ext_common);
 		}
 		break;
 	}
 
-	EXTPR("%s %s\n", __func__, (ret ? "failed" : "ok"));
+	if (ret == 0) {
+		if (lcd_ext_driver[lcd_extern_drv_cnt])
+			lcd_extern_config_update(lcd_ext_driver[lcd_extern_drv_cnt]);
+	}
+
+	if (ret) {
+		if (lcd_ext_driver[lcd_extern_drv_cnt])
+			lcd_extern_multi_list_remove(lcd_ext_driver[lcd_extern_drv_cnt]);
+		EXTERR("%s: add driver failed\n", __func__);
+		return -1;
+	}
+
+	EXTPR("%s: index(%d->%d) ok\n", __func__, index, lcd_extern_drv_cnt);
+	lcd_extern_drv_cnt++;
 	return ret;
 }
 
 int aml_lcd_extern_remove(void)
 {
-	if (lcd_ext_driver)
-		free(lcd_ext_driver);
-	lcd_ext_driver = NULL;
+	int i = 0;
+
+	for (i = 0; i < lcd_extern_drv_cnt; i++) {
+		if (lcd_ext_driver[i])
+			free(lcd_ext_driver[i]);
+		lcd_ext_driver[i] = NULL;
+	}
+
 	return 0;
 }
 
+int aml_lcd_extern_init(void)
+{
+	int i;
+
+	for (i = 0; i < EXTERN_MUL_MAX; i++)
+		lcd_extern_index_lut[i] = LCD_EXTERN_INDEX_INVALID;
+
+	ext_common = &ext_common_dft;
+
+	return 0;
+}

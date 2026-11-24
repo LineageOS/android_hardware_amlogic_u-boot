@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * drivers/mtd/nand/amlogic_mtd/boot.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include <common.h>
 #include <nand.h>
@@ -36,23 +24,23 @@ Description:
 
 extern struct hw_controller *controller;
 
-/* provide a policy that caluate the bakups of bootloader */
+/* provide a policy that calculate the bakups of bootloader */
 int get_boot_num(struct mtd_info *mtd, size_t rwsize)
 {
 	struct aml_nand_chip *aml_chip = mtd_to_nand_chip(mtd);
 	size_t bad_blk_len_low = 0, bad_blk_len_up = 0, skip;
-	size_t aviable_space;
+	size_t available_space;
 	size_t block_len, block_off;
 	loff_t block_start;
 	loff_t offset = 0;
-	int ret = 1; /*inital for only one copy*/
+	int ret = 1; /*initial for only one copy*/
 
 	if (!rwsize) { /*not need to policy call, only one */
 		ret = 1;
 		return ret;
 	}
 
-	/* algin with page size */
+	/* align with page size */
 	rwsize = ((rwsize + mtd->writesize - 1)/mtd->writesize)*mtd->writesize;
 
 	while (offset < mtd->size) {
@@ -76,15 +64,15 @@ int get_boot_num(struct mtd_info *mtd, size_t rwsize)
 		rwsize, bad_blk_len_low, bad_blk_len_up);
 
 	skip = bad_blk_len_low + bad_blk_len_up;
-	aviable_space = mtd->size - skip - 2 * mtd->writesize;
+	available_space = mtd->size - skip - 2 * mtd->writesize;
 
-	if (rwsize*2 <= aviable_space) {
+	if (rwsize * 2 <= available_space) {
 		ret = 1;
 		if (rwsize + mtd->writesize + bad_blk_len_low > mtd->size / 2)
 			return 1; /*1st must be write*/
 		if (rwsize + mtd->writesize + bad_blk_len_up <= mtd->size / 2)
 			ret ++;
-	} else /*needn't consider bad block length, unlikly so many bad blocks*/
+	} else /*needn't consider bad block length, unlikely so many bad blocks*/
 		ret = 1;
 
 	aml_chip->boot_copy_num = ret;
@@ -164,7 +152,7 @@ void nand_info_page_prepare(struct aml_nand_chip *aml_chip, u8 *page0_buf)
 	p_ext_info->bbt_occupy_pages = bbt_pages;
 	p_ext_info->bbt_start_block =
 		(BOOT_TOTAL_PAGES >> pages_per_blk_shift) + NAND_GAP_BLOCK_NUM;
-	ddrp_start_block = aml_chip_normal->aml_nandddr_info->start_block;
+	ddrp_start_block = aml_chip_normal->aml_nandddr_info->valid_node->phy_blk_addr;
 	p_nand_page0->ddrp_start_page = (ddrp_start_block << pages_per_blk_shift)
 		+ aml_chip_normal->aml_nandddr_info->valid_node->phy_page_addr;
 	printk("ddrp_start_page = 0x%x ddr_start_block = 0x%x\n",
@@ -330,7 +318,7 @@ int m3_nand_boot_read_page_hwecc(struct mtd_info *mtd,
 
 		if ((pages_per_blk_w != pages_per_blk)
 			|| (configure_data != configure_data_w))
-			printk("page%d warnning, configure:0x%x-0x%x "
+			printk("page%d warning, configure:0x%x-0x%x "
 				"pages_per_blk:0x%x-0x%x\n",
 				page, configure_data_w, configure_data,
 				pages_per_blk_w, pages_per_blk);

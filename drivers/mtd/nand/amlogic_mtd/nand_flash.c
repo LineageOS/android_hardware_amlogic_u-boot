@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * drivers/mtd/nand/amlogic_mtd/nand_flash.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include <common.h>
 #include <environment.h>
@@ -341,6 +329,18 @@ struct aml_nand_flash_dev aml_nand_flash_ids[] = {
 		0,
 		(NAND_TIMING_MODE5 | NAND_ECC_BCH8_MODE )},
 
+	{"2Gib S34ML02G300TFI000 ",
+		{NAND_MFR_AMD, 0xda, 0x00, 0x95, 0x46},
+		2048,
+		256,
+		0x20000,
+		128,
+		1,
+		16,
+		15,
+		0,
+		(NAND_TIMING_MODE5 | NAND_ECC_BCH8_MODE)},
+
 	{"AMD/Spansion Slc NAND 2Gib S34ML02G1(MLO2G100BH1OO)",
 		{NAND_MFR_AMD, 0xda, 0x90, 0x95, 0x44, 0x01},
 		2048,
@@ -373,6 +373,18 @@ struct aml_nand_flash_dev aml_nand_flash_ids[] = {
 		64,
 		1,
 		20,
+		15,
+		0,
+		(NAND_TIMING_MODE5 | NAND_ECC_BCH8_MODE )},
+
+	{"SkyHigh Slc NAND 4Gib S34ML04G3",
+		{NAND_MFR_AMD, 0xdc, 0x0, 0x1a, 0x0},
+		4096,
+		512,
+		0x40000,
+		256,
+		1,
+		16,
 		15,
 		0,
 		(NAND_TIMING_MODE5 | NAND_ECC_BCH8_MODE )},
@@ -505,6 +517,17 @@ struct aml_nand_flash_dev aml_nand_flash_ids[] = {
 		15,
 		0,
 		(NAND_TIMING_MODE5 | NAND_ECC_BCH8_MODE)},
+	{"ESMT SLC 512MiB 3.3V 8-bit F59L4G81A",
+		{NAND_ID_ESMT, 0xdc, 0x90, 0x95, 0x54},
+		2048,
+		512,
+		0x20000,
+		64,
+		1,
+		20,
+		15,
+		0,
+		(NAND_TIMING_MODE5 | NAND_ECC_BCH8_MODE )},
 	{"A revision NAND 2Gib TC58BVG1S3HTA00 ",
 		{NAND_MFR_TOSHIBA, 0xda, 0x90, 0x15, 0xF6},
 		2048,
@@ -526,7 +549,7 @@ struct aml_nand_flash_dev aml_nand_flash_ids[] = {
 		20,
 		25,
 		0,
-		(NAND_TIMING_MODE5 | NAND_ECC_BCH8_MODE )},
+		(NAND_TIMING_MODE5 | NAND_ECC_BCH8_MODE)},
 	{"A revision NAND 4Gib TH58NVG2S3HTA00 ",
 		{NAND_MFR_TOSHIBA, 0xdc, 0x91, 0x15, 0x76},
 		2048,
@@ -538,7 +561,7 @@ struct aml_nand_flash_dev aml_nand_flash_ids[] = {
 		10,
 		0,
 		(NAND_TIMING_MODE5 | NAND_ECC_BCH8_MODE )},
-	{"A revision NAND 4Gib TC58NVG2S0HTA00 ",
+	{"A revision NAND 4Gib TC58NVG2S0HTA00/F59L4G81CA(2L) ",
 		{NAND_MFR_TOSHIBA, 0xdc, 0x90, 0x26, 0x76},
 		4096,
 		512,
@@ -1192,6 +1215,17 @@ struct aml_nand_flash_dev aml_nand_flash_ids[] = {
 		0,
 		(NAND_TIMING_MODE5 | NAND_ECC_BCH16_MODE )},
 #endif
+	{"A Version NAND 1GiB FSNS8A001G",
+		{NAND_MFR_FORESEE, 0xF1, 0x00, 0x95, 0x40},
+		2048,
+		128,
+		0x20000,
+		64,
+		1,
+		20,
+		15,
+		0,
+		NAND_ECC_BCH8_MODE},
 	{NULL,}
 };
 
@@ -1262,8 +1296,8 @@ void display_para_page(struct parameter_page para_page,unsigned long log_level)
 	}
 
 	if (1 == log_level) {
-		printk("The parameter value is show as following list,"
-			"please refer to ONFI SPEC for more infomation.\n");
+		printf("The parameter value is show as following list.\n");
+		printf("please refer to ONFI SPEC for more information.\n");
 		printk("index val index val index val index val ");
 		for (i = 0; i < sizeof(para_page); i++, buf++) {
 			if (!(i % 4))
@@ -1319,7 +1353,7 @@ void display_para_page(struct parameter_page para_page,unsigned long log_level)
 		printk("Bad blocks maximum per LUN: %d\n",
 			para_page.max_badblk_perLUN);
 		printk("%d bits ECC correctability.\n",
-			para_page.bits_ECC_corretable);
+			para_page.bits_ECC_correctable);
 
 		printk("Support time mode: ");
 		for (j = 5; j >= 0; j--) {
@@ -1385,7 +1419,8 @@ static struct aml_nand_flash_dev *aml_nand_get_flash_type(struct mtd_info *mtd,
 	struct aml_nand_platform *plat = aml_chip->platform;
 	struct aml_nand_flash_dev *type = NULL;
 	int i, maf_idx;
-	u8 dev_id[MAX_ID_LEN];
+	u8 id_len;
+	u8 dev_id[MAX_ID_LEN] = {0};
 
 #ifdef NEW_NAND_SUPPORT
 	struct new_tech_nand_t *nand_info;
@@ -1443,11 +1478,11 @@ static struct aml_nand_flash_dev *aml_nand_get_flash_type(struct mtd_info *mtd,
 	chip->cmdfunc(mtd, NAND_CMD_READID, 0x00, -1);
 
 	/* Read manufacturer and device IDs */
-	for (i=0; i<MAX_ID_LEN; i++) {
+	for (i = 0; i < MAX_ID_LEN; i++)
 		dev_id[i] = chip->read_byte(mtd);
-	}
+
 	*maf_id = dev_id[0];
-	printk("NAND device id: %x %x %x %x %x %x \n",
+	printf("NAND device id: %x %x %x %x %x %x\n",
 	dev_id[0], dev_id[1], dev_id[2], dev_id[3], dev_id[4], dev_id[5]);
 
 #if 0
@@ -1455,8 +1490,10 @@ static struct aml_nand_flash_dev *aml_nand_get_flash_type(struct mtd_info *mtd,
 #endif
 	/* Lookup the flash id */
 	for (i = 0; aml_nand_flash_ids[i].name != NULL; i++) {
-		if (!strncmp((char*) aml_nand_flash_ids[i].id,
-		(char*)dev_id, strlen((const char*)aml_nand_flash_ids[i].id))) {
+		for (id_len = MAX_ID_LEN - 1; id_len &&
+			aml_nand_flash_ids[i].id[id_len] == 0; id_len--)
+			;
+		if (!memcmp(dev_id, aml_nand_flash_ids[i].id, id_len + 1)) {
 			type = &aml_nand_flash_ids[i];
 			break;
 		}
@@ -3149,7 +3186,7 @@ static int aml_nand_scan_ident(struct mtd_info *mtd, int maxchips)
 	mtd->oobsize = valid_chip_num * aml_type->oobsize;
 	mtd->size = valid_chip_num * chip->chipsize;
 
-	/* overide bootloader's size consdering info page */
+	/* override bootloader's size considering info page */
 	/* fixme, need -1 for each copies? */
 	if (!strncmp((char*)plat->name,
 		NAND_BOOT_NAME, strlen((const char*)NAND_BOOT_NAME)))

@@ -1,19 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
  * drivers/display/lcd/lcd_tablet/lcd_tablet.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
-*/
+ */
 
 #include <common.h>
 #include <malloc.h>
@@ -27,53 +18,40 @@
 #include "lcd_tablet.h"
 #include "mipi_dsi_util.h"
 
-static int check_lcd_output_mode(char *mode)
-{
-	if (strcmp(mode, "panel") != 0) {
-		LCDERR("outputmode[%s] is not support\n", mode);
-		return -1;
-	}
-
-	return 0;
-}
-
-static void lcd_list_support_mode(void)
-{
-	printf("panel\n");
-}
-
 static void lcd_config_load_print(struct lcd_config_s *pconf)
 {
-	if (lcd_debug_print_flag == 0)
-		return;
+	struct lcd_detail_timing_s *ptiming = &pconf->lcd_timing.dft_timing;
 
 	LCDPR("%s, %s, %dbit, %dx%d\n",
 		pconf->lcd_basic.model_name,
 		lcd_type_type_to_str(pconf->lcd_basic.lcd_type),
 		pconf->lcd_basic.lcd_bits,
-		pconf->lcd_basic.h_active, pconf->lcd_basic.v_active);
+		ptiming->h_active, ptiming->v_active);
 
-	LCDPR("h_period = %d\n", pconf->lcd_basic.h_period);
-	LCDPR("v_period = %d\n", pconf->lcd_basic.v_period);
+	if (lcd_debug_print_flag == 0)
+		return;
 
-	LCDPR("h_period_min = %d\n", pconf->lcd_basic.h_period_min);
-	LCDPR("h_period_max = %d\n", pconf->lcd_basic.h_period_max);
-	LCDPR("v_period_min = %d\n", pconf->lcd_basic.v_period_min);
-	LCDPR("v_period_max = %d\n", pconf->lcd_basic.v_period_max);
-	LCDPR("pclk_min = %d\n", pconf->lcd_basic.lcd_clk_min);
-	LCDPR("pclk_max = %d\n", pconf->lcd_basic.lcd_clk_max);
+	LCDPR("h_period = %d\n", ptiming->h_period);
+	LCDPR("v_period = %d\n", ptiming->v_period);
 
-	LCDPR("hsync_width = %d\n", pconf->lcd_timing.hsync_width);
-	LCDPR("hsync_bp = %d\n", pconf->lcd_timing.hsync_bp);
-	LCDPR("hsync_pol = %d\n", pconf->lcd_timing.hsync_pol);
-	LCDPR("vsync_width = %d\n", pconf->lcd_timing.vsync_width);
-	LCDPR("vsync_bp = %d\n", pconf->lcd_timing.vsync_bp);
-	LCDPR("vsync_pol = %d\n", pconf->lcd_timing.vsync_pol);
+	LCDPR("h_period_min = %d\n", ptiming->h_period_min);
+	LCDPR("h_period_max = %d\n", ptiming->h_period_max);
+	LCDPR("v_period_min = %d\n", ptiming->v_period_min);
+	LCDPR("v_period_max = %d\n", ptiming->v_period_max);
+	LCDPR("pclk_min = %d\n", ptiming->pclk_min);
+	LCDPR("pclk_max = %d\n", ptiming->pclk_max);
 
-	LCDPR("fr_adjust_type = %d\n", pconf->lcd_timing.fr_adjust_type);
+	LCDPR("hsync_width = %d\n", ptiming->hsync_width);
+	LCDPR("hsync_bp = %d\n", ptiming->hsync_bp);
+	LCDPR("hsync_pol = %d\n", ptiming->hsync_pol);
+	LCDPR("vsync_width = %d\n", ptiming->vsync_width);
+	LCDPR("vsync_bp = %d\n", ptiming->vsync_bp);
+	LCDPR("vsync_pol = %d\n", ptiming->vsync_pol);
+
+	LCDPR("fr_adjust_type = %d\n", ptiming->fr_adjust_type);
 	LCDPR("ss_level = %d\n", pconf->lcd_timing.ss_level);
-	LCDPR("clk_auto = %d\n", pconf->lcd_timing.clk_auto);
-	LCDPR("clk = %dHz\n", pconf->lcd_timing.lcd_clk);
+	LCDPR("pll_flag = %d\n", pconf->lcd_timing.pll_flag);
+	LCDPR("clk = %dHz\n", ptiming->pixel_clk);
 
 	if (pconf->lcd_basic.lcd_type == LCD_TTL) {
 		LCDPR("clk_pol = %d\n", pconf->lcd_control.ttl_config->clk_pol);
@@ -125,6 +103,12 @@ static int lcd_config_load_from_dts(char *dt_addr, struct lcd_config_s *pconf)
 	int child_offset;
 	char propname[30];
 	char *propdata;
+	int i = 0;
+	struct aml_lcd_drv_s *pdrv = aml_lcd_get_driver();
+	struct lcd_detail_timing_s *ptiming = &pconf->lcd_timing.dft_timing;
+	struct lvds_config_s *lvds_conf;
+	struct vbyone_config_s *vx1_conf;
+	struct phy_config_s *phy_conf;
 	unsigned int temp;
 	int len;
 
@@ -161,10 +145,14 @@ static int lcd_config_load_from_dts(char *dt_addr, struct lcd_config_s *pconf)
 	propdata = (char *)fdt_getprop(dt_addr, child_offset, "model_name", NULL);
 	if (propdata == NULL) {
 		LCDERR("failed to get model_name\n");
-		strcpy(pconf->lcd_basic.model_name, panel_type);
+		strncpy(pconf->lcd_basic.model_name, panel_type,
+			sizeof(pconf->lcd_basic.model_name) - 1);
 	} else {
-		strcpy(pconf->lcd_basic.model_name, propdata);
+		strncpy(pconf->lcd_basic.model_name, propdata,
+			sizeof(pconf->lcd_basic.model_name) - 1);
 	}
+	pconf->lcd_basic.model_name[sizeof(pconf->lcd_basic.model_name) - 1]
+		= '\0';
 
 	propdata = (char *)fdt_getprop(dt_addr, child_offset, "interface", NULL);
 	if (propdata == NULL) {
@@ -174,15 +162,25 @@ static int lcd_config_load_from_dts(char *dt_addr, struct lcd_config_s *pconf)
 		pconf->lcd_basic.lcd_type = lcd_type_str_to_type(propdata);
 	}
 
+	propdata = (char *)fdt_getprop(dt_addr, child_offset, "config_check", NULL);
+	if (!propdata) {
+		pconf->lcd_basic.config_check = 0; //follow config_check_glb
+	} else {
+		temp = be32_to_cpup((u32 *)propdata);
+		pconf->lcd_basic.config_check = temp ? 0x3 : 0x2;
+		if (lcd_debug_print_flag)
+			LCDPR("find config_check: %d\n", temp);
+	}
+
 	propdata = (char *)fdt_getprop(dt_addr, child_offset, "basic_setting", NULL);
 	if (propdata == NULL) {
 		LCDERR("failed to get basic_setting\n");
 		return -1;
 	} else {
-		pconf->lcd_basic.h_active = be32_to_cpup((u32*)propdata);
-		pconf->lcd_basic.v_active = be32_to_cpup((((u32*)propdata)+1));
-		pconf->lcd_basic.h_period = be32_to_cpup((((u32*)propdata)+2));
-		pconf->lcd_basic.v_period = be32_to_cpup((((u32*)propdata)+3));
+		ptiming->h_active = be32_to_cpup((u32 *)propdata);
+		ptiming->v_active = be32_to_cpup((((u32 *)propdata) + 1));
+		ptiming->h_period = be32_to_cpup((((u32 *)propdata) + 2));
+		ptiming->v_period = be32_to_cpup((((u32 *)propdata) + 3));
 		pconf->lcd_basic.lcd_bits = be32_to_cpup((((u32*)propdata)+4));
 		pconf->lcd_basic.screen_width = be32_to_cpup((((u32*)propdata)+5));
 		pconf->lcd_basic.screen_height = be32_to_cpup((((u32*)propdata)+6));
@@ -190,19 +188,20 @@ static int lcd_config_load_from_dts(char *dt_addr, struct lcd_config_s *pconf)
 
 	propdata = (char *)fdt_getprop(dt_addr, child_offset, "range_setting", NULL);
 	if (propdata == NULL) {
-		pconf->lcd_basic.h_period_min = pconf->lcd_basic.h_period;
-		pconf->lcd_basic.h_period_max = pconf->lcd_basic.h_period;
-		pconf->lcd_basic.v_period_min = pconf->lcd_basic.v_period;
-		pconf->lcd_basic.v_period_max = pconf->lcd_basic.v_period;
-		pconf->lcd_basic.lcd_clk_min = 0;
-		pconf->lcd_basic.lcd_clk_max = 0;
+		LCDPR("no range_setting\n");
+		ptiming->h_period_min = ptiming->h_period;
+		ptiming->h_period_max = ptiming->h_period;
+		ptiming->v_period_min = ptiming->v_period;
+		ptiming->v_period_max = ptiming->v_period;
+		ptiming->pclk_min = 0;
+		ptiming->pclk_max = 0;
 	} else {
-		pconf->lcd_basic.h_period_min = be32_to_cpup((u32*)propdata);
-		pconf->lcd_basic.h_period_max = be32_to_cpup((((u32*)propdata)+1));
-		pconf->lcd_basic.v_period_min = be32_to_cpup((((u32*)propdata)+2));
-		pconf->lcd_basic.v_period_max = be32_to_cpup((((u32*)propdata)+3));
-		pconf->lcd_basic.lcd_clk_min = be32_to_cpup((((u32*)propdata)+4));
-		pconf->lcd_basic.lcd_clk_max = be32_to_cpup((((u32*)propdata)+5));
+		ptiming->h_period_min = be32_to_cpup((u32 *)propdata);
+		ptiming->h_period_max = be32_to_cpup((((u32 *)propdata) + 1));
+		ptiming->v_period_min = be32_to_cpup((((u32 *)propdata) + 2));
+		ptiming->v_period_max = be32_to_cpup((((u32 *)propdata) + 3));
+		ptiming->pclk_min = be32_to_cpup((((u32 *)propdata) + 4));
+		ptiming->pclk_max = be32_to_cpup((((u32 *)propdata) + 5));
 	}
 
 	propdata = (char *)fdt_getprop(dt_addr, child_offset, "lcd_timing", NULL);
@@ -210,34 +209,46 @@ static int lcd_config_load_from_dts(char *dt_addr, struct lcd_config_s *pconf)
 		LCDERR("failed to get lcd_timing\n");
 		return -1;
 	} else {
-		pconf->lcd_timing.hsync_width = (unsigned short)(be32_to_cpup((u32*)propdata));
-		pconf->lcd_timing.hsync_bp    = (unsigned short)(be32_to_cpup((((u32*)propdata)+1)));
-		pconf->lcd_timing.hsync_pol   = (unsigned short)(be32_to_cpup((((u32*)propdata)+2)));
-		pconf->lcd_timing.vsync_width = (unsigned short)(be32_to_cpup((((u32*)propdata)+3)));
-		pconf->lcd_timing.vsync_bp    = (unsigned short)(be32_to_cpup((((u32*)propdata)+4)));
-		pconf->lcd_timing.vsync_pol   = (unsigned short)(be32_to_cpup((((u32*)propdata)+5)));
+		ptiming->hsync_width = (unsigned short)(be32_to_cpup((u32 *)propdata));
+		ptiming->hsync_bp    = (unsigned short)(be32_to_cpup((((u32 *)propdata) + 1)));
+		ptiming->hsync_fp = ptiming->h_period - ptiming->h_active -
+			ptiming->hsync_width - ptiming->hsync_bp;
+		ptiming->hsync_pol   = (unsigned short)(be32_to_cpup((((u32 *)propdata) + 2)));
+		ptiming->vsync_width = (unsigned short)(be32_to_cpup((((u32 *)propdata) + 3)));
+		ptiming->vsync_bp    = (unsigned short)(be32_to_cpup((((u32 *)propdata) + 4)));
+		ptiming->vsync_fp = ptiming->v_period - ptiming->v_active -
+			ptiming->vsync_width - ptiming->vsync_bp;
+		ptiming->vsync_pol   = (unsigned short)(be32_to_cpup((((u32 *)propdata) + 5)));
+	}
+
+	propdata = (char *)fdt_getprop(dt_addr, child_offset, "pre_de", NULL);
+	if (!propdata) {
+		if (lcd_debug_print_flag)
+			LCDERR("failed to get pre_de\n");
+		pconf->lcd_timing.pre_de_h = 0;
+		pconf->lcd_timing.pre_de_v = 0;
+	} else {
+		pconf->lcd_timing.pre_de_h = (unsigned char)(be32_to_cpup((u32 *)propdata));
+		pconf->lcd_timing.pre_de_v = (unsigned char)(be32_to_cpup((((u32 *)propdata) + 1)));
 	}
 
 	propdata = (char *)fdt_getprop(dt_addr, child_offset, "clk_attr", NULL);
 	if (propdata == NULL) {
 		LCDERR("failed to get clk_attr\n");
-		pconf->lcd_timing.fr_adjust_type = 0;
+		ptiming->fr_adjust_type = 0;
 		pconf->lcd_timing.ss_level = 0;
-		pconf->lcd_timing.clk_auto = 1;
-		pconf->lcd_timing.lcd_clk = 60;
+		pconf->lcd_timing.pll_flag = 1;
+		ptiming->pixel_clk = 60;
 	} else {
-		pconf->lcd_timing.fr_adjust_type = (unsigned char)(be32_to_cpup((u32*)propdata));
-		pconf->lcd_timing.ss_level = be32_to_cpup((((u32*)propdata)+1));
-		pconf->lcd_timing.clk_auto = (unsigned char)(be32_to_cpup((((u32*)propdata)+2)));
-		temp = be32_to_cpup((((u32*)propdata)+3));
-		if (temp > 0) {
-			pconf->lcd_timing.lcd_clk = temp;
-		} else { /* avoid 0 mistake */
-			pconf->lcd_timing.lcd_clk = 60;
-			LCDERR("lcd_clk is 0, default to 60Hz\n");
-		}
+		ptiming->fr_adjust_type = (unsigned char)(be32_to_cpup((u32 *)propdata));
+		temp = be32_to_cpup((((u32 *)propdata) + 1));
+		pconf->lcd_timing.ss_level = temp & 0xff;
+		pconf->lcd_timing.ss_freq = (temp >> 8) & 0xf;
+		pconf->lcd_timing.ss_mode = (temp >> 12) & 0xf;
+		pconf->lcd_timing.pll_flag = (unsigned char)(be32_to_cpup((((u32 *)propdata) + 2)));
+		ptiming->pixel_clk = be32_to_cpup((((u32 *)propdata) + 3));
 	}
-	if (pconf->lcd_timing.clk_auto == 0) {
+	if (pconf->lcd_timing.pll_flag == 0) {
 		propdata = (char *)fdt_getprop(dt_addr, child_offset, "clk_para", NULL);
 		if (propdata == NULL) {
 			LCDERR("failed to get clk_para\n");
@@ -250,6 +261,9 @@ static int lcd_config_load_from_dts(char *dt_addr, struct lcd_config_s *pconf)
 			pconf->lcd_timing.clk_ctrl = be32_to_cpup((((u32*)propdata)+2));
 		}
 	}
+
+	lcd_clk_frame_rate_init(ptiming);
+	lcd_default_to_basic_timing_init_config(pconf);
 
 	switch (pconf->lcd_basic.lcd_type) {
 	case LCD_TTL:
@@ -275,23 +289,33 @@ static int lcd_config_load_from_dts(char *dt_addr, struct lcd_config_s *pconf)
 			LCDERR("lvds_config is null\n");
 			return -1;
 		}
+		lvds_conf = pconf->lcd_control.lvds_config;
 		propdata = (char *)fdt_getprop(dt_addr, child_offset, "lvds_attr", &len);
 		if (propdata == NULL) {
 			LCDERR("failed to get lvds_attr\n");
 		} else {
 			len = len / 4;
 			if (len == 5) {
-				pconf->lcd_control.lvds_config->lvds_repack = be32_to_cpup((u32*)propdata);
-				pconf->lcd_control.lvds_config->dual_port   = be32_to_cpup((((u32*)propdata)+1));
-				pconf->lcd_control.lvds_config->pn_swap     = be32_to_cpup((((u32*)propdata)+2));
-				pconf->lcd_control.lvds_config->port_swap   = be32_to_cpup((((u32*)propdata)+3));
-				pconf->lcd_control.lvds_config->lane_reverse = be32_to_cpup((((u32*)propdata)+4));
+				lvds_conf->lvds_repack =
+					be32_to_cpup((u32 *)propdata);
+				lvds_conf->dual_port =
+					be32_to_cpup((((u32 *)propdata) + 1));
+				lvds_conf->pn_swap     =
+					be32_to_cpup((((u32 *)propdata) + 2));
+				lvds_conf->port_swap   =
+					be32_to_cpup((((u32 *)propdata) + 3));
+				lvds_conf->lane_reverse =
+					be32_to_cpup((((u32 *)propdata) + 4));
 			} else if (len == 4) {
-				pconf->lcd_control.lvds_config->lvds_repack = be32_to_cpup((u32*)propdata);
-				pconf->lcd_control.lvds_config->dual_port   = be32_to_cpup((((u32*)propdata)+1));
-				pconf->lcd_control.lvds_config->pn_swap     = be32_to_cpup((((u32*)propdata)+2));
-				pconf->lcd_control.lvds_config->port_swap   = be32_to_cpup((((u32*)propdata)+3));
-				pconf->lcd_control.lvds_config->lane_reverse = 0;
+				lvds_conf->lvds_repack =
+					be32_to_cpup((u32 *)propdata);
+				lvds_conf->dual_port   =
+					be32_to_cpup((((u32 *)propdata) + 1));
+				lvds_conf->pn_swap     =
+					be32_to_cpup((((u32 *)propdata) + 2));
+				lvds_conf->port_swap   =
+					be32_to_cpup((((u32 *)propdata) + 3));
+				lvds_conf->lane_reverse = 0;
 			} else {
 				LCDERR("invalid lvds_attr parameters cnt: %d\n", len);
 			}
@@ -301,35 +325,62 @@ static int lcd_config_load_from_dts(char *dt_addr, struct lcd_config_s *pconf)
 		if (propdata == NULL) {
 			if (lcd_debug_print_flag)
 				LCDPR("failed to get phy_attr\n");
-			pconf->lcd_control.lvds_config->phy_vswing = LVDS_PHY_VSWING_DFT;
-			pconf->lcd_control.lvds_config->phy_preem  = LVDS_PHY_PREEM_DFT;
+			lvds_conf->phy_vswing = LVDS_PHY_VSWING_DFT;
+			lvds_conf->phy_preem  = LVDS_PHY_PREEM_DFT;
+			lvds_conf->phy_clk_vswing = LVDS_PHY_CLK_VSWING_DFT;
+			lvds_conf->phy_clk_preem  = LVDS_PHY_CLK_PREEM_DFT;
 		} else {
 			len = len / 4;
 			if (len == 4) {
-				pconf->lcd_control.lvds_config->phy_vswing = be32_to_cpup((u32*)propdata);
-				pconf->lcd_control.lvds_config->phy_preem  = be32_to_cpup((((u32*)propdata)+1));
-				pconf->lcd_control.lvds_config->phy_clk_vswing = be32_to_cpup((((u32*)propdata)+2));
-				pconf->lcd_control.lvds_config->phy_clk_preem  = be32_to_cpup((((u32*)propdata)+3));
+				lvds_conf->phy_vswing =
+					be32_to_cpup((u32 *)propdata);
+				lvds_conf->phy_preem  =
+					be32_to_cpup((((u32 *)propdata) + 1));
+				lvds_conf->phy_clk_vswing =
+					be32_to_cpup((((u32 *)propdata) + 2));
+				lvds_conf->phy_clk_preem  =
+					be32_to_cpup((((u32 *)propdata) + 3));
 				if (lcd_debug_print_flag) {
-					LCDPR("set phy vswing=0x%x, preemphasis=0x%x\n",
-						pconf->lcd_control.lvds_config->phy_vswing,
-						pconf->lcd_control.lvds_config->phy_preem);
-					LCDPR("set phy clk_vswing=0x%x, clk_preemphasis=0x%x\n",
-						pconf->lcd_control.lvds_config->phy_clk_vswing,
-						pconf->lcd_control.lvds_config->phy_clk_preem);
+					LCDPR("set vswing=0x%x, preem=0x%x\n",
+					      lvds_conf->phy_vswing,
+					      lvds_conf->phy_preem);
+					LCDPR("set clk vswing=0x%x, preem=0x%x\n",
+					      lvds_conf->phy_clk_vswing,
+					      lvds_conf->phy_clk_preem);
 				}
 			} else if (len == 2) {
-				pconf->lcd_control.lvds_config->phy_vswing = be32_to_cpup((u32*)propdata);
-				pconf->lcd_control.lvds_config->phy_preem  = be32_to_cpup((((u32*)propdata)+1));
-				pconf->lcd_control.lvds_config->phy_clk_vswing = LVDS_PHY_CLK_VSWING_DFT;
-				pconf->lcd_control.lvds_config->phy_clk_preem  = LVDS_PHY_CLK_PREEM_DFT;
+				lvds_conf->phy_vswing =
+					be32_to_cpup((u32 *)propdata);
+				lvds_conf->phy_preem  =
+					be32_to_cpup((((u32 *)propdata) + 1));
+				lvds_conf->phy_clk_vswing =
+					LVDS_PHY_CLK_VSWING_DFT;
+				lvds_conf->phy_clk_preem  =
+					LVDS_PHY_CLK_PREEM_DFT;
 				if (lcd_debug_print_flag) {
 					LCDPR("set phy vswing=0x%x, preemphasis=0x%x\n",
-						pconf->lcd_control.lvds_config->phy_vswing,
-						pconf->lcd_control.lvds_config->phy_preem);
+						lvds_conf->phy_vswing, lvds_conf->phy_preem);
 				}
 			} else {
 				LCDERR("invalid phy_attr parameters cnt: %d\n", len);
+			}
+
+			if (!pconf->lcd_control.phy_cfg) {
+				LCDERR("phy_cfg is null\n");
+				return -1;
+			}
+			phy_conf = pconf->lcd_control.phy_cfg;
+			phy_conf->lane_num = 12;
+			phy_conf->vswing_level = lvds_conf->phy_vswing & 0xf;
+			phy_conf->ext_pullup = (lvds_conf->phy_vswing >> 4) & 0x3;
+			phy_conf->vswing =
+				lcd_phy_vswing_level_to_value
+					(pdrv, phy_conf->vswing_level);
+			phy_conf->preem_level = lvds_conf->phy_preem;
+			temp = lcd_phy_preem_level_to_value(pdrv, phy_conf->preem_level);
+			for (i = 0; i < phy_conf->lane_num; i++) {
+				phy_conf->lane[i].amp = 0;
+				phy_conf->lane[i].preem = temp;
 			}
 		}
 		break;
@@ -338,28 +389,67 @@ static int lcd_config_load_from_dts(char *dt_addr, struct lcd_config_s *pconf)
 			LCDERR("vbyone_config is null\n");
 			return -1;
 		}
+		vx1_conf = pconf->lcd_control.vbyone_config;
 		propdata = (char *)fdt_getprop(dt_addr, child_offset, "vbyone_attr", NULL);
 		if (propdata == NULL) {
 			LCDERR("failed to get vbyone_attr\n");
 		} else {
-			pconf->lcd_control.vbyone_config->lane_count = be32_to_cpup((u32*)propdata);
-			pconf->lcd_control.vbyone_config->region_num = be32_to_cpup((((u32*)propdata)+1));
-			pconf->lcd_control.vbyone_config->byte_mode  = be32_to_cpup((((u32*)propdata)+2));
-			pconf->lcd_control.vbyone_config->color_fmt  = be32_to_cpup((((u32*)propdata)+3));
+			vx1_conf->lane_count =
+				be32_to_cpup((u32 *)propdata);
+			vx1_conf->region_num =
+				be32_to_cpup((((u32 *)propdata) + 1));
+			vx1_conf->byte_mode  =
+				be32_to_cpup((((u32 *)propdata) + 2));
+			vx1_conf->color_fmt  =
+				be32_to_cpup((((u32 *)propdata) + 3));
 		}
 		propdata = (char *)fdt_getprop(dt_addr, child_offset, "phy_attr", NULL);
 		if (propdata == NULL) {
 			if (lcd_debug_print_flag)
 				LCDPR("failed to get phy_attr\n");
-			pconf->lcd_control.vbyone_config->phy_vswing = VX1_PHY_VSWING_DFT;
-			pconf->lcd_control.vbyone_config->phy_preem  = VX1_PHY_PREEM_DFT;
+			vx1_conf->phy_vswing = VX1_PHY_VSWING_DFT;
+			vx1_conf->phy_preem  = VX1_PHY_PREEM_DFT;
 		} else {
-			pconf->lcd_control.vbyone_config->phy_vswing = be32_to_cpup((u32*)propdata);
-			pconf->lcd_control.vbyone_config->phy_preem  = be32_to_cpup((((u32*)propdata)+1));
+			vx1_conf->phy_vswing =
+				be32_to_cpup((u32 *)propdata);
+			vx1_conf->phy_preem  =
+				be32_to_cpup((((u32 *)propdata) + 1));
 			if (lcd_debug_print_flag) {
-				LCDPR("set phy vswing=%d, preemphasis=%d\n",
-					pconf->lcd_control.vbyone_config->phy_vswing,
-					pconf->lcd_control.vbyone_config->phy_preem);
+				LCDPR("set phy vswing=0x%x, preemphasis=0x%x\n",
+					vx1_conf->phy_vswing, vx1_conf->phy_preem);
+			}
+		}
+		if (!pconf->lcd_control.phy_cfg) {
+			LCDERR("phy_cfg is null\n");
+			return -1;
+		}
+		phy_conf = pconf->lcd_control.phy_cfg;
+		phy_conf->lane_num = 8;
+		phy_conf->vswing_level = vx1_conf->phy_vswing & 0xf;
+		phy_conf->ext_pullup = (vx1_conf->phy_vswing >> 4) & 0x3;
+		phy_conf->vswing = lcd_phy_vswing_level_to_value(pdrv, phy_conf->vswing_level);
+		phy_conf->preem_level = vx1_conf->phy_preem;
+		temp = lcd_phy_preem_level_to_value(pdrv, phy_conf->preem_level);
+		for (i = 0; i < phy_conf->lane_num; i++) {
+			phy_conf->lane[i].amp = 0;
+			phy_conf->lane[i].preem = temp;
+		}
+
+		propdata = (char *)fdt_getprop(dt_addr, child_offset, "hw_filter", NULL);
+		if (propdata == NULL) {
+			if (lcd_debug_print_flag)
+				LCDPR("failed to get hw_filter\n");
+			vx1_conf->hw_filter_time = 0;
+			vx1_conf->hw_filter_cnt = 0;
+		} else {
+			vx1_conf->hw_filter_time =
+				be32_to_cpup((u32 *)propdata);
+			vx1_conf->hw_filter_cnt =
+				be32_to_cpup((((u32 *)propdata) + 1));
+			if (lcd_debug_print_flag) {
+				LCDPR("vbyone hw_filter=0x%x 0x%x\n",
+					vx1_conf->hw_filter_time,
+					vx1_conf->hw_filter_cnt);
 			}
 		}
 		break;
@@ -372,8 +462,9 @@ static int lcd_config_load_from_dts(char *dt_addr, struct lcd_config_s *pconf)
 		if (propdata == NULL) {
 			LCDERR("failed to get mipi_attr\n");
 		} else {
-			pconf->lcd_control.mipi_config->lane_num = be32_to_cpup((u32*)propdata);
-			pconf->lcd_control.mipi_config->bit_rate_max = be32_to_cpup((((u32*)propdata)+1));
+			pconf->lcd_control.mipi_config->lane_num = be32_to_cpup((u32 *)propdata);
+			pconf->lcd_control.mipi_config->bit_rate_max =
+				be32_to_cpup((((u32 *)propdata) + 1));
 			pconf->lcd_control.mipi_config->factor_numerator = be32_to_cpup((((u32*)propdata)+2));
 			pconf->lcd_control.mipi_config->factor_denominator = 100;
 			pconf->lcd_control.mipi_config->operation_mode_init = be32_to_cpup((((u32*)propdata)+3));
@@ -401,6 +492,8 @@ static int lcd_config_load_from_dts(char *dt_addr, struct lcd_config_s *pconf)
 		break;
 	}
 
+	lcd_config_timing_check(&pconf->lcd_timing.dft_timing);
+
 	/* check power_step */
 	lcd_power_load_from_dts(pconf, dt_addr, child_offset);
 
@@ -424,6 +517,8 @@ static int lcd_config_load_from_bsp(struct lcd_config_s *pconf)
 	unsigned int i, j;
 	unsigned int temp;
 	struct lcd_power_step_s *power_step;
+	struct aml_lcd_drv_s *pdrv = aml_lcd_get_driver();
+	struct lcd_detail_timing_s *ptiming = &pconf->lcd_timing.dft_timing;
 
 	if (panel_type == NULL) {
 		LCDERR("no panel_type, use default lcd config\n ");
@@ -445,56 +540,68 @@ static int lcd_config_load_from_bsp(struct lcd_config_s *pconf)
 	LCDPR("use panel_type=%s\n", panel_type);
 
 	strncpy(pconf->lcd_basic.model_name, panel_type,
-		sizeof(pconf->lcd_basic.model_name));
+		sizeof(pconf->lcd_basic.model_name) - 1);
 	pconf->lcd_basic.model_name[sizeof(pconf->lcd_basic.model_name) - 1]
 		= '\0';
 
 	pconf->lcd_basic.lcd_type = ext_lcd->lcd_type;
 	pconf->lcd_basic.lcd_bits = ext_lcd->lcd_bits;
 
-	pconf->lcd_basic.h_active = ext_lcd->h_active;
-	pconf->lcd_basic.v_active = ext_lcd->v_active;
-	pconf->lcd_basic.h_period = ext_lcd->h_period;
-	pconf->lcd_basic.v_period = ext_lcd->v_period;
+	ptiming->h_active = ext_lcd->h_active;
+	ptiming->v_active = ext_lcd->v_active;
+	ptiming->h_period = ext_lcd->h_period;
+	ptiming->v_period = ext_lcd->v_period;
 
-	pconf->lcd_basic.h_period_min = pconf->lcd_basic.h_period;
-	pconf->lcd_basic.h_period_max = pconf->lcd_basic.h_period;
-	pconf->lcd_basic.v_period_min = pconf->lcd_basic.v_period;
-	pconf->lcd_basic.v_period_max = pconf->lcd_basic.v_period;
-	pconf->lcd_basic.lcd_clk_min = 0;
-	pconf->lcd_basic.lcd_clk_max = 0;
+	ptiming->h_period_min = ptiming->h_period;
+	ptiming->h_period_max = ptiming->h_period;
+	ptiming->v_period_min = ptiming->v_period;
+	ptiming->v_period_max = ptiming->v_period;
+	ptiming->pclk_min = 0;
+	ptiming->pclk_max = 0;
 
-	pconf->lcd_timing.hsync_width = ext_lcd->hsync_width;
-	pconf->lcd_timing.hsync_bp    = ext_lcd->hsync_bp;
-	pconf->lcd_timing.hsync_pol    = ext_lcd->hsync_pol;
-	pconf->lcd_timing.vsync_width = ext_lcd->vsync_width;
-	pconf->lcd_timing.vsync_bp    = ext_lcd->vsync_bp;
-	pconf->lcd_timing.vsync_pol    = ext_lcd->vsync_pol;
+	ptiming->hsync_width = ext_lcd->hsync_width;
+	ptiming->hsync_bp = ext_lcd->hsync_bp;
+	ptiming->hsync_fp = ptiming->h_period - ptiming->h_active -
+			ptiming->hsync_width - ptiming->hsync_bp;
+	ptiming->hsync_pol   = ext_lcd->hsync_pol;
+	ptiming->vsync_width = ext_lcd->vsync_width;
+	ptiming->vsync_bp = ext_lcd->vsync_bp;
+	ptiming->vsync_fp = ptiming->v_period - ptiming->v_active -
+			ptiming->vsync_width - ptiming->vsync_bp;
+	ptiming->vsync_pol = ext_lcd->vsync_pol;
+	pconf->lcd_timing.pre_de_h    = 0;
+	pconf->lcd_timing.pre_de_v    = 0;
 
 	/* fr_adjust_type */
 	temp = ext_lcd->customer_val_0;
 	if (temp == Rsv_val)
-		pconf->lcd_timing.fr_adjust_type = 0;
+		ptiming->fr_adjust_type = 0;
 	else
-		pconf->lcd_timing.fr_adjust_type = (unsigned char)temp;
+		ptiming->fr_adjust_type = (unsigned char)temp;
 	/* ss_level */
 	temp = ext_lcd->customer_val_1;
-	if (temp == Rsv_val)
+	if (temp == Rsv_val) {
 		pconf->lcd_timing.ss_level = 0;
-	else
-		pconf->lcd_timing.ss_level = temp;
+	} else {
+		pconf->lcd_timing.ss_level = temp & 0xff;
+		pconf->lcd_timing.ss_freq = (temp >> 8) & 0xf;
+		pconf->lcd_timing.ss_mode = (temp >> 12) & 0xf;
+	}
 	/* clk_auto_generate */
 	temp = ext_lcd->customer_val_2;
 	if (temp == Rsv_val)
-		pconf->lcd_timing.clk_auto = 1;
+		pconf->lcd_timing.pll_flag = 1;
 	else
-		pconf->lcd_timing.clk_auto = (unsigned char)temp;
+		pconf->lcd_timing.pll_flag = (unsigned char)temp;
 	/* lcd_clk */
 	temp = ext_lcd->customer_val_3;
 	if (temp == Rsv_val)
-		pconf->lcd_timing.lcd_clk = 60;
+		ptiming->pixel_clk = 60;
 	else
-		pconf->lcd_timing.lcd_clk = temp;
+		ptiming->pixel_clk = temp;
+
+	lcd_clk_frame_rate_init(ptiming);
+	lcd_default_to_basic_timing_init_config(pconf);
 
 	if (pconf->lcd_basic.lcd_type == LCD_TTL) {
 		if (pconf->lcd_control.ttl_config == NULL) {
@@ -526,6 +633,23 @@ static int lcd_config_load_from_bsp(struct lcd_config_s *pconf)
 			pconf->lcd_control.lvds_config->phy_vswing = ext_lcd->lcd_spc_val5;
 			pconf->lcd_control.lvds_config->phy_preem  = ext_lcd->lcd_spc_val6;
 		}
+		pconf->lcd_control.phy_cfg->lane_num = 12;
+		pconf->lcd_control.phy_cfg->vswing_level =
+			pconf->lcd_control.lvds_config->phy_vswing & 0xf;
+		pconf->lcd_control.phy_cfg->ext_pullup =
+			(pconf->lcd_control.lvds_config->phy_vswing >> 4) & 0x3;
+		pconf->lcd_control.phy_cfg->vswing =
+			lcd_phy_vswing_level_to_value
+			(pdrv, pconf->lcd_control.phy_cfg->vswing_level);
+		pconf->lcd_control.phy_cfg->preem_level =
+			pconf->lcd_control.lvds_config->phy_preem;
+		temp = lcd_phy_preem_level_to_value
+			(pdrv, pconf->lcd_control.phy_cfg->preem_level);
+		for (i = 0; i < pconf->lcd_control.phy_cfg->lane_num; i++) {
+			pconf->lcd_control.phy_cfg->lane[i].amp = 0;
+			pconf->lcd_control.phy_cfg->lane[i].preem = temp;
+		}
+
 		if ((ext_lcd->lcd_spc_val7 == Rsv_val) ||
 			(ext_lcd->lcd_spc_val8 == Rsv_val)) {
 			pconf->lcd_control.lvds_config->phy_clk_vswing = LVDS_PHY_CLK_VSWING_DFT;
@@ -550,6 +674,30 @@ static int lcd_config_load_from_bsp(struct lcd_config_s *pconf)
 		} else {
 			pconf->lcd_control.vbyone_config->phy_vswing = ext_lcd->lcd_spc_val4;
 			pconf->lcd_control.vbyone_config->phy_preem  = ext_lcd->lcd_spc_val5;
+		}
+		pconf->lcd_control.phy_cfg->lane_num = 8;
+		pconf->lcd_control.phy_cfg->vswing_level =
+				pconf->lcd_control.vbyone_config->phy_vswing & 0xf;
+		pconf->lcd_control.phy_cfg->ext_pullup =
+				(pconf->lcd_control.vbyone_config->phy_vswing >> 4) & 0x3;
+		pconf->lcd_control.phy_cfg->vswing =
+			lcd_phy_vswing_level_to_value
+			(pdrv, pconf->lcd_control.phy_cfg->vswing_level);
+		pconf->lcd_control.phy_cfg->preem_level =
+			pconf->lcd_control.vbyone_config->phy_preem;
+		temp = lcd_phy_preem_level_to_value
+			(pdrv, pconf->lcd_control.phy_cfg->preem_level);
+		for (i = 0; i < pconf->lcd_control.phy_cfg->lane_num; i++) {
+			pconf->lcd_control.phy_cfg->lane[i].amp = 0;
+			pconf->lcd_control.phy_cfg->lane[i].preem = temp;
+		}
+		if ((ext_lcd->lcd_spc_val8 == Rsv_val) ||
+			(ext_lcd->lcd_spc_val9 == Rsv_val)) {
+			pconf->lcd_control.vbyone_config->hw_filter_time = 0;
+			pconf->lcd_control.vbyone_config->hw_filter_cnt = 0;
+		} else {
+			pconf->lcd_control.vbyone_config->hw_filter_time = ext_lcd->lcd_spc_val8;
+			pconf->lcd_control.vbyone_config->hw_filter_cnt  = ext_lcd->lcd_spc_val9;
 		}
 	} else if (pconf->lcd_basic.lcd_type == LCD_MIPI) {
 		if (pconf->lcd_control.mipi_config == NULL) {
@@ -577,6 +725,8 @@ static int lcd_config_load_from_bsp(struct lcd_config_s *pconf)
 		else
 			pconf->lcd_control.mipi_config->extern_init = ext_lcd->lcd_spc_val9;
 	}
+
+	lcd_config_timing_check(&pconf->lcd_timing.dft_timing);
 
 	i = 0;
 	while (i < LCD_PWR_STEP_MAX) {
@@ -631,35 +781,37 @@ static int lcd_config_load_from_unifykey(struct lcd_config_s *pconf)
 	int key_len, len;
 	unsigned char *p;
 	const char *str;
-	struct aml_lcd_unifykey_header_s lcd_header;
+	struct aml_lcd_unifykey_header_s *lcd_header;
+	struct aml_lcd_drv_s *pdrv = aml_lcd_get_driver();
+	struct lcd_detail_timing_s *ptiming = &pconf->lcd_timing.dft_timing;
+	struct lvds_config_s *lvdsconf = pconf->lcd_control.lvds_config;
+	struct vbyone_config_s *vx1_conf = pconf->lcd_control.vbyone_config;
+	struct phy_config_s *phy_cfg = pconf->lcd_control.phy_cfg;
+	int i, ret;
 	unsigned int temp;
-	int ret;
 
-	para = (unsigned char *)malloc(sizeof(unsigned char) * LCD_UKEY_LCD_SIZE);
+	ret = aml_lcd_unifykey_get_size("lcd", &key_len);
+	if (ret)
+		return -1;
+	if (lcd_debug_print_flag)
+		LCDPR("%s: size: 0x%x\n", __func__, key_len);
+	para = (unsigned char *)malloc(sizeof(unsigned char) * key_len);
 	if (!para) {
 		LCDERR("%s: Not enough memory\n", __func__);
 		return -1;
 	}
-	key_len = LCD_UKEY_LCD_SIZE;
 	memset(para, 0, (sizeof(unsigned char) * key_len));
-	ret = aml_lcd_unifykey_get("lcd", para, &key_len);
+
+	ret = aml_lcd_unifykey_get("lcd", para, key_len);
 	if (ret) {
 		free(para);
 		return -1;
 	}
 
 	/* step 1: check header */
-	len = LCD_UKEY_HEAD_SIZE;
-	ret = aml_lcd_unifykey_len_check(key_len, len);
-	if (ret) {
-		LCDERR("unifykey header length is incorrect\n");
-		free(para);
-		return -1;
-	}
-
-	aml_lcd_unifykey_header_check(para, &lcd_header);
-	LCDPR("unifykey version: 0x%04x\n", lcd_header.version);
-	switch (lcd_header.version) {
+	lcd_header = (struct aml_lcd_unifykey_header_s *)para;
+	LCDPR("unifykey version: 0x%04x\n", lcd_header->version);
+	switch (lcd_header->version) {
 	case 2:
 		len = LCD_UKEY_DATA_LEN_V2; /*10+36+18+31+20+44+10*/
 		break;
@@ -669,9 +821,10 @@ static int lcd_config_load_from_unifykey(struct lcd_config_s *pconf)
 	}
 	if (lcd_debug_print_flag) {
 		LCDPR("unifykey header:\n");
-		LCDPR("crc32             = 0x%08x\n", lcd_header.crc32);
-		LCDPR("data_len          = %d\n", lcd_header.data_len);
-		LCDPR("reserved          = 0x%04x\n", lcd_header.reserved);
+		LCDPR("crc32             = 0x%08x\n", lcd_header->crc32);
+		LCDPR("data_len          = %d\n", lcd_header->data_len);
+		LCDPR("block_next_flag   = %d\n", lcd_header->block_next_flag);
+		LCDPR("block_cur_size    = 0x%04x\n", lcd_header->block_cur_size);
 	}
 
 	/* step 2: check lcd parameters */
@@ -684,60 +837,71 @@ static int lcd_config_load_from_unifykey(struct lcd_config_s *pconf)
 
 	/* basic: 36byte */
 	p = para;
-	*(p + LCD_UKEY_MODEL_NAME - 1) = '\0'; /* ensure string ending */
 	str = (const char *)(p + LCD_UKEY_HEAD_SIZE);
-	strcpy(pconf->lcd_basic.model_name, str);
-	pconf->lcd_basic.lcd_type = *(p + LCD_UKEY_INTERFACE);
-	pconf->lcd_basic.lcd_bits = *(p + LCD_UKEY_LCD_BITS);
+	strncpy(pconf->lcd_basic.model_name, str,
+		sizeof(pconf->lcd_basic.model_name) - 1);
+	pconf->lcd_basic.model_name[sizeof(pconf->lcd_basic.model_name) - 1]
+		= '\0';
+	temp = *(p + LCD_UKEY_INTERFACE);
+	pconf->lcd_basic.lcd_type = temp & 0x3f;
+	pconf->lcd_basic.config_check = (temp >> 6) & 0x3;
+	temp = *(p + LCD_UKEY_LCD_BITS_CFMT);
+	pconf->lcd_basic.lcd_bits = temp & 0x3f;
 	pconf->lcd_basic.screen_width = (*(p + LCD_UKEY_SCREEN_WIDTH) |
 		((*(p + LCD_UKEY_SCREEN_WIDTH + 1)) << 8));
 	pconf->lcd_basic.screen_height = (*(p + LCD_UKEY_SCREEN_HEIGHT) |
 		((*(p + LCD_UKEY_SCREEN_HEIGHT + 1)) << 8));
 
 	/* timing: 18byte */
-	pconf->lcd_basic.h_active = (*(p + LCD_UKEY_H_ACTIVE) |
+	ptiming->h_active = (*(p + LCD_UKEY_H_ACTIVE) |
 		((*(p + LCD_UKEY_H_ACTIVE + 1)) << 8));
-	pconf->lcd_basic.v_active = (*(p + LCD_UKEY_V_ACTIVE)) |
+	ptiming->v_active = (*(p + LCD_UKEY_V_ACTIVE)) |
 		((*(p + LCD_UKEY_V_ACTIVE + 1)) << 8);
-	pconf->lcd_basic.h_period = (*(p + LCD_UKEY_H_PERIOD)) |
+	ptiming->h_period = (*(p + LCD_UKEY_H_PERIOD)) |
 		((*(p + LCD_UKEY_H_PERIOD + 1)) << 8);
-	pconf->lcd_basic.v_period = (*(p + LCD_UKEY_V_PERIOD)) |
+	ptiming->v_period = (*(p + LCD_UKEY_V_PERIOD)) |
 		((*(p + LCD_UKEY_V_PERIOD + 1)) << 8);
-	pconf->lcd_timing.hsync_width = (*(p + LCD_UKEY_HS_WIDTH) |
-		((*(p + LCD_UKEY_HS_WIDTH + 1)) << 8));
-	pconf->lcd_timing.hsync_bp = (*(p + LCD_UKEY_HS_BP) | ((*(p + LCD_UKEY_HS_BP + 1)) << 8));
-	pconf->lcd_timing.hsync_pol = *(p + LCD_UKEY_HS_POL);
-	pconf->lcd_timing.vsync_width = (*(p + LCD_UKEY_VS_WIDTH) |
-		((*(p + LCD_UKEY_VS_WIDTH + 1)) << 8));
-	pconf->lcd_timing.vsync_bp = (*(p + LCD_UKEY_VS_BP) |
+	temp = *(unsigned short *)(p + LCD_UKEY_HS_WIDTH_POL);
+	ptiming->hsync_width = temp & 0xfff;
+	ptiming->hsync_pol = (temp >> 12) & 0xf;
+	ptiming->hsync_bp = (*(p + LCD_UKEY_HS_BP) | ((*(p + LCD_UKEY_HS_BP + 1)) << 8));
+	ptiming->hsync_fp = ptiming->h_period - ptiming->h_active -
+			ptiming->hsync_width - ptiming->hsync_bp;
+	temp = *(unsigned short *)(p + LCD_UKEY_VS_WIDTH_POL);
+	ptiming->vsync_width = temp & 0xfff;
+	ptiming->vsync_pol = (temp >> 12) & 0xf;
+	ptiming->vsync_bp = (*(p + LCD_UKEY_VS_BP) |
 		((*(p + LCD_UKEY_VS_BP + 1)) << 8));
-	pconf->lcd_timing.vsync_pol = *(p + LCD_UKEY_VS_POL);
+	ptiming->vsync_fp = ptiming->v_period - ptiming->v_active -
+			ptiming->vsync_width - ptiming->vsync_bp;
+	pconf->lcd_timing.pre_de_h = *(p + LCD_UKEY_PRE_DE_H);
+	pconf->lcd_timing.pre_de_v = *(p + LCD_UKEY_PRE_DE_V);
 
 	/* customer: 31byte */
-	pconf->lcd_timing.fr_adjust_type = *(p + LCD_UKEY_FR_ADJ_TYPE);
+	ptiming->fr_adjust_type = *(p + LCD_UKEY_FR_ADJ_TYPE);
 	pconf->lcd_timing.ss_level = *(p + LCD_UKEY_SS_LEVEL);
-	pconf->lcd_timing.clk_auto = *(p + LCD_UKEY_CLK_AUTO_GEN);
-	pconf->lcd_timing.lcd_clk = (*(p + LCD_UKEY_PCLK) |
+	temp = *(p + LCD_UKEY_CLK_AUTO_GEN);
+	pconf->lcd_timing.pll_flag = temp & 0xf;
+	ptiming->pixel_clk = (*(p + LCD_UKEY_PCLK) |
 		((*(p + LCD_UKEY_PCLK + 1)) << 8) |
 		((*(p + LCD_UKEY_PCLK + 2)) << 16) |
 		((*(p + LCD_UKEY_PCLK + 3)) << 24));
-	if (pconf->lcd_timing.lcd_clk == 0) { /* avoid 0 mistake */
-		pconf->lcd_timing.lcd_clk = 60;
-		LCDERR("lcd_clk is 0, default to 60Hz\n");
-	}
-	pconf->lcd_basic.h_period_min = (*(p + LCD_UKEY_H_PERIOD_MIN) |
+	ptiming->h_period_min = (*(p + LCD_UKEY_H_PERIOD_MIN) |
 		((*(p + LCD_UKEY_H_PERIOD_MIN + 1)) << 8));
-	pconf->lcd_basic.h_period_max = (*(p + LCD_UKEY_H_PERIOD_MAX) |
+	ptiming->h_period_max = (*(p + LCD_UKEY_H_PERIOD_MAX) |
 		((*(p + LCD_UKEY_H_PERIOD_MAX + 1)) << 8));
-	pconf->lcd_basic.v_period_min = (*(p + LCD_UKEY_V_PERIOD_MIN) |
+	ptiming->v_period_min = (*(p + LCD_UKEY_V_PERIOD_MIN) |
 		((*(p  + LCD_UKEY_V_PERIOD_MIN + 1)) << 8));
-	pconf->lcd_basic.v_period_max = (*(p + LCD_UKEY_V_PERIOD_MAX) |
+	ptiming->v_period_max = (*(p + LCD_UKEY_V_PERIOD_MAX) |
 		((*(p + LCD_UKEY_V_PERIOD_MAX + 1)) << 8));
-	pconf->lcd_basic.lcd_clk_min = (*(p + LCD_UKEY_PCLK_MIN) |
+	ptiming->pclk_min = (*(p + LCD_UKEY_PCLK_MIN) |
 		((*(p + LCD_UKEY_PCLK_MIN + 1)) << 8) |
 		((*(p + LCD_UKEY_PCLK_MIN + 2)) << 16) | ((*(p + LCD_UKEY_PCLK_MIN + 3)) << 24));
-	pconf->lcd_basic.lcd_clk_max = (*(p + LCD_UKEY_PCLK_MAX) | ((*(p + LCD_UKEY_PCLK_MAX + 1)) << 8) |
+	ptiming->pclk_max = (*(p + LCD_UKEY_PCLK_MAX) | ((*(p + LCD_UKEY_PCLK_MAX + 1)) << 8) |
 		((*(p + LCD_UKEY_PCLK_MAX + 2)) << 16) | ((*(p + LCD_UKEY_PCLK_MAX + 3)) << 24));
+
+	lcd_clk_frame_rate_init(ptiming);
+	lcd_default_to_basic_timing_init_config(pconf);
 
 	/* interface: 20byte */
 	if (pconf->lcd_basic.lcd_type == LCD_LVDS) {
@@ -746,7 +910,7 @@ static int lcd_config_load_from_unifykey(struct lcd_config_s *pconf)
 			free(para);
 			return -1;
 		}
-		if (lcd_header.version == 2) {
+		if (lcd_header->version == 2) {
 			pconf->lcd_control.lvds_config->lvds_repack =
 					(*(p + LCD_UKEY_IF_ATTR_0) |
 					((*(p + LCD_UKEY_IF_ATTR_0 + 1)) << 8)) & 0xff;
@@ -789,6 +953,17 @@ static int lcd_config_load_from_unifykey(struct lcd_config_s *pconf)
 					((*(p + LCD_UKEY_IF_ATTR_7 + 1)) << 8)) & 0xff;
 
 			pconf->lcd_control.lvds_config->lane_reverse = 0;
+			phy_cfg->lane_num = 12;
+			phy_cfg->vswing_level = lvdsconf->phy_vswing & 0xf;
+			phy_cfg->ext_pullup = (lvdsconf->phy_vswing >> 4) & 0x3;
+			phy_cfg->vswing =
+				lcd_phy_vswing_level_to_value(pdrv, phy_cfg->vswing_level);
+			phy_cfg->preem_level = lvdsconf->phy_preem;
+			temp = lcd_phy_preem_level_to_value(pdrv, phy_cfg->preem_level);
+			for (i = 0; i < phy_cfg->lane_num; i++) {
+				phy_cfg->lane[i].amp = 0;
+				phy_cfg->lane[i].preem = temp;
+			}
 		}
 	} else if (pconf->lcd_basic.lcd_type == LCD_TTL) {
 		if (pconf->lcd_control.ttl_config == NULL) {
@@ -817,7 +992,7 @@ static int lcd_config_load_from_unifykey(struct lcd_config_s *pconf)
 			free(para);
 			return -1;
 		}
-		if (lcd_header.version == 2) {
+		if (lcd_header->version == 2) {
 			pconf->lcd_control.vbyone_config->lane_count =
 				(*(p + LCD_UKEY_IF_ATTR_0) |
 				((*(p + LCD_UKEY_IF_ATTR_0 + 1)) << 8)) & 0xff;
@@ -849,11 +1024,28 @@ static int lcd_config_load_from_unifykey(struct lcd_config_s *pconf)
 			pconf->lcd_control.vbyone_config->phy_preem =
 				(*(p + LCD_UKEY_IF_ATTR_5) |
 				((*(p + LCD_UKEY_IF_ATTR_5 + 1)) << 8)) & 0xff;
+			pconf->lcd_control.vbyone_config->hw_filter_time =
+				*(p + LCD_UKEY_IF_ATTR_8) |
+				((*(p + LCD_UKEY_IF_ATTR_8 + 1)) << 8);
+			pconf->lcd_control.vbyone_config->hw_filter_cnt =
+				*(p + LCD_UKEY_IF_ATTR_9) |
+				((*(p + LCD_UKEY_IF_ATTR_9 + 1)) << 8);
+			phy_cfg->lane_num = 8;
+			phy_cfg->vswing_level = vx1_conf->phy_vswing & 0xf;
+			phy_cfg->ext_pullup = (vx1_conf->phy_vswing >> 4) & 0x3;
+			phy_cfg->vswing =
+				lcd_phy_vswing_level_to_value(pdrv, phy_cfg->vswing_level);
+			phy_cfg->preem_level = vx1_conf->phy_preem;
+			temp = lcd_phy_preem_level_to_value(pdrv, phy_cfg->preem_level);
+			for (i = 0; i < phy_cfg->lane_num; i++) {
+				phy_cfg->lane[i].amp = 0;
+				phy_cfg->lane[i].preem = temp;
+			}
 		}
 	} else
 		LCDERR("unsupport lcd_type: %d\n", pconf->lcd_basic.lcd_type);
 
-	if (lcd_header.version == 2) {
+	if (lcd_header->version == 2) {
 		/* phy: 10byte */ /* v2 */
 		if (pconf->lcd_basic.lcd_type == LCD_LVDS) {
 			pconf->lcd_control.lvds_config->phy_vswing = *(p +LCD_UKEY_PHY_ATTR_0);
@@ -881,39 +1073,43 @@ static int lcd_config_load_from_unifykey(struct lcd_config_s *pconf)
 	return 0;
 }
 
-static void lcd_config_init(struct lcd_config_s *pconf)
+/* ************************************************** *
+ * vout server api
+ * **************************************************
+ */
+static void lcd_list_support_mode(void)
 {
-	unsigned int h_period = pconf->lcd_basic.h_period;
-	unsigned int v_period = pconf->lcd_basic.v_period;
-	unsigned int clk = pconf->lcd_timing.lcd_clk;
-	unsigned int sync_duration;
-
-	if (clk < 200) { /* regard as frame_rate */
-		sync_duration = clk * 100;
-		pconf->lcd_timing.lcd_clk = clk * h_period * v_period;
-	} else { /* regard as pixel clock */
-		sync_duration = ((clk / h_period) * 100) / v_period;
-	}
-	pconf->lcd_timing.lcd_clk_dft = pconf->lcd_timing.lcd_clk;
-	pconf->lcd_timing.h_period_dft = pconf->lcd_basic.h_period;
-	pconf->lcd_timing.v_period_dft = pconf->lcd_basic.v_period;
-	pconf->lcd_timing.sync_duration_num = sync_duration;
-	pconf->lcd_timing.sync_duration_den = 100;
-
-	lcd_timing_init_config(pconf);
-	lcd_tablet_config_update(pconf);
-	lcd_clk_generate_parameter(pconf);
+	printf("panel\n");
 }
 
-static int lcd_config_check(char *mode)
+static int lcd_outputmode_is_matched(char *mode)
+{
+	if (strcmp(mode, "panel")) {
+		LCDERR("outputmode[%s] is not support\n", mode);
+		return -1;
+	}
+
+	return 0;
+}
+
+static int lcd_config_valid(char *mode)
 {
 	int ret;
 
-	ret = check_lcd_output_mode(mode);
+	ret = lcd_outputmode_is_matched(mode);
 	if (ret)
 		return -1;
 
 	return 0;
+}
+
+static void lcd_config_init(struct lcd_config_s *pconf)
+{
+	lcd_enc_timing_init_config(pconf);
+
+	lcd_tablet_config_update(pconf);
+	lcd_clk_generate_parameter(pconf);
+	pconf->lcd_timing.clk_change = 0; /* clear clk_change flag */
 }
 
 int get_lcd_tablet_config(char *dt_addr, int load_id)
@@ -923,8 +1119,8 @@ int get_lcd_tablet_config(char *dt_addr, int load_id)
 
 	strcpy(lcd_drv->version, LCD_DRV_VERSION);
 	lcd_drv->list_support_mode = lcd_list_support_mode;
-	lcd_drv->outputmode_check = check_lcd_output_mode;
-	lcd_drv->config_check = lcd_config_check;
+	lcd_drv->outputmode_check = lcd_outputmode_is_matched;
+	lcd_drv->config_valid = lcd_config_valid;
 	lcd_drv->driver_init_pre = lcd_tablet_driver_init_pre;
 	lcd_drv->driver_init = lcd_tablet_driver_init;
 	lcd_drv->driver_disable = lcd_tablet_driver_disable;
@@ -946,6 +1142,7 @@ int get_lcd_tablet_config(char *dt_addr, int load_id)
 
 	lcd_config_init(lcd_drv->lcd_config);
 	lcd_config_load_print(lcd_drv->lcd_config);
+	lcd_drv->probe_done = 1;
 
 	return 0;
 }

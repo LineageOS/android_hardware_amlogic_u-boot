@@ -1,23 +1,11 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * arch/arm/cpu/armv8/txl/hdmitx20/enc_clk_config.c
+ * arch/arm/cpu/armv8/txlx/hdmitx20/enc_clk_config.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
+
 /* keep same as GXL */
 #include <common.h>
 #include <amlogic/enc_clk_config.h>
@@ -948,7 +936,7 @@ next:
 	set_enci_div(p_enc[j].enci_div);
 }
 
-static int likely_frac_rate_mode(char *m)
+int hdmitx_likely_frac_rate_mode(char *m)
 {
 	if (strstr(m, "24hz") || strstr(m, "30hz") || strstr(m, "60hz")
 		|| strstr(m, "120hz") || strstr(m, "240hz"))
@@ -964,7 +952,7 @@ void set_hdmitx_clk(struct hdmitx_dev *hdev)
 	frac_rate_str = getenv("frac_rate_policy");
 	if (frac_rate_str && (frac_rate_str[0] == '0'))
 		frac_rate = 0;
-	else if (likely_frac_rate_mode(hdev->para->ext_name))
+	else if (hdmitx_likely_frac_rate_mode(hdev->para->ext_name))
 		frac_rate = 1;
 	hdev->frac_rate_policy = frac_rate;
 

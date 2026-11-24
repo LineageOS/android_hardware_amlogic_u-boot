@@ -1,36 +1,11 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * drivers/nand/phy/chip_operation.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
-
-/*****************************************************************
-**
-**  Copyright (C) 2012 Amlogic,Inc.  All rights reserved
-**
-**        Filename : chip_operation.c
-**        Revision : 1.001
-**        Author: Benjamin Zhao
-**        Description:
-**chip operation function,  contains read/write/erase, and bad block function.
-**mainly init nand phy driver.
-**
-*****************************************************************/
 #include "../include/phynand.h"
 extern int mt_L04A_nand_check(struct amlnand_chip *aml_chip);
 extern int mt_L05B_nand_check(struct amlnand_chip *aml_chip);
@@ -880,7 +855,7 @@ static int read_page_single_plane(struct amlnand_chip *aml_chip,
  * read_page, all parameters saved in aml_chip->ops_para,
  * refer to struct chip_ops_para define.
  * support read way of hwecc/raw, data/oob only, data+oob
- * for opteration mode, contains multi-plane/multi-chip
+ * for operation mode, contains multi-plane/multi-chip
  *************************************************************/
 static int read_page(struct amlnand_chip *aml_chip)
 {
@@ -952,10 +927,8 @@ static int read_page(struct amlnand_chip *aml_chip)
 					plane1_page_addr);
 #if (__DEBUG_L04__)
 				if (ops_para->option & DEV_USE_SHAREPAGE_MODE) {
-					if (buf)
-						buf += flash->pagesize*2;
-					if (oob_buf)
-						oob_buf += BYTES_OF_USER_PER_PAGE;
+					buf += flash->pagesize * 2;
+					oob_buf += BYTES_OF_USER_PER_PAGE;
 					ret = read_page_two_plane(aml_chip,
 						i, buf, oob_buf,
 						plane0_page_addr + 1,
@@ -987,10 +960,8 @@ static int read_page(struct amlnand_chip *aml_chip)
 				plane1_page_addr);
 			#if (__DEBUG_L04__)
 			if (ops_para->option & DEV_USE_SHAREPAGE_MODE) {
-				if (buf)
-					buf += flash->pagesize*2;
-				if (oob_buf)
-					oob_buf += BYTES_OF_USER_PER_PAGE;
+				buf += flash->pagesize * 2;
+				oob_buf += BYTES_OF_USER_PER_PAGE;
 				ret = read_page_two_plane(aml_chip,
 					ops_para->chipnr, buf, oob_buf,
 					plane0_page_addr + 1,
@@ -1020,7 +991,7 @@ error_exit0:
 /************************************************************
  * write_page, all parameters saved in aml_chip->ops_para.
  * support read way of hwecc/raw, data/oob only, data+oob
- * for opteration mode, contains multi-plane/multi-chip
+ * for operation mode, contains multi-plane/multi-chip
  *
  *************************************************************/
 
@@ -1175,7 +1146,7 @@ static int write_page_two_plane(struct amlnand_chip *aml_chip,
 
 	u32 column;
 	u32 page_size;
-	u8 bch_mode, user_byte_num;
+	u8 bch_mode, user_byte_num = 0;
 	u8 slc_mode, status, st_cnt;
 	int ret = 0;
 
@@ -1402,7 +1373,7 @@ static int write_page_single_plane(struct amlnand_chip *aml_chip,
 		goto error_exit0;
 	}
 	if (aml_chip->nand_status  != NAND_STATUS_NORMAL) {
-		aml_nand_msg("nand status unusal: do not write anything!!!!!");
+		aml_nand_msg("nand status unusual: do not write anything!!!!!");
 		return NAND_SUCCESS;
 	}
 	if ((mt_L04A_nand_check(aml_chip) == 0) ||
@@ -1572,7 +1543,7 @@ error_exit0:
 	return ret;
 }
 
-static int set_blcok_status(struct amlnand_chip *aml_chip,
+static int set_block_status(struct amlnand_chip *aml_chip,
 	u8 chipnr,
 	u32 addr,
 	int value)
@@ -1589,7 +1560,7 @@ static int set_blcok_status(struct amlnand_chip *aml_chip,
 	return 0;
 }
 
-static int get_blcok_status(struct amlnand_chip *aml_chip,
+static int get_block_status(struct amlnand_chip *aml_chip,
 	u8 chipnr,
 	u32 addr)
 {
@@ -1638,7 +1609,7 @@ static int get_blcok_status(struct amlnand_chip *aml_chip,
 
 /************************************************************
  * block_isbad, all parameters saved in aml_chip->ops_para.
- * for opteration mode, contains multi-plane/multi-chip
+ * for operation mode, contains multi-plane/multi-chip
  * supposed chip bbt has been installed
  *
  *************************************************************/
@@ -1684,15 +1655,15 @@ static int block_isbad(struct amlnand_chip *aml_chip)
 			/*
 		aml_nand_dbg(" DEV_MULTI_PLANE_MODE  &&  !DEV_MULTI_CHIP_MODE");
 			*/
-			ret = get_blcok_status(aml_chip, chipnr, blk_addr);
+			ret = get_block_status(aml_chip, chipnr, blk_addr);
 			if (ret == NAND_BLOCK_GOOD) {
 				/* plane 0 is good , check plane 1 */
 				if ((blk_addr % 2) == 0)
-					ret = get_blcok_status(aml_chip,
+					ret = get_block_status(aml_chip,
 						chipnr,
 						(blk_addr+1));
 				else/* plane 1 is good, check plane 0 */
-					ret = get_blcok_status(aml_chip,
+					ret = get_block_status(aml_chip,
 						chipnr,
 						(blk_addr - 1));
 			}
@@ -1704,7 +1675,7 @@ static int block_isbad(struct amlnand_chip *aml_chip)
 			for (chipnr = 0;
 				chipnr < controller->chip_num;
 				chipnr++) {
-				ret = get_blcok_status(aml_chip, chipnr,
+				ret = get_block_status(aml_chip, chipnr,
 					blk_addr);
 				if (ret != NAND_BLOCK_GOOD)
 					break;
@@ -1716,12 +1687,12 @@ static int block_isbad(struct amlnand_chip *aml_chip)
 				DEV_MULTI_CHIP_MODE");
 			*/
 			blk_addr <<= 1;
-			ret = get_blcok_status(aml_chip, chipnr, blk_addr);
+			ret = get_block_status(aml_chip, chipnr, blk_addr);
 			if (ret == 0) {
 				for (chipnr = 0;
 					chipnr < controller->chip_num;
 					chipnr++) {
-					ret = get_blcok_status(aml_chip,
+					ret = get_block_status(aml_chip,
 						chipnr,
 						blk_addr);
 					if (ret != NAND_BLOCK_GOOD)
@@ -1730,7 +1701,7 @@ static int block_isbad(struct amlnand_chip *aml_chip)
 						/*
 						plane 0 is good , check plane 1
 						*/
-						ret = get_blcok_status(aml_chip,
+						ret = get_block_status(aml_chip,
 							chipnr,
 							(blk_addr+1));
 			if (ret != NAND_BLOCK_GOOD)
@@ -1739,7 +1710,7 @@ static int block_isbad(struct amlnand_chip *aml_chip)
 						/*
 						plane 1 is good, check plane 0
 						*/
-						ret = get_blcok_status(aml_chip,
+						ret = get_block_status(aml_chip,
 							chipnr,
 							(blk_addr - 1));
 			if (ret != NAND_BLOCK_GOOD)
@@ -1748,7 +1719,7 @@ static int block_isbad(struct amlnand_chip *aml_chip)
 				}
 			}
 		} else
-			ret = get_blcok_status(aml_chip, chipnr, blk_addr);
+			ret = get_block_status(aml_chip, chipnr, blk_addr);
 	} else {
 
 			buf_size = (flash->pagesize + flash->oobsize) * controller->chip_num;
@@ -1762,7 +1733,7 @@ static int block_isbad(struct amlnand_chip *aml_chip)
 			if (!page_buf) {
 				aml_nand_msg("no memory for data buf, and need %x", buf_size);
 				printf( "%s: line:%d\n", __func__, __LINE__);
-                while (1) ;
+				while (1) ;
 				ret = -NAND_MALLOC_FAILURE;
 				return 0;
 			}
@@ -1793,7 +1764,7 @@ static int block_isbad(struct amlnand_chip *aml_chip)
 		if (ops_para->oob_buf[0] == 0) {
 			aml_nand_msg("nand detect bad blk at %d chip %d",
 				blk_addr, ops_para->chipnr);
-			ret = -NAND_BAD_BLCOK_FAILURE;
+			ret = -NAND_BAD_BLOCK_FAILURE;
 			goto exit_error0;
 		}
 	}
@@ -1804,7 +1775,7 @@ exit_error0:
 
 /************************************************************
  * block_isbad, all parameters saved in aml_chip->ops_para.
- * for opteration mode, contains multi-plane/multi-chip
+ * for operation mode, contains multi-plane/multi-chip
  * supposed chip bbt has been installed
  *
  *************************************************************/
@@ -1850,10 +1821,10 @@ static int block_markbad(struct amlnand_chip *aml_chip)
 				blk_addr <<= 1;
 				if ((blk_addr % 2) == 0) {
 					/* plane 0 is good , set plane 1 */
-					ret = set_blcok_status(aml_chip,
+					ret = set_block_status(aml_chip,
 						chipnr, (blk_addr),
 						NAND_BLOCK_USED_BAD);
-					ret = set_blcok_status(aml_chip,
+					ret = set_block_status(aml_chip,
 						chipnr, (blk_addr+1),
 						NAND_BLOCK_USED_BAD);
 				aml_nand_dbg("set blk bad at chip%d blk=%d",
@@ -1861,10 +1832,10 @@ static int block_markbad(struct amlnand_chip *aml_chip)
 				aml_nand_dbg("set blk bad at chip %d blk %d",
 						chipnr, (blk_addr+1));
 				} else {/* plane 1 is good, set plane 0 */
-					ret = set_blcok_status(aml_chip, chipnr,
+					ret = set_block_status(aml_chip, chipnr,
 						(blk_addr),
 						NAND_BLOCK_USED_BAD);
-					ret = set_blcok_status(aml_chip, chipnr,
+					ret = set_block_status(aml_chip, chipnr,
 						(blk_addr - 1),
 						NAND_BLOCK_USED_BAD);
 				aml_nand_dbg("set blk bad at chip %d blk %d",
@@ -1877,7 +1848,7 @@ static int block_markbad(struct amlnand_chip *aml_chip)
 				for (chipnr = 0;
 					chipnr < controller->chip_num;
 					chipnr++) {
-					ret = set_blcok_status(aml_chip,
+					ret = set_block_status(aml_chip,
 						chipnr,
 						blk_addr,
 						NAND_BLOCK_USED_BAD);
@@ -1894,7 +1865,7 @@ static int block_markbad(struct amlnand_chip *aml_chip)
 						/*
 						plane 0 is good , set plane 1
 						*/
-						ret = set_blcok_status(aml_chip,
+						ret = set_block_status(aml_chip,
 							chipnr,
 							(blk_addr+1),
 							NAND_BLOCK_USED_BAD);
@@ -1903,7 +1874,7 @@ static int block_markbad(struct amlnand_chip *aml_chip)
 							(blk_addr+1));
 					} else {
 					/* plane 1 is good, set plane 0 */
-						ret = set_blcok_status(aml_chip,
+						ret = set_block_status(aml_chip,
 							chipnr,
 							(blk_addr - 1),
 							NAND_BLOCK_USED_BAD);
@@ -1912,7 +1883,7 @@ static int block_markbad(struct amlnand_chip *aml_chip)
 							(blk_addr-1));
 					}
 					/* multi_chip , set every chip_blk */
-					ret = set_blcok_status(aml_chip,
+					ret = set_block_status(aml_chip,
 						chipnr,
 						blk_addr,
 						NAND_BLOCK_USED_BAD);
@@ -1920,7 +1891,7 @@ static int block_markbad(struct amlnand_chip *aml_chip)
 					chipnr, blk_addr);
 				}
 			} else {
-				ret = set_blcok_status(aml_chip,
+				ret = set_block_status(aml_chip,
 					chipnr,
 					blk_addr,
 					NAND_BLOCK_USED_BAD);
@@ -1966,7 +1937,7 @@ static int block_markbad(struct amlnand_chip *aml_chip)
 	if (!page_buf) {
 	    aml_nand_msg("no memory for data buf, and need %x", buf_size);
 		printf( "%s: line:%d\n", __func__, __LINE__);
-        while (1) ;
+	    while (1) ;
 	    ret = -NAND_MALLOC_FAILURE;
 	    return 0;
 	}
@@ -1998,7 +1969,7 @@ static int block_markbad(struct amlnand_chip *aml_chip)
 
 /************************************************************
  * erase_block, all parameters saved in aml_chip->ops_para.
- * for opteration mode, contains multi-plane/multi-chip
+ * for operation mode, contains multi-plane/multi-chip
  * supposed chip bbt has been installed
  *
  *************************************************************/
@@ -2015,7 +1986,7 @@ static int erase_block(struct amlnand_chip *aml_chip)
 
 	/* aml_nand_dbg("page_addr:%d", ops_para->page_addr); */
 	if (aml_chip->nand_status  != NAND_STATUS_NORMAL) {
-		aml_nand_msg("nand status unusal: do not erase anything!!!!!");
+		aml_nand_msg("nand status unusual: do not erase anything!!!!!");
 		return NAND_SUCCESS;
 	}
 
@@ -2180,7 +2151,7 @@ error_exit0:
 }
 /************************************************************
  * test_block, all parameters saved in aml_chip->ops_para.
- * for opteration mode, contains multi-plane/multi-chip
+ * for operation mode, contains multi-plane/multi-chip
  * supposed chip bbt has been installed
  * something wrong, don't work well!!! Do not use it.
  *************************************************************/
@@ -2299,7 +2270,7 @@ exit:
 
 /************************************************************
  * test_block, all parameters saved in aml_chip->ops_para.
- * for opteration mode, contains multi-plane/multi-chip
+ * for operation mode, contains multi-plane/multi-chip
  * supposed chip bbt has been installed
  *
  *************************************************************/
@@ -2317,8 +2288,10 @@ static int test_block_reserved(struct amlnand_chip *aml_chip, int tst_blk)
 	u16  tmp_blk;
 	int  ret = 0, t = 0;
 	u32 tmp_value;
-
 	u8 *dat_buf = NULL;
+
+	if (!flash->blocksize || !flash->pagesize)
+		return -1;
 
 	dat_buf  = aml_nand_malloc(flash->pagesize);
 	if (!dat_buf) {
@@ -2332,8 +2305,6 @@ static int test_block_reserved(struct amlnand_chip *aml_chip, int tst_blk)
 
 	if (nand_boot)
 		offset = (1024 * flash->pagesize);
-	else
-		offset = 0;
 
 	phys_erase_shift = ffs(flash->blocksize) - 1;
 	phys_page_shift =  ffs(flash->pagesize) - 1;
@@ -2483,7 +2454,7 @@ exit:
 }
 /************************************************************
  * all parameters saved in aml_chip->ops_para.
- * for opteration mode, contains multi-plane/multi-chip
+ * for operation mode, contains multi-plane/multi-chip
  * supposed chip bbt has been installed
  *
  *************************************************************/
@@ -2520,16 +2491,16 @@ static int blk_modify_bbt_chip_op(struct amlnand_chip *aml_chip, int value)
 		/*
 		aml_nand_dbg(" DEV_MULTI_PLANE_MODE && !DEV_MULTI_CHIP_MODE");
 		*/
-		ret = set_blcok_status(aml_chip, chipnr, blk_addr, value);
+		ret = set_block_status(aml_chip, chipnr, blk_addr, value);
 		if (ret == 0) {
 			if ((blk_addr % 2) == 0)
 				/* plane 0 is good , check plane 1 */
-				ret = set_blcok_status(aml_chip,
+				ret = set_block_status(aml_chip,
 					chipnr,
 					(blk_addr+1),
 					value);
 			else	/* plane 1 is good, check plane 0 */
-				ret = set_blcok_status(aml_chip,
+				ret = set_block_status(aml_chip,
 					chipnr,
 					(blk_addr - 1),
 					value);
@@ -2540,7 +2511,7 @@ static int blk_modify_bbt_chip_op(struct amlnand_chip *aml_chip, int value)
 		aml_nand_dbg(" !DEV_MULTI_PLANE_MODE  &&  DEV_MULTI_CHIP_MODE");
 		*/
 		for (chipnr = 0; chipnr < controller->chip_num; chipnr++) {
-			ret = set_blcok_status(aml_chip,
+			ret = set_block_status(aml_chip,
 				chipnr,
 				blk_addr,
 				value);
@@ -2553,12 +2524,12 @@ static int blk_modify_bbt_chip_op(struct amlnand_chip *aml_chip, int value)
 		aml_nand_dbg(" DEV_MULTI_PLANE_MODE && DEV_MULTI_CHIP_MODE");
 		*/
 		blk_addr <<= 1;
-		ret = set_blcok_status(aml_chip, chipnr, blk_addr, value);
+		ret = set_block_status(aml_chip, chipnr, blk_addr, value);
 		if (ret == 0) {
 			for (chipnr = 0;
 				chipnr < controller->chip_num;
 				chipnr++) {
-				ret = set_blcok_status(aml_chip,
+				ret = set_block_status(aml_chip,
 					chipnr,
 					blk_addr,
 					value);
@@ -2566,14 +2537,14 @@ static int blk_modify_bbt_chip_op(struct amlnand_chip *aml_chip, int value)
 					break;
 				if ((blk_addr % 2) == 0) {
 					/* plane 0 is good , check plane 1 */
-					ret = set_blcok_status(aml_chip,
+					ret = set_block_status(aml_chip,
 						chipnr,
 						(blk_addr+1),
 						value);
 					if (ret != 0)
 						break;
 				} else {/* plane 1 is good, check plane 0 */
-					ret = set_blcok_status(aml_chip,
+					ret = set_block_status(aml_chip,
 						chipnr,
 						(blk_addr - 1),
 						value);
@@ -2583,7 +2554,7 @@ static int blk_modify_bbt_chip_op(struct amlnand_chip *aml_chip, int value)
 			}
 		}
 	} else
-		ret = set_blcok_status(aml_chip, chipnr, blk_addr, value);
+		ret = set_block_status(aml_chip, chipnr, blk_addr, value);
 
 	return ret;
 }
@@ -2591,7 +2562,7 @@ static int blk_modify_bbt_chip_op(struct amlnand_chip *aml_chip, int value)
 
 /************************************************************
  *  all parameters saved in aml_chip->ops_para.
- * for opteration mode, contains multi-plane/multi-chip
+ * for operation mode, contains multi-plane/multi-chip
  * supposed chip bbt has been installed
  *
  *************************************************************/
@@ -2726,8 +2697,8 @@ int nand_hardreset(struct amlnand_chip *aml_chip, u8 chipnr)
 
 	controller->cmd_ctrl(controller, 0x78, NAND_CTRL_CLE);
 	controller->cmd_ctrl(controller, chipnr>> 0, NAND_CTRL_ALE);
-	controller->cmd_ctrl(controller, chipnr>> 8, NAND_CTRL_ALE);
-	controller->cmd_ctrl(controller, chipnr>>16, NAND_CTRL_ALE);
+	controller->cmd_ctrl(controller, 0, NAND_CTRL_ALE);
+	controller->cmd_ctrl(controller, 0, NAND_CTRL_ALE);
 	NFC_SEND_CMD_IDLE(controller, NAND_TWHR_TIME_CYCLE);
 	NFC_SEND_CMD_IDLE(controller, 0);
 	NFC_SEND_CMD_IDLE(controller, 0);

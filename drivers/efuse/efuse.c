@@ -1,23 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
  * drivers/efuse/efuse.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #include <config.h>
 #include <common.h>
@@ -95,6 +82,19 @@ int efuse_read_usr(char *buf, size_t count, loff_t *ppos)
 	return ret;
 }
 
+int efuse_check_pattern_item(char *str)
+{
+#ifdef EFUSE_HAL_API_CHECKPATTERN_ITEM
+	s64 ret;
+
+	//extern int64_t meson_trustzone_efuse_lockitem(const char *str);
+	ret = meson_trustzone_efuse_lockitem(str);
+	return ret;
+#else
+	return -1;
+#endif
+}
+
 int efuse_write_usr(char *buf, size_t count, loff_t *ppos)
 {
 	char data[EFUSE_BYTES];
@@ -130,6 +130,7 @@ uint32_t efuse_get_max(void)
 	arg.cmd = EFUSE_HAL_API_USER_MAX;
 
 	ret = meson_trustzone_efuse_get_max(&arg);
+
 	if (ret == 0) {
 		printf("ERROR: can not get efuse user max bytes!!!\n");
 		return -1;
@@ -137,3 +138,75 @@ uint32_t efuse_get_max(void)
 		return ret;
 	}
 }
+
+#ifdef CONFIG_EFUSE_OBJ_API
+uint32_t efuse_obj_write(uint32_t obj_id, uint8_t *buff, uint32_t size)
+{
+	return meson_efuse_obj_write(obj_id, buff, size);
+}
+
+uint32_t efuse_obj_read(uint32_t obj_id, uint8_t *buff, uint32_t *size)
+{
+	return meson_efuse_obj_read(obj_id, buff, size);
+}
+#endif /* CONFIG_EFUSE_OBJ_API */
+
+int efuse_read_cali(char *buf, size_t count, uint32_t offset)
+{
+#ifdef EFUSE_HAL_API_READ_CALI
+	char data[EFUSE_BYTES];
+	struct efuse_hal_api_arg arg;
+	unsigned int retcnt;
+	int ret;
+
+	memset(data, 0, count);
+
+	arg.cmd = EFUSE_HAL_API_READ_CALI;
+	arg.offset = offset;
+	arg.size = count;
+	arg.buffer_phy = (unsigned long)data;
+	arg.retcnt_phy = (unsigned long)&retcnt;
+	ret = meson_trustzone_efuse(&arg);
+	if (ret == 0) {
+		memcpy(buf, data, count);
+		return retcnt;
+	} else{
+		return ret;
+	}
+
+	return ret;
+#else
+	return -1;
+#endif
+}
+
+int efuse_get_cali_cvbs(void)
+{
+#ifdef EFUSE_CALI_CVBS
+	efuse_cali_t cali_data;
+	int ret;
+
+	ret = efuse_read_cali((char *)&(cali_data), EFUSE_CALI_SIZE, 0x00);
+	if (ret == EFUSE_CALI_SIZE && cali_data.cvbs_flag)
+		return cali_data.cvbs_data;
+#endif
+	return -1;
+}
+
+/*
+ * return: >=0:succ and valid data, <0:fail
+*/
+int efuse_get_cali_item(char *str)
+{
+#ifdef EFUSE_HAL_API_READ_CALI_ITEM
+	int64_t ret;
+
+	extern int64_t meson_trustzone_efuse_caliItem(const char *str);
+	ret = meson_trustzone_efuse_caliItem(str);
+
+	return ret;
+#else
+	return -1;
+#endif
+}
+

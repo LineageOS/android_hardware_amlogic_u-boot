@@ -1,13 +1,10 @@
- /*
-  * common/cmd_hdmirx.c
-  *
-  * Copyright (C) 2012 AMLOGIC, INC. All Rights Reserved.
-  * Author: hongmin hua <hongmin hua@amlogic.com>
-  *
-  * This program is free software; you can redistribute it and/or modify
-  * it under the smems of the GNU General Public License as published by
-  * the Free Software Foundation; version 2 of the License.
-  */
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
+/*
+ * common/cmd_hdmirx.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include <common.h>
 #include <command.h>
@@ -17,7 +14,7 @@
 #include <amlogic/aml_hdmirx.h>
 #include "ini/ini_platform.h"
 
-#define HDMIRX_VERSION "Ver 2018/09/29\n"
+#define HDMIRX_VERSION "Ver 2021/11/19\n"
 
 static int hdmirx_hpd(cmd_tbl_t *cmdtp, int flag, int argc, char *const argv[])
 {

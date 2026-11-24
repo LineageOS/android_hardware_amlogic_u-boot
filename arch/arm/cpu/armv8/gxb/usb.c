@@ -1,23 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
  * arch/arm/cpu/armv8/gxb/usb.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 //#include <common.h>
 //#include <asm/cache.h>
@@ -45,12 +32,13 @@ static int set_usb_phy_clock(amlogic_usb_config_t * usb_cfg)
 	usb_config_data_t config;
 	usb_ctrl_data_t control;
 	int clk_sel,clk_div;
-	unsigned int port = usb_cfg->base_addr & USB_PHY_PORT_MSK;
+	unsigned int port;// = usb_cfg->base_addr & USB_PHY_PORT_MSK;
 	int time_dly = 500; //usec
 
 	if (!usb_cfg)
 		return -1;
 
+	port = usb_cfg->base_addr & USB_PHY_PORT_MSK;
 
 	if (port == USB_PHY_PORT_A) {
 		port_idx = 0;
@@ -113,6 +101,9 @@ void set_usb_phy_power(amlogic_usb_config_t * usb_cfg,int is_on)
 		port_idx = 3;
 	}
 
+	if (peri == NULL) {
+		return ;
+	}
 	if (is_on) {
 		control.d32 = peri->ctrl;
 		control.b.por = 0;
@@ -187,6 +178,9 @@ static void usb_bc_detect(amlogic_usb_config_t * usb_cfg)
 		port_idx = 3;
 	}
 
+	if (peri == NULL) {
+		return ;
+	}
 	adp_bc.d32 = peri->adp_bc;
 	if (adp_bc.b.device_sess_vld) {
 		_mdelay(T_DCD_TIMEOUT);

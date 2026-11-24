@@ -1,23 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * board/amlogic/txl_skt_v1/firmware/timing.c
+ * board/amlogic/tl1_skt_v1/firmware/timing.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #include <asm/arch/secure_apb.h>
 #include <asm/arch/timing.h>
@@ -61,7 +48,7 @@
 //#define DMC_TEST_SLT_ENABLE_DDR_AUTO_FAST_BOOT 1<<5
 //#define DMC_TEST_SLT_ENABLE_DDR_AUTO_WINDOW_TEST 1<<4
 
-ddr_set_t __ddr_setting[] = {
+ddr_set_t __ddr_setting[] __attribute__ ((section(".ddr_settings"))) = {
 {
 	//lpddr4
 	.board_id				= CONFIG_BOARD_ID_MASK,
@@ -148,7 +135,7 @@ ddr_set_t __ddr_setting[] = {
 	.ac_drv_ohm				= 60,
 	.soc_data_drv_ohm_p		= 40,
 	.soc_data_drv_ohm_n		= 40,
-	.soc_data_odt_ohm_p		= 60,//120, //48, ddr3 will use odt_ohm_p value
+	.soc_data_odt_ohm_p		= 80,//120, //48, ddr3 will use odt_ohm_p value
 	.soc_data_odt_ohm_n		= 0,//120,
 	.dram_data_drv_ohm		= 40, //ddr4 sdram only 34 or 48, skt board use 34 better
 	.dram_data_odt_ohm		= 40,

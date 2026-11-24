@@ -1,23 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
-
+ * drivers/nand/phy/cmd_utils.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include "../include/phynand.h"
 extern int nand_hardreset(struct amlnand_chip *aml_chip, u8 chipnr);
@@ -230,17 +217,13 @@ static int erase_env_protect(struct amlnand_chip *aml_chip, int blk)
 	int ret = 0;
 
 	nand_boot = 1;
-
 	if (nand_boot)
 		offset = (1024 * flash->pagesize);
-	else {
-		offset = 0;
-	}
 
+	if (!flash->blocksize)
+		return -1;
 	phys_erase_shift = ffs(flash->blocksize) - 1;
-
 	start_blk = (int)(offset >> phys_erase_shift);
-
 	blk  -= (controller->chip_num - 1) * start_blk;
 
 	if (!(info_disprotect & DISPROTECT_FBBT)) {
@@ -357,6 +340,8 @@ int  amlnf_erase_ops(u64 off, u64 erase_len, u8 scrub_flag)
 	int percent_complete = -1;
 	int temp_value,last_reserve_blk;
 
+	if (!flash->blocksize || !flash->pagesize)
+		return -1;
 	erase_shift = ffs(flash->blocksize) - 1;
 	write_shift =  ffs(flash->pagesize) - 1;
 	start_blk = (int)(off >> erase_shift);
@@ -406,7 +391,7 @@ int  amlnf_erase_ops(u64 off, u64 erase_len, u8 scrub_flag)
 		nand_release_chip(aml_chip);
 
 		if (ret < 0) {
-			ret = operation->block_markbad(aml_chip);
+			operation->block_markbad(aml_chip);
 			continue;
 		}
 		percent = (start_blk * 100) / total_blk;
@@ -436,6 +421,8 @@ int  dbg_amlnf_erase_ops(u64 off, u64 erase_len, u8 scrub_flag)
 	int percent_complete = -1;
 	int temp_value;
 
+	if (!flash->blocksize || !flash->pagesize)
+		return -1;
 	erase_shift = ffs(flash->blocksize) - 1;
 	write_shift =  ffs(flash->pagesize) - 1;
 	start_blk = (int)(off >> erase_shift);

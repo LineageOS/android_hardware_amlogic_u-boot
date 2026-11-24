@@ -1,27 +1,17 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * arch/arm/cpu/armv8/gxl/firmware/scp_task/user_task.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include "config.h"
 #include "data.h"
 #include "registers.h"
 #include "task_apis.h"
+#include "suspend.h"
+#include "cec_tx_reg.h"
 
 #define TASK_ID_LOW_MB	3
 #define TASK_ID_HIGH_MB	4
@@ -94,6 +84,16 @@ void secure_task(void)
 				*response = RESPONSE_SUSPEND_LEAVE;
 				presume = (struct resume_param *)(response+1);
 				presume->method = resume_data.method;
+				if (presume->method == CEC_WAKEUP) {
+					presume->date1 = resume_data.date1;
+					presume->date2 = resume_data.date2;
+					memcpy(presume->cec_otp_msg,
+					       resume_data.cec_otp_msg,
+					       sizeof(resume_data.cec_otp_msg));
+					memcpy(presume->cec_as_msg,
+					       resume_data.cec_as_msg,
+					       sizeof(resume_data.cec_as_msg));
+				}
 			}
 	}
 		__switch_back_securemb();
@@ -103,6 +103,45 @@ void secure_task(void)
 void set_wakeup_method(unsigned int method)
 {
 	resume_data.method = method;
+}
+
+void set_cec_val1(unsigned int cec_val)
+{
+	resume_data.date1 = cec_val;
+	dbg_print("cec1: ", resume_data.date1);
+}
+
+void set_cec_val2(unsigned int cec_val)
+{
+	resume_data.date2 = cec_val;
+	dbg_print("cec2: ", resume_data.date2);
+}
+
+void set_cec_wk_msg(unsigned char msg_idx, unsigned char *cec_wk_msg)
+{
+	int i = 0;
+
+	if (!cec_wk_msg)
+		return;
+
+	switch (msg_idx) {
+	case CEC_OC_IMAGE_VIEW_ON:
+		memcpy(resume_data.cec_otp_msg, cec_wk_msg, cec_wk_msg[0] + 1);
+		dbg_print("otp msg len: ", resume_data.cec_otp_msg[0]);
+		dbg_prints("wk otp msg data:\n");
+		for (i = 0; i < resume_data.cec_otp_msg[0]; i++)
+			dbg_print("val:", resume_data.cec_otp_msg[i + 1]);
+		break;
+	case CEC_OC_ACTIVE_SOURCE:
+		memcpy(resume_data.cec_as_msg, cec_wk_msg, cec_wk_msg[0] + 1);
+		dbg_print("as msg len: ", resume_data.cec_as_msg[0]);
+		dbg_prints("wk as msg data:\n");
+		for (i = 0; i < resume_data.cec_as_msg[0]; i++)
+			dbg_print("val:", resume_data.cec_as_msg[i + 1]);
+		break;
+	default:
+		break;
+	}
 }
 
 void process_high_task(unsigned command)

@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * arch/arm/cpu/armv8/gxtvbb/firmware/scp_task/cec_tx_reg.h
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #ifndef _CEC_TX_REG_H
 #define _CEC_TX_REG_H
@@ -274,8 +262,8 @@ typedef struct {
     unsigned char rx_buf_size;
 } cec_msg_t;
 
-cec_msg_t cec_msg;
-unsigned char hdmi_cec_func_config;
+extern cec_msg_t cec_msg;
+extern unsigned char hdmi_cec_func_config;
 void cec_node_init(void);
 unsigned int cec_handler(void);
 void remote_cec_hw_reset(void);

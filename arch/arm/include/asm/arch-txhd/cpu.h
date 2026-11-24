@@ -1,15 +1,8 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * Copyright (C) 2017 Amlogic, Inc. All rights reserved.
+ * arch/arm/include/asm/arch-txhd/cpu.h
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
  */
 
@@ -67,5 +60,11 @@
 
 #define CONFIG_OF_LIBFDT_OVERLAY 1
 #define CONFIG_CMD_DTIMG 1
+
+/*DDR MMU mem map*/
+#define MMU_MT_NORMAL_BASE          0x00000000
+#define MMU_MT_NORMAL_SIZE          0xFA800000
+#define MMU_MT_DEVICE_NGNRNE_BASE   0xFA800000
+#define MMU_MT_DEVICE_NGNRNE_SIZE   (0x100000000 - 0xFA800000)
 
 #endif /* _CPU_H */

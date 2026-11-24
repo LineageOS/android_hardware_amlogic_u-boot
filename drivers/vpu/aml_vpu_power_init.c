@@ -1,29 +1,34 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
  * drivers/vpu/aml_vpu_power_init.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #include <config.h>
 #include <linux/kernel.h>
+#include <linux/arm-smccc.h>
 #include <vpu.h>
 #include "aml_vpu_reg.h"
 #include "aml_vpu.h"
+
+#ifdef CONFIG_AMLOGIC_TEE
+//flag:(forward compatible)
+// 0=set vpu sec without debug print
+// 1=set vpu sec with after debug print
+// 2=set vpu sec with before and after debug print
+// 3=only debug print
+unsigned long viu_init_psci_smc(unsigned long flag)
+{
+	struct arm_smccc_res res;
+
+	VPUPR("%s\n", __func__);
+	arm_smccc_smc(0x82000080, flag, 0, 0,
+		      0, 0, 0, 0, &res);
+	return res.a0;
+}
+#endif
 
 void vpu_mem_pd_init_off(void)
 {
@@ -55,11 +60,9 @@ void vpu_module_init_config(void)
 			i++;
 		}
 	}
-	vpu_hiu_setb(HHI_VID_CLK_CNTL2, 0, 0, 8);
+	vpu_hiu_setb(vpu_conf.data->vid_clk_reg, 0, 0, 8);
 
 	/* dmc_arb_config */
-	vpu_vcbus_write(VPU_RDARB_MODE_L1C1, 0x0); //0x210000
-	vpu_vcbus_write(VPU_RDARB_MODE_L1C2, 0x10000);
 	switch (vpu_conf.data->chip_type) {
 	case VPU_CHIP_GXBB:
 	case VPU_CHIP_GXTVBB:
@@ -72,14 +75,28 @@ void vpu_module_init_config(void)
 	case VPU_CHIP_G12A:
 	case VPU_CHIP_G12B:
 	case VPU_CHIP_SM1:
+		vpu_vcbus_write(VPU_RDARB_MODE_L1C1, 0x0); //0x210000
+		vpu_vcbus_write(VPU_RDARB_MODE_L1C2, 0x10000);
 		vpu_vcbus_write(VPU_RDARB_MODE_L2C1, 0x900000);
+		vpu_vcbus_write(VPU_WRARB_MODE_L2C1, 0x20000);
+		break;
+	case VPU_CHIP_TL1:
+	case VPU_CHIP_TM2:
+	case VPU_CHIP_T5:
+	case VPU_CHIP_T5D:
+		vpu_vcbus_write(VPU_RDARB_MODE_L1C1, 0x0); //0x210000
+		vpu_vcbus_write(VPU_RDARB_MODE_L1C2, 0x10000);
+		vpu_vcbus_write(VPU_RDARB_MODE_L2C1, 0x20000);
+		vpu_vcbus_write(VPU_WRARB_MODE_L2C1, 0x20000);
 		break;
 	default:
-		vpu_vcbus_write(VPU_RDARB_MODE_L2C1, 0x20000);
 		break;
 	}
-	vpu_vcbus_write(VPU_WRARB_MODE_L2C1, 0x20000);
 
+#ifdef CONFIG_AMLOGIC_TEE
+	if (vpu_conf.data->chip_type == VPU_CHIP_T5W)
+		viu_init_psci_smc(0);
+#endif
 	VPUPR("%s\n", __func__);
 }
 
@@ -90,11 +107,11 @@ void vpu_power_on(void)
 	unsigned int _reg, _val, _start, _end, _len, mask;
 	int i = 0, j;
 
-	/* power on VPU_HDMI ISO */
-	ctrl_table = vpu_conf.data->hdmi_iso_pre_table;
+	/* power on VPU_HDMI */
+	ctrl_table = vpu_conf.data->power_table;
 	if (ctrl_table) {
 		i = 0;
-		while (i < VPU_HDMI_ISO_CNT_MAX) {
+		while (i < VPU_PWR_CNT_MAX) {
 			if (ctrl_table[i].reg == VPU_REG_END)
 				break;
 			_reg = ctrl_table[i].reg;
@@ -154,10 +171,10 @@ void vpu_power_on(void)
 	}
 
 	/* Remove VPU_HDMI ISO */
-	ctrl_table = vpu_conf.data->hdmi_iso_table;
+	ctrl_table = vpu_conf.data->iso_table;
 	if (ctrl_table) {
 		i = 0;
-		while (i < VPU_HDMI_ISO_CNT_MAX) {
+		while (i < VPU_ISO_CNT_MAX) {
 			if (ctrl_table[i].reg == VPU_REG_END)
 				break;
 			_reg = ctrl_table[i].reg;
@@ -178,16 +195,15 @@ void vpu_power_off(void)
 	unsigned int _reg, _start, _end, _len, _val;
 	int i = 0, j;
 
-	/* Power down VPU_HDMI */
 	/* Enable Isolation */
-	ctrl_table = vpu_conf.data->hdmi_iso_table;
+	ctrl_table = vpu_conf.data->iso_table;
 	if (ctrl_table) {
 		i = 0;
-		while (i < VPU_HDMI_ISO_CNT_MAX) {
+		while (i < VPU_ISO_CNT_MAX) {
 			if (ctrl_table[i].reg == VPU_REG_END)
 				break;
 			_reg = ctrl_table[i].reg;
-			_val = ctrl_table[i].val;
+			_val = 1;
 			_start = ctrl_table[i].bit;
 			_len = ctrl_table[i].len;
 			vpu_ao_setb(_reg, _val, _start, _len);
@@ -218,10 +234,10 @@ void vpu_power_off(void)
 	udelay(20);
 
 	/* Power down VPU domain */
-	ctrl_table = vpu_conf.data->hdmi_iso_pre_table;
+	ctrl_table = vpu_conf.data->power_table;
 	if (ctrl_table) {
 		i = 0;
-		while (i < VPU_HDMI_ISO_CNT_MAX) {
+		while (i < VPU_PWR_CNT_MAX) {
 			if (ctrl_table[i].reg == VPU_REG_END)
 				break;
 			_reg = ctrl_table[i].reg;
@@ -233,8 +249,33 @@ void vpu_power_off(void)
 		}
 	}
 
-	vpu_hiu_setb(HHI_VAPBCLK_CNTL, 0, 8, 1);
-	vpu_hiu_setb(HHI_VPU_CLK_CNTL, 0, 8, 1);
+	vpu_hiu_setb(vpu_conf.data->vapb_clk_reg, 0, 8, 1);
+	vpu_hiu_setb(vpu_conf.data->vpu_clk_reg, 0, 8, 1);
 
 	VPUPR("%s\n", __func__);
+}
+
+void vpu_power_on_new(void)
+{
+#ifdef CONFIG_SECURE_POWER_CONTROL
+	if (vpu_conf.data->pwrctrl_id < VPU_PWR_ID_INVALID)
+		pwr_ctrl_psci_smc(vpu_conf.data->pwrctrl_id, 1);
+	VPUPR("%s\n", __func__);
+#else
+	VPUERR("%s: no CONFIG_SECURE_POWER_CONTROL\n", __func__);
+#endif
+}
+
+void vpu_power_off_new(void)
+{
+#ifdef CONFIG_SECURE_POWER_CONTROL
+	VPUPR("%s\n", __func__);
+	if (vpu_conf.data->pwrctrl_id < VPU_PWR_ID_INVALID)
+		pwr_ctrl_psci_smc(vpu_conf.data->pwrctrl_id, 0);
+#else
+	VPUERR("%s: no CONFIG_SECURE_POWER_CONTROL\n", __func__);
+#endif
+
+	vpu_hiu_setb(vpu_conf.data->vapb_clk_reg, 0, 8, 1);
+	vpu_hiu_setb(vpu_conf.data->vpu_clk_reg, 0, 8, 1);
 }

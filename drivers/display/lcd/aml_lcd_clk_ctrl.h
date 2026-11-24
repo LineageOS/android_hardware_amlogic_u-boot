@@ -1,19 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
  * drivers/display/lcd/aml_lcd_clk_ctrl.h
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
-*/
+ */
 
 #ifndef _LCD_CLK_CONFIG_CTRL_H
 #define _LCD_CLK_CONFIG_CTRL_H
@@ -36,26 +27,6 @@
 #define LCD_PLL_OD2_GXTVBB          22
 #define LCD_PLL_OD1_GXTVBB          16
 
-/* ******** frequency limit (unit: kHz) ******** */
-#define PLL_OD_FB_GXTVBB            0
-#define PLL_M_MIN_GXTVBB            2
-#define PLL_M_MAX_GXTVBB            511
-#define PLL_N_MIN_GXTVBB            1
-#define PLL_N_MAX_GXTVBB            1
-#define PLL_FRAC_RANGE_GXTVBB       (1 << 10)
-#define PLL_FRAC_SIGN_BIT_GXTVBB    11
-#define PLL_OD_SEL_MAX_GXTVBB       3
-#define PLL_FREF_MIN_GXTVBB         (5 * 1000)
-#define PLL_FREF_MAX_GXTVBB         (25 * 1000)
-#define PLL_VCO_MIN_GXTVBB          (3000 * 1000)
-#define PLL_VCO_MAX_GXTVBB          (6000 * 1000)
-
-/* video */
-#define CLK_DIV_IN_MAX_GXTVBB       (3100 * 1000)
-#define CRT_VID_CLK_IN_MAX_GXTVBB   (3100 * 1000)
-#define ENCL_CLK_IN_MAX_GXTVBB      (620 * 1000)
-
-
 /************** GXL **************** */
 /* ******** register bit ******** */
 /* PLL_CNTL 0x10c8 */
@@ -69,25 +40,6 @@
 #define LCD_PLL_OD2_GXL             23
 #define LCD_PLL_OD1_GXL             21
 
-/* ******** frequency limit (unit: kHz) ******** */
-#define PLL_OD_FB_GXL               1
-#define PLL_M_MIN_GXL               2
-#define PLL_M_MAX_GXL               511
-#define PLL_N_MIN_GXL               1
-#define PLL_N_MAX_GXL               1
-#define PLL_FRAC_RANGE_GXL          (1 << 10)
-#define PLL_FRAC_SIGN_BIT_GXL       11
-#define PLL_OD_SEL_MAX_GXL          3
-#define PLL_FREF_MIN_GXL            (5 * 1000)
-#define PLL_FREF_MAX_GXL            (25 * 1000)
-#define PLL_VCO_MIN_GXL             (3000 * 1000)
-#define PLL_VCO_MAX_GXL             (6000 * 1000)
-
-/* video */
-#define CLK_DIV_IN_MAX_GXL          (3100 * 1000)
-#define CRT_VID_CLK_IN_MAX_GXL      (3100 * 1000)
-#define ENCL_CLK_IN_MAX_GXL         (620 * 1000)
-
 /*******  TXL ********************* */
 /* ******** register bit ******** */
 /* PLL_CNTL 0x10c8 */
@@ -100,25 +52,6 @@
 #define LCD_PLL_OD3_TXL             19
 #define LCD_PLL_OD2_TXL             23
 #define LCD_PLL_OD1_TXL             21
-
-/* ******** frequency limit (unit: kHz) ******** */
-#define PLL_OD_FB_TXL               1
-#define PLL_M_MIN_TXL               2
-#define PLL_M_MAX_TXL               511
-#define PLL_N_MIN_TXL               1
-#define PLL_N_MAX_TXL               1
-#define PLL_FRAC_RANGE_TXL          (1 << 10)
-#define PLL_FRAC_SIGN_BIT_TXL       11
-#define PLL_OD_SEL_MAX_TXL          3
-#define PLL_FREF_MIN_TXL            (5 * 1000)
-#define PLL_FREF_MAX_TXL            (25 * 1000)
-#define PLL_VCO_MIN_TXL             (3000 * 1000)
-#define PLL_VCO_MAX_TXL             (6000 * 1000)
-
-/* video */
-#define CLK_DIV_IN_MAX_TXL          (3100 * 1000)
-#define CRT_VID_CLK_IN_MAX_TXL      (3100 * 1000)
-#define ENCL_CLK_IN_MAX_TXL         (620 * 1000)
 
 /* **********************************
  * TXLX
@@ -135,25 +68,6 @@
 #define LCD_PLL_OD2_TXLX             23
 #define LCD_PLL_OD1_TXLX             21
 
-/* ******** frequency limit (unit: kHz) ******** */
-#define PLL_OD_FB_TXLX               0
-#define PLL_M_MIN_TXLX               2
-#define PLL_M_MAX_TXLX               511
-#define PLL_N_MIN_TXLX               1
-#define PLL_N_MAX_TXLX               1
-#define PLL_FRAC_RANGE_TXLX          (1 << 10)
-#define PLL_FRAC_SIGN_BIT_TXLX       11
-#define PLL_OD_SEL_MAX_TXLX          3
-#define PLL_FREF_MIN_TXLX            (5 * 1000)
-#define PLL_FREF_MAX_TXLX            (25 * 1000)
-#define PLL_VCO_MIN_TXLX             (3000 * 1000)
-#define PLL_VCO_MAX_TXLX             (6000 * 1000)
-
-/* video */
-#define CLK_DIV_IN_MAX_TXLX          (3100 * 1000)
-#define CRT_VID_CLK_IN_MAX_TXLX      (3100 * 1000)
-#define ENCL_CLK_IN_MAX_TXLX         (620 * 1000)
-
 /* AXG */
 /* ******** register bit ******** */
 /* PLL_CNTL */
@@ -163,24 +77,6 @@
 #define LCD_PLL_OD_AXG              16
 #define LCD_PLL_N_AXG               9
 #define LCD_PLL_M_AXG               0
-
-/* ******** frequency limit (unit: kHz) ******** */
-#define PLL_OD_FB_AXG               0
-#define PLL_M_MIN_AXG               2
-#define PLL_M_MAX_AXG               511
-#define PLL_N_MIN_AXG               1
-#define PLL_N_MAX_AXG               1
-#define PLL_FRAC_RANGE_AXG          (1 << 10)
-#define PLL_FRAC_SIGN_BIT_AXG       11
-#define PLL_OD_SEL_MAX_AXG          3
-#define PLL_FREF_MIN_AXG            (5 * 1000)
-#define PLL_FREF_MAX_AXG            (25 * 1000)
-#define PLL_VCO_MIN_AXG             (960 * 1000)
-#define PLL_VCO_MAX_AXG             (1920 * 1000)
-
-/* video */
-#define CRT_VID_CLK_IN_MAX_AXG      (1920 * 1000)
-#define ENCL_CLK_IN_MAX_AXG         (200 * 1000)
 
 /* **********************************
  * TXHD
@@ -197,25 +93,6 @@
 #define LCD_PLL_OD2_TXHD             23
 #define LCD_PLL_OD1_TXHD             21
 
-/* ******** frequency limit (unit: kHz) ******** */
-#define PLL_OD_FB_TXHD               0
-#define PLL_M_MIN_TXHD               2
-#define PLL_M_MAX_TXHD               511
-#define PLL_N_MIN_TXHD               1
-#define PLL_N_MAX_TXHD               1
-#define PLL_FRAC_RANGE_TXHD          (1 << 10)
-#define PLL_FRAC_SIGN_BIT_TXHD       11
-#define PLL_OD_SEL_MAX_TXHD          3
-#define PLL_FREF_MIN_TXHD            (5 * 1000)
-#define PLL_FREF_MAX_TXHD            (25 * 1000)
-#define PLL_VCO_MIN_TXHD             (3000 * 1000)
-#define PLL_VCO_MAX_TXHD             (6000 * 1000)
-
-/* video */
-#define CLK_DIV_IN_MAX_TXHD          (3100 * 1000)
-#define CRT_VID_CLK_IN_MAX_TXHD      (3100 * 1000)
-#define ENCL_CLK_IN_MAX_TXHD         (400 * 1000)
-
 /* G12A */
 /* ******** register bit ******** */
 /* PLL_CNTL bit: GP0 */
@@ -225,14 +102,6 @@
 #define LCD_PLL_OD_GP0_G12A          16
 #define LCD_PLL_N_GP0_G12A           10
 #define LCD_PLL_M_GP0_G12A           0
-
-/* ******** frequency limit (unit: kHz) ******** */
-#define PLL_OD_FB_GP0_G12A           0
-#define PLL_FRAC_RANGE_GP0_G12A      (1 << 17)
-#define PLL_FRAC_SIGN_BIT_GP0_G12A   18
-#define PLL_OD_SEL_MAX_GP0_G12A      5
-#define PLL_VCO_MIN_GP0_G12A         (3000 * 1000)
-#define PLL_VCO_MAX_GP0_G12A         (6000 * 1000)
 
 /* PLL_CNTL bit: hpll */
 #define LCD_PLL_LOCK_HPLL_G12A       31
@@ -244,24 +113,6 @@
 #define LCD_PLL_OD3_HPLL_G12A        20
 #define LCD_PLL_OD2_HPLL_G12A        18
 #define LCD_PLL_OD1_HPLL_G12A        16
-
-/* ******** frequency limit (unit: kHz) ******** */
-#define PLL_OD_FB_HPLL_G12A          0
-#define PLL_FRAC_RANGE_HPLL_G12A     (1 << 17)
-#define PLL_FRAC_SIGN_BIT_HPLL_G12A  18
-#define PLL_OD_SEL_MAX_HPLL_G12A     3
-#define PLL_VCO_MIN_HPLL_G12A        (3000 * 1000)
-#define PLL_VCO_MAX_HPLL_G12A        (6000 * 1000)
-
-/* video */
-#define PLL_M_MIN_G12A               2
-#define PLL_M_MAX_G12A               511
-#define PLL_N_MIN_G12A               1
-#define PLL_N_MAX_G12A               1
-#define PLL_FREF_MIN_G12A            (5 * 1000)
-#define PLL_FREF_MAX_G12A            (25 * 1000)
-#define CRT_VID_CLK_IN_MAX_G12A      (6000 * 1000)
-#define ENCL_CLK_IN_MAX_G12A         (200 * 1000)
 
 /* **********************************
  * TL1
@@ -277,26 +128,6 @@
 #define LCD_PLL_OD3_TL1              19
 #define LCD_PLL_OD2_TL1              23
 #define LCD_PLL_OD1_TL1              21
-
-/* ******** frequency limit (unit: kHz) ******** */
-#define PLL_OD_FB_TL1                0
-#define PLL_M_MIN_TL1                2
-#define PLL_M_MAX_TL1                511
-#define PLL_N_MIN_TL1                1
-#define PLL_N_MAX_TL1                1
-#define PLL_FRAC_RANGE_TL1           (1 << 17)
-#define PLL_FRAC_SIGN_BIT_TL1        18
-#define PLL_OD_SEL_MAX_TL1           3
-#define PLL_FREF_MIN_TL1             (5 * 1000)
-#define PLL_FREF_MAX_TL1             (25 * 1000)
-#define PLL_VCO_MIN_TL1              (3000 * 1000)
-#define PLL_VCO_MAX_TL1              (6000 * 1000)
-
-/* video */
-#define CLK_DIV_IN_MAX_TL1           (3100 * 1000)
-#define CRT_VID_CLK_IN_MAX_TL1       (3100 * 1000)
-#define ENCL_CLK_IN_MAX_TL1          (750 * 1000)
-
 
 /* **********************************
  * Spread Spectrum
@@ -548,9 +379,9 @@ struct lcd_clk_ctrl_s pll_ctrl_table_tl1[] = {
 /* ******** clk calculation ******** */
 #define PLL_WAIT_LOCK_CNT           200
  /* frequency unit: kHz */
-#define FIN_FREQ                    (24 * 1000)
+#define FIN_FREQ                    (24 * 1000000)
 /* clk max error */
-#define MAX_ERROR                   (2 * 1000)
+#define MAX_ERROR                   (2 * 1000000)
 
 /* ******** register bit ******** */
 /* divider */
@@ -564,6 +395,7 @@ static const unsigned int od_fb_table[2] = {1, 2};
 
 static const unsigned int od_table[6] = {1, 2, 4, 8, 16, 32};
 
+static const unsigned int tcon_div_table_txhd[2] = {8, 16};
 static const unsigned int tcon_div_table[5] = {1, 2, 4, 8, 16};
 
 static char *lcd_clk_div_sel_table[] = {

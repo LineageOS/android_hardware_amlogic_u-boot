@@ -1,23 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
-
+ * arch/arm/cpu/armv8/g12a/pll.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include <common.h>
 #include <command.h>
@@ -104,7 +91,7 @@ gp0_pll_cfg_t gp0_pll_cfg = {
 hdmi_pll_cfg_t hdmi_pll_cfg = {
 	.hdmi_pll[0] = {
 		.pll_clk   = 5940, /* MHz */
-		.pll_cntl0 = 0x0b0004f7,
+		.pll_cntl0 = 0x0b3004f7,
 		.pll_cntl1 = 0x00010000,
 		.pll_cntl2 = 0x00000000,
 		.pll_cntl3 = 0x6a28dc00,
@@ -124,7 +111,7 @@ hdmi_pll_cfg_t hdmi_pll_cfg = {
 	},
 	.hdmi_pll[2] = {
 		.pll_clk   = 5934,
-		.pll_cntl0 = 0x0b0004f7,
+		.pll_cntl0 = 0x0b1004f7,
 		.pll_cntl1 = 0x00008147,
 		.pll_cntl2 = 0x00000000,
 		.pll_cntl3 = 0x6a685c00,
@@ -481,7 +468,7 @@ static int hdmi_pll_test_all(hdmi_pll_cfg_t * hdmi_pll_cfg)
 
 static int hdmi_pll_test(hdmi_pll_set_t * hdmi_pll_set)
 {
-	unsigned int pll_clk = 0;
+	unsigned int pll_clk = 0 , od = 0;
 	unsigned int pll_clk_div = 0;
 	unsigned int clk_msr_val = 0;
 	unsigned int clk_msr_reg = 0;
@@ -507,10 +494,8 @@ static int hdmi_pll_test(hdmi_pll_set_t * hdmi_pll_set)
 
 	/* test pll */
 	if (hdmi_pll_set->pll_clk == 0)
-		pll_clk = (((24 * (hdmi_pll_set->pll_cntl0 & 0xff)) /
-			  ((hdmi_pll_set->pll_cntl0 >> 10) & 0x1f)) >>
-			  ((hdmi_pll_set->pll_cntl0 >> 16) & 0xf)) >>
-			  ((hdmi_pll_set->pll_cntl0 >> 20) & 0x3);
+		pll_clk = ((24 * (hdmi_pll_set->pll_cntl0 & 0xff)) /
+			  ((hdmi_pll_set->pll_cntl0 >> 10) & 0x1f));
 	else
 		pll_clk = hdmi_pll_set->pll_clk;
 
@@ -520,8 +505,9 @@ static int hdmi_pll_test(hdmi_pll_set_t * hdmi_pll_set)
 	if (ret) {
 		printf("HDMI pll lock Failed! - %4d MHz\n", pll_clk);
 	} else {
-		pll_clk_div = pll_clk/14;
-		printf("HDMI pll lock OK! - %4d MHz. Div14 - %4d MHz. ", pll_clk, pll_clk_div);
+		od = (hdmi_pll_set->pll_cntl0 >> 20) & 0x3;
+		pll_clk_div = (pll_clk >>od) / 14;
+		printf("HDMI pll lock OK! - %4d MHz>>%d and Div14 - %4d MHz. ", pll_clk, od, pll_clk_div);
 		/* get [  55][1485 MHz] vid_pll_div_clk_out */
 		clk_msr_val = clk_util_clk_msr(55);
 		printf("CLKMSR(55) - %4d MHz ", clk_msr_val);

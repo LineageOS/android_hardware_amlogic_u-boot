@@ -1,15 +1,8 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
  * include/amlogic/aml_lcd_vout.h
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the named License,
- * or any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
  */
 
@@ -18,6 +11,11 @@
 
 #include <common.h>
 #include <linux/list.h>
+#include <amlogic/aml_lcd_timing.h>
+#include <amlogic/aml_lcd_cus_ctrl.h>
+#ifdef CONFIG_AML_LCD_TCON
+#include <amlogic/aml_lcd_tcon_data.h>
+#endif
 
 /* **********************************
  * debug print define
@@ -27,6 +25,8 @@ extern unsigned int lcd_debug_print_flag;
 
 #define LCDPR(fmt, args...)     printf("lcd: "fmt"", ## args)
 #define LCDERR(fmt, args...)    printf("lcd: error: "fmt"", ## args)
+
+#define PR_BUF_MAX              (4 * 1024)
 
 /* **********************************
  * clk parameter bit define
@@ -48,7 +48,7 @@ extern unsigned int lcd_debug_print_flag;
 /* ******** clk_ctrl ******** */
 #define CLK_CTRL_LEVEL              28 /* [30:28] */
 #define CLK_CTRL_FRAC_SHIFT         24 /* [24] */
-#define CLK_CTRL_FRAC               0  /* [18:0] */
+#define CLK_CTRL_FRAC               0  /* [23:0] */
 
 
 /* **********************************
@@ -83,6 +83,9 @@ enum lcd_chip_e {
 	LCD_CHIP_TL1, 		/* 9 */
 	LCD_CHIP_SM1,		/* 10 */
 	LCD_CHIP_TM2,		/* 11 */
+	LCD_CHIP_T5,		/* 12 */
+	LCD_CHIP_T5D,		/* 13 */
+	LCD_CHIP_T5W,		/* 14 */
 	LCD_CHIP_MAX,
 };
 
@@ -101,17 +104,7 @@ struct lcd_basic_s {
 	char model_name[MOD_LEN_MAX];
 	enum lcd_type_e lcd_type;
 	unsigned char lcd_bits;
-
-	unsigned short h_active; /* Horizontal display area */
-	unsigned short v_active; /* Vertical display area */
-	unsigned short h_period; /* Horizontal total period time */
-	unsigned short v_period; /* Vertical total period time */
-	unsigned short h_period_min;
-	unsigned short h_period_max;
-	unsigned short v_period_min;
-	unsigned short v_period_max;
-	unsigned int lcd_clk_min;
-	unsigned int lcd_clk_max;
+	unsigned char config_check;
 
 	unsigned short screen_width;  /* screen physical width in "mm" unit */
 	unsigned short screen_height; /* screen physical height in "mm" unit */
@@ -119,38 +112,31 @@ struct lcd_basic_s {
 
 #define LCD_CLK_FRAC_UPDATE     (1 << 0)
 #define LCD_CLK_PLL_CHANGE      (1 << 1)
+#define LCD_CLK_PLL_RESET       (1 << 2)
 struct lcd_timing_s {
-	unsigned char clk_auto; /* clk parameters auto generation */
-	unsigned char fr_adjust_type; /* 0=clock, 1=htotal, 2=vtotal */
+	struct lcd_detail_timing_s dft_timing; //panel parameter probe stage
+	struct lcd_detail_timing_s base_timing; //panel parameter init stage
+	struct lcd_detail_timing_s act_timing; //panel parameter actual stage
+
+	unsigned char pll_flag;
 	unsigned char clk_change; /* internal used */
-	unsigned int lcd_clk;   /* pixel clock(unit: Hz) */
-	unsigned int lcd_clk_dft; /* internal used */
-	unsigned int h_period_dft; /* internal used */
-	unsigned int v_period_dft; /* internal used */
+	unsigned int ss_level;
+	unsigned int ss_freq;
+	unsigned int ss_mode;
+	unsigned int enc_clk;
+	unsigned long long bit_rate; /* Hz */
+
 	unsigned int pll_ctrl;  /* pll settings */
 	unsigned int div_ctrl;  /* divider settings */
 	unsigned int clk_ctrl;  /* clock settings */
-	unsigned int bit_rate; /* Hz */
 
-	unsigned int ss_level; /* [15:12]: ss_freq, [11:8]: ss_mode,
-				* [7:0]: ss_level
-				*/
+	unsigned int hstart;
+	unsigned int hend;
+	unsigned int vstart;
+	unsigned int vend;
 
-	unsigned short sync_duration_num;
-	unsigned short sync_duration_den;
-
-	unsigned short video_on_pixel;
-	unsigned short video_on_line;
-
-	unsigned short hsync_width;
-	unsigned short hsync_bp;
-	unsigned short hsync_pol;
-	unsigned short vsync_width;
-	unsigned short vsync_bp;
-	unsigned short vsync_pol;
-	/* unsigned int vsync_h_phase; // [31]sign, [15:0]value */
-	unsigned int h_offset;
-	unsigned int v_offset;
+	unsigned char pre_de_h;
+	unsigned char pre_de_v;
 
 	unsigned short de_hs_addr;
 	unsigned short de_he_addr;
@@ -166,6 +152,25 @@ struct lcd_timing_s {
 	unsigned short vs_he_addr;
 	unsigned short vs_vs_addr;
 	unsigned short vs_ve_addr;
+
+	unsigned short pre_h_de_start;
+	unsigned short pre_h_de_end;
+	unsigned short pre_v_de_start;
+	unsigned short pre_v_de_end;
+	unsigned short pre_hso_start;
+	unsigned short pre_hso_end;
+	unsigned short pre_vso_hstart;
+	unsigned short pre_vso_hend;
+	unsigned short pre_vso_start;
+	unsigned short pre_vso_end;
+};
+
+struct lcd_disp_tmg_req_s {
+	unsigned int alert_level;//0:disable, 1:warning, 2:fatal err
+	unsigned int hswbp_vid;
+	unsigned int hfp_vid;
+	unsigned int vswbp_vid;
+	unsigned int vfp_vid;
 };
 
 struct ttl_config_s {
@@ -239,6 +244,9 @@ struct vbyone_config_s {
 	unsigned int vx1_sw_cdr_detect_time; /* us base * 100 times, must cover tcon lockn pulse */
 	unsigned int vx1_sw_cdr_detect_cnt;
 	unsigned int vx1_sw_cdr_timeout_cnt;
+	/* hw filter */
+	unsigned int hw_filter_time;
+	unsigned int hw_filter_cnt;
 };
 
 /* mipi-dsi config */
@@ -263,8 +271,8 @@ struct vbyone_config_s {
 
 struct dsi_config_s {
 	unsigned char lane_num;
-	unsigned int bit_rate_max; /* MHz */
-	unsigned int bit_rate_min; /* MHz*/
+	unsigned int bit_rate_max;
+	unsigned int bit_rate_min;
 	unsigned int clk_factor; /* bit_rate/pclk */
 	unsigned int factor_numerator;
 	unsigned int factor_denominator; /* 100 */
@@ -291,7 +299,10 @@ struct mlvds_config_s {
 	unsigned int channel_num;
 	unsigned int channel_sel0;
 	unsigned int channel_sel1;
-	unsigned int clk_phase; /* [13:12]=clk01_sel, [11:8]=pi2, [7:4]=pi1, [3:0]=pi0 */
+	unsigned int clk_phase; /* [14:13]=clk01_sel,
+				 * [12]=data bypass buffer,
+				 * [11:8]=pi2, [7:4]=pi1, [3:0]=pi0
+				 */
 	unsigned int pn_swap;
 	unsigned int bit_swap; /* MSB/LSB reverse */
 	unsigned int phy_vswing;
@@ -313,7 +324,7 @@ enum p2p_type_e {
 };
 
 struct p2p_config_s {
-	unsigned int p2p_type;
+	unsigned int p2p_type; /* bit[4:0] for type, bit[5] for vcm flag */
 	unsigned int lane_num;
 	unsigned int channel_sel0;
 	unsigned int channel_sel1;
@@ -323,6 +334,27 @@ struct p2p_config_s {
 	unsigned int phy_preem;
 };
 
+struct phy_lane_s {
+	unsigned int preem;
+	unsigned int amp;
+};
+
+#define CH_LANE_MAX 32
+struct phy_config_s {
+	unsigned int flag;
+	unsigned int vswing;
+	unsigned int vcm;
+	unsigned int ext_pullup;
+	unsigned int odt;
+	unsigned int ref_bias;
+	unsigned int mode;
+	unsigned int weakly_pull_down;
+	struct phy_lane_s lane[CH_LANE_MAX];
+	unsigned int lane_num;
+	unsigned int vswing_level;
+	unsigned int preem_level;
+};
+
 struct lcd_ctrl_config_s {
 	struct ttl_config_s *ttl_config;
 	struct lvds_config_s *lvds_config;
@@ -330,6 +362,7 @@ struct lcd_ctrl_config_s {
 	struct dsi_config_s *mipi_config;
 	struct mlvds_config_s *mlvds_config;
 	struct p2p_config_s *p2p_config;
+	struct phy_config_s *phy_cfg;
 };
 
 /* **********************************
@@ -346,6 +379,7 @@ enum lcd_power_type_e {
 #endif
 	LCD_POWER_TYPE_WAIT_GPIO,
 	LCD_POWER_TYPE_CLK_SS,
+	LCD_POWER_TYPE_TCON_SPI_DATA_LOAD,
 	LCD_POWER_TYPE_MAX,
 };
 
@@ -399,6 +433,49 @@ struct lcd_pinmux_ctrl_s {
 	unsigned int pinmux_clr[LCD_PINMUX_NUM][2];
 };
 
+#define LCD_DURATION_MAX    8
+struct lcd_duration_s {
+	unsigned int frame_rate;
+	unsigned int duration_num;
+	unsigned int duration_den;
+	unsigned int frac;
+};
+
+struct lcd_vmode_info_s {
+	char name[32];
+	unsigned int width;
+	unsigned int height;
+	unsigned int base_fr;
+	unsigned int duration_index;
+	unsigned int duration_cnt;
+	struct lcd_duration_s duration[LCD_DURATION_MAX];
+	struct lcd_detail_timing_s *dft_timing;
+};
+
+struct lcd_vmode_list_s {
+	struct lcd_vmode_info_s *info;
+	struct lcd_vmode_list_s *next;
+};
+
+struct lcd_vmode_mgr_s {
+	unsigned int vmode_cnt;
+	struct lcd_vmode_list_s *vmode_list_header;
+	struct lcd_vmode_info_s *cur_vmode_info;
+	struct lcd_vmode_info_s *next_vmode_info;
+};
+
+struct cus_ctrl_config_s {
+	unsigned int ctrl_en;
+	unsigned int ctrl_cnt;
+	unsigned int timing_cnt;
+	unsigned int active_timing_type;
+	unsigned char timing_switch_flag;
+	unsigned char timing_ctrl_valid;
+
+	struct lcd_cus_ctrl_attr_config_s *attr_config;
+	struct lcd_cus_ctrl_attr_config_s *cur_timing_attr;
+};
+
 #define LCD_ENABLE_RETRY_MAX    3
 struct lcd_config_s {
 	unsigned char lcd_mode;
@@ -406,12 +483,18 @@ struct lcd_config_s {
 	unsigned char lcd_clk_path; /* 0=hpll, 1=gp0_pll */
 	unsigned char retry_enable_flag;
 	unsigned char retry_enable_cnt;
+	unsigned int output_vmode;
 	unsigned int backlight_index;
 	struct lcd_basic_s lcd_basic;
 	struct lcd_timing_s lcd_timing;
 	struct lcd_ctrl_config_s lcd_control;
 	struct lcd_power_ctrl_s *lcd_power;
+	struct lcd_duration_s *std_duration;
 	unsigned char pinctrl_ver;
+	unsigned char customer_pinmux;
+	unsigned char fr_auto_cus;  //0=follow global setting, 0xff=disable
+	unsigned char fr_auto_flag; //final fr_auto policy
+	struct cus_ctrl_config_s cus_ctrl;
 	struct lcd_pinmux_ctrl_s *lcd_pinmux;
 	unsigned int pinmux_set[LCD_PINMUX_NUM][2];
 	unsigned int pinmux_clr[LCD_PINMUX_NUM][2];
@@ -442,11 +525,20 @@ enum bl_pwm_port_e {
 	BL_PWM_D,
 	BL_PWM_E,
 	BL_PWM_F,
-#ifdef CONFIG_KHADAS_LCD
+	BL_PWM_G,
+	BL_PWM_H,
+	BL_PWM_I,
+	BL_PWM_J,
+	BL_PWM_AO_A = 0x50,
+	BL_PWM_AO_B,
 	BL_PWM_AO_C,
-#endif
-	BL_PWM_VS,
-	BL_PWM_MAX,
+	BL_PWM_AO_D,
+	BL_PWM_AO_E,
+	BL_PWM_AO_F,
+	BL_PWM_AO_G,
+	BL_PWM_AO_H,
+	BL_PWM_VS = 0xa0,
+	BL_PWM_MAX = 0xff,
 };
 
 enum bl_off_policy_e {
@@ -490,8 +582,8 @@ struct bl_pwm_config_s {
 	unsigned int pwm_gpio;
 	unsigned int pwm_gpio_off;
 	unsigned int pinmux_flag;
-	unsigned int pinmux_set[15][2];
-	unsigned int pinmux_clr[15][2];
+	unsigned int pinmux_set[LCD_PINMUX_NUM][2];
+	unsigned int pinmux_clr[LCD_PINMUX_NUM][2];
 };
 
 struct bl_config_s {
@@ -523,38 +615,81 @@ struct bl_config_s {
 	char gpio_name[BL_GPIO_NUM_MAX][LCD_CPU_GPIO_NAME_MAX];
 	unsigned char pinctrl_ver;
 	struct lcd_pinmux_ctrl_s *bl_pinmux;
-	unsigned int pinmux_set[10][2];
-	unsigned int pinmux_clr[10][2];
+	unsigned int pinmux_set[LCD_PINMUX_NUM][2];
+	unsigned int pinmux_clr[LCD_PINMUX_NUM][2];
 	int bl_extern_index;
 };
 
 extern struct bl_config_s bl_config_dft;
+
+#define LCD_INIT_LEVEL_NORMAL         0
+#define LCD_INIT_LEVEL_PWR_OFF        1
+#define LCD_INIT_LEVEL_KERNEL_ON      2
+/*
+ *bit[31:24]: base_frame_rate
+ *bit[23:20]: reserved, do not use
+ *bit[19:18]: lcd_init_level
+ *bit[17]: reserved
+ *bit[16]: custom pinmux flag
+ *bit[15:8]: advanced flag(p2p_type when lcd_type=p2p)
+ *bit[7:4]: lcd bits
+ *bit[3:0]: lcd_type
+ */
+struct lcd_boot_ctrl_s {
+	unsigned char lcd_type;
+	unsigned char lcd_bits;
+	unsigned char advanced_flag;
+	unsigned char custom_pinmux;
+	unsigned char init_level;
+	unsigned char base_frame_rate;
+};
+
+/*
+ *bit[31:30]: lcd mode(0=normal, 1=tv; 2=tablet, 3=TBD)
+ *bit[29:28]: lcd debug para source(0=normal, 1=dts, 2=unifykey,
+ *                                  3=bsp for uboot)
+ *bit[27:20]: reserved
+ *bit[19:16]: lcd test pattern
+ *bit[15:0]:  lcd debug print flag
+ */
+struct lcd_debug_ctrl_s {
+	unsigned short debug_print_flag;
+	unsigned char debug_test_pattern;
+	unsigned char debug_para_source;
+	unsigned char debug_lcd_mode;
+};
 
 /* ==============lcd driver================== */
 struct aml_lcd_drv_s {
 	char version[15];
 	enum lcd_chip_e chip_type;
 	char rev_type;
+	unsigned char probe_done;
 	unsigned char lcd_status;
+	unsigned char config_check_glb;
+	unsigned char config_check_en;
 
 	struct lcd_config_s *lcd_config;
 	struct bl_config_s *bl_config;
+	struct lcd_disp_tmg_req_s disp_req;
+	struct lcd_vmode_mgr_s vmode_mgr;
 
 	int  (*outputmode_check)(char *mode);
-	int  (*config_check)(char *mode);
+	int  (*config_valid)(char *mode);
 	void (*driver_init_pre)(void);
 	int  (*driver_init)(void);
 	void (*driver_disable)(void);
 	void (*list_support_mode)(void);
 	int  (*lcd_probe)(void);
-	int  (*lcd_outputmode_check)(char *mode);
-	void (*lcd_prepare)(char *mode);
-	void (*lcd_enable)(char *mode);
+	int  (*lcd_outputmode_check)(char *mode, unsigned int frac);
+	void (*lcd_prepare)(char *mode, unsigned int frac);
+	void (*lcd_enable)(char *mode, unsigned int frac);
 	void (*lcd_disable)(void);
 	void (*lcd_set_ss)(unsigned int level, unsigned int freq, unsigned int mode);
 	void (*lcd_get_ss)(void);
 	void (*lcd_test)(int num);
-	int (*lcd_prbs)(unsigned int s);
+	void (*lcd_config_check)(void);
+	int (*lcd_prbs)(unsigned int s, unsigned int mode_flag);
 	void (*lcd_clk)(void);
 	void (*lcd_info)(void);
 	void (*lcd_reg)(void);
@@ -563,18 +698,26 @@ struct aml_lcd_drv_s {
 	void (*lcd_tcon_vac_print)(void);
 	void (*lcd_tcon_demura_print)(void);
 	void (*lcd_tcon_acc_print)(void);
+	void (*lcd_tcon_data_print)(unsigned char index);
+	void (*lcd_tcon_spi_print)(void);
+	int (*tcon_forbidden_check)(void);
+	int (*lcd_tcon_spi_data_load)(void);
 	unsigned int (*lcd_tcon_reg_read)(unsigned int addr, unsigned int flag);
 	void (*lcd_tcon_reg_write)(unsigned int addr, unsigned int val, unsigned int flag);
+	unsigned int (*lcd_tcon_table_read)(unsigned int addr);
+	unsigned int (*lcd_tcon_table_write)(unsigned int addr, unsigned int val);
+	int (*tcon_mem_tee_protect)(int mem_flag, int protect_en);
+	void (*lcd_vbyone_rst)(void);
+	int (*lcd_vbyone_cdr)(void);
+	int (*lcd_vbyone_lock)(void);
 	void (*bl_on)(void);
 	void (*bl_off)(void);
 	void (*set_bl_level)(int level);
 	int  (*get_bl_level)(void);
 	void (*bl_config_print)(void);
 	int unifykey_test_flag;
-	void (*unifykey_test)(void);
-	void (*unifykey_tcon_test)(void);
-	void (*unifykey_dump)(void);
-	void (*lcd_extern_info)(void);
+	void (*unifykey_dump)(unsigned int);
+	void (*debug_print_set)(unsigned int flag);
 
 	/* for factory test */
 	struct lcd_power_step_s *factory_lcd_power_on_step;
@@ -586,6 +729,5 @@ extern void lcd_config_bsp_init(void);
 extern struct aml_lcd_drv_s *aml_lcd_get_driver(void);
 
 extern int lcd_probe(void);
-extern unsigned char *lcd_tcon_table_get(unsigned int *size);
 
 #endif /* INC_AML_LCD_VOUT_H */

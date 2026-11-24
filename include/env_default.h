@@ -121,6 +121,9 @@ const uchar default_environment[] = {
 #ifdef	CONFIG_EXTRA_ENV_SETTINGS
 	CONFIG_EXTRA_ENV_SETTINGS
 #endif
+#ifdef CONFIG_YOCTO
+	"check_factory_reset=if pri factory-reset; then if test ${factory-reset} != 0; then defenv_reserv factory-reset model_name panel_type ${factory-reset_extra_preserved_envs}; saveenv; fi; fi;\0"
+#endif
 	"\0"
 #ifdef DEFAULT_ENV_INSTANCE_EMBEDDED
 	}

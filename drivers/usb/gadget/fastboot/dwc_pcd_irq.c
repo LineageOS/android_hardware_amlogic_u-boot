@@ -1,10 +1,9 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * Copyright (c) 2015 Amlogic, Inc. All rights reserved.
+ * drivers/usb/gadget/fastboot/dwc_pcd_irq.c
  *
- * This source code is subject to the terms and conditions defined in the
- * file 'LICENSE' which is part of this source code package.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * USB low level irq routines
  */
 
 #include "usb_boot.h"
@@ -792,7 +791,7 @@ static void dwc_otg_pcd_handle_out_ep_intr(void)
 			if (doepint.b.ahberr) {
 				CLEAR_OUT_EP_INTR(epnum, ahberr);
 			}
-			/* Setup Phase Done (contorl EPs) */
+			/* Setup Phase Done (control EPs) */
 			if (doepint.b.setup) {
 #if (defined CONFIG_USB_DEVICE_V2)
 				handle_ep0();
@@ -1042,9 +1041,10 @@ static void dwc_otg_handle_usb_suspend_intr(void)
 	dwc_write_reg32 (DWC_REG_GINTSTS, gintsts.d32);
 }
 
+unsigned int _sofintr_not_occur;
 #if (defined CONFIG_USB_DEVICE_V2)
-extern unsigned int fb_sofintr;
-extern unsigned fb_curTime_sof;
+unsigned int fb_sofintr;
+unsigned fb_curTime_sof;
 #endif
 
 int f_dwc_pcd_irq(void)
@@ -1079,6 +1079,10 @@ int f_dwc_pcd_irq(void)
 	if (gintr_status.b.sofintr) {
 		fb_curTime_sof = get_timer(0);
 		fb_sofintr = 1;
+		if (_sofintr_not_occur) {
+			printf("sof\n");
+			_sofintr_not_occur = 0;
+		}
 	}
 #endif
 

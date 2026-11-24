@@ -98,6 +98,8 @@ typedef volatile unsigned char	vu_char;
 #define pr_fmt(fmt) fmt
 #endif
 
+#define DDR_SKIP_ZERO_ADDR_START_64KB_MAP	0x10000
+
 /*
  * Output a debug text when condition "cond" is met. The "cond" should be
  * computed by a preprocessor in the best case, allowing for the best
@@ -395,7 +397,10 @@ int	misc_init_r   (void);
 void	jumptable_init(void);
 
 /* common/kallsysm.c */
-const char *symbol_lookup(unsigned long addr, unsigned long *caddr);
+const char *symbol_lookup(unsigned long addr, unsigned long *caddr, unsigned long *naddr);
+
+/* arch/arm/lib/stacktrace_64.c */
+void stack_dump(void);
 
 /* api/api.c */
 void	api_init (void);
@@ -477,6 +482,7 @@ int	dcache_status (void);
 void	dcache_enable (void);
 void	dcache_disable(void);
 void	mmu_disable(void);
+void mmu_update_text_attr(void);
 #if defined(CONFIG_ARM)
 void	relocate_code(ulong);
 #else
@@ -778,7 +784,7 @@ int	vprintf(const char *fmt, va_list args);
 
 #ifdef CONFIG_SILENT_CONSOLE
 extern void flush_print_buf(void);
-extern void destory_print_buf(void);
+void destroy_print_buf(void);
 #endif
 
 /* stderr */
@@ -975,6 +981,10 @@ static inline phys_addr_t map_to_sysmem(const void *ptr)
 /* Pull in stuff for the build system */
 #ifdef DO_DEPS_ONLY
 # include <environment.h>
+#endif
+
+#ifdef CONFIG_AML_UASAN
+#include <amlogic/uasan.h>
 #endif
 
 #endif	/* __COMMON_H_ */

@@ -1,23 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * arch/arm/cpu/armv8/txl/hdmitx20/hdmitx_set.c
+ * arch/arm/cpu/armv8/axg/hdmitx20/hdmitx_set.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #include <common.h>
 #include <asm/io.h>
@@ -28,6 +15,7 @@
 #include "hdmitx_tvenc.h"
 #include "mach_reg.h"
 #include "hw_enc_clk_config.h"
+#include <linux/arm-smccc.h>
 
 struct hdmitx_dev hdmitx_device;
 
@@ -133,7 +121,7 @@ static void dump_regs(void)
 			reg_val = hdmitx_rd_reg(reg_adr);
 		}
 		if (reg_val) {
-			// excluse HDCP regisiters
+			// excluse HDCP registers
 			if ((reg_adr < HDMITX_DWC_A_HDCPCFG0) || (reg_adr > HDMITX_DWC_CEC_CTRL))
 				printk("DWC[0x%x]: 0x%x\n", reg_adr, reg_val);
 		}
@@ -405,7 +393,7 @@ void hdmi_tx_set(struct hdmitx_dev *hdev)
 #endif
 }
 
-int hdmi_outputmode_check(char *mode)
+int hdmi_outputmode_check(char *mode, unsigned int frac)
 {
 	int i, ret = 0xff;
 
@@ -415,10 +403,16 @@ int hdmi_outputmode_check(char *mode)
 			break;
 		}
 	}
-
 	if (ret) {
 		printf("hdmitx: outputmode[%s] is invalid\n", mode);
 		return ret;
+	}
+
+	if (frac) {
+		if (hdmitx_likely_frac_rate_mode(mode) == 0) {
+			printf("hdmitx: outputmode[%s] don't support frac\n", mode);
+			return 0xff;
+		}
 	}
 	if ((!strcmp(mode, "480i60hz")) || (!strcmp(mode, "576i50hz")))
 		ret = VIU_MUX_ENCI;
@@ -427,15 +421,11 @@ int hdmi_outputmode_check(char *mode)
 	return ret;
 }
 
-#define __asmeq(x, y)  ".ifnc " x "," y " ; .err ; .endif\n\t"
 static void hdcp14_init(void)
 {
-	register long x0 asm("x0") = 0x82000012;
-	asm volatile(
-		__asmeq("%0", "x0")
-		"smc #0\n"
-		: : "r"(x0)
-	);
+	struct arm_smccc_res res;
+
+	arm_smccc_smc(0x82000012, 0, 0, 0, 0, 0, 0, 0, &res);
 }
 
 #define NUM_INT_VSYNC   INT_VEC_VIU1_VSYNC
@@ -524,20 +514,10 @@ static void config_hdmi20_tx ( enum hdmi_vic vic, struct hdmi_format_para *para,
 	data32  = 0;
 	data32 |= (((output_color_format==HDMI_COLOR_FORMAT_422)? HDMI_COLOR_DEPTH_24B : color_depth)   << 4);  // [7:4] color_depth
 	data32 |= (0 << 0);
-	if ((data32 & 0xf0) == 0x40 )
+	/* HDMI1.4 CTS7-19 */
+	if ((data32 & 0xf0) == 0x40)
 		data32 &= ~(0xf << 4);
 	hdmitx_wr_reg(HDMITX_DWC_VP_PR_CD, data32);
-	if (output_color_format == HDMI_COLOR_FORMAT_422) {
-		switch (color_depth) {
-		case HDMI_COLOR_DEPTH_24B:
-			tmp = 4;
-			break;
-		default:
-			tmp = 0;
-			break;
-		}
-		hdmitx_set_reg_bits(HDMITX_DWC_VP_PR_CD, tmp, 4, 4);
-	}
 
 	/* Video Packet Stuffing */
 	data32  = 0;
@@ -645,7 +625,7 @@ static void config_hdmi20_tx ( enum hdmi_vic vic, struct hdmi_format_para *para,
 
 	/* Frame Composer configuration */
 
-	/* Video definitions, as per output video(for packet gen/schedulling) */
+	/* Video definitions, as per output video(for packet gen/scheduling) */
 
 	data32  = 0;
 	data32 |= (1 << 7);
@@ -872,7 +852,7 @@ static void config_hdmi20_tx ( enum hdmi_vic vic, struct hdmi_format_para *para,
 	hdmitx_wr_reg(HDMITX_DWC_FC_CTRLQHIGH,  15);
 	hdmitx_wr_reg(HDMITX_DWC_FC_CTRLQLOW, 3);
 
-	/* packet scheduller configuration for SPD, VSD, ISRC1/2, ACP. */
+	/* packet scheduler configuration for SPD, VSD, ISRC1/2, ACP. */
 	data32  = 0;
 	data32 |= (0 << 4);
 	data32 |= (0 << 3);
@@ -884,7 +864,7 @@ static void config_hdmi20_tx ( enum hdmi_vic vic, struct hdmi_format_para *para,
 	hdmitx_wr_reg(HDMITX_DWC_FC_DATAUTO2, 0);
 	hdmitx_wr_reg(HDMITX_DWC_FC_DATMAN, 0);
 
-	/* packet scheduller configuration for AVI, GCP, AUDI, ACR. */
+	/* packet scheduler configuration for AVI, GCP, AUDI, ACR. */
 	data32  = 0;
 	data32 |= (0 << 5);
 	data32 |= (0 << 4);

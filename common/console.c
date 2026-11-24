@@ -14,6 +14,7 @@
 #include <stdio_dev.h>
 #include <exports.h>
 #include <environment.h>
+#include <asm/arch/cpu_config.h>
 
 DECLARE_GLOBAL_DATA_PTR;
 
@@ -73,7 +74,10 @@ static int on_silent(const char *name, const char *value, enum env_op op,
 #endif
 
 	if (value != NULL)
-		gd->flags |= GD_FLG_SILENT;
+		if (!strcmp(value, "on"))
+			gd->flags |= GD_FLG_SILENT;
+		else
+			gd->flags &= ~GD_FLG_SILENT;
 	else
 		gd->flags &= ~GD_FLG_SILENT;
 
@@ -510,7 +514,7 @@ void flush_print_buf(void)
 	return;
 }
 
-void destory_print_buf(void)
+void destroy_print_buf(void)
 {
 	if (print_buf)
 		free(print_buf);
@@ -789,6 +793,10 @@ int console_init_m(void)
 		//gd->flags |= GD_FLG_SILENT;
 	}
 #endif
+
+	extern int get_bootloader_build_message(void);
+	get_bootloader_build_message();
+
 	return 0;
 }
 

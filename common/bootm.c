@@ -21,6 +21,10 @@
 #include <lzma/LzmaDec.h>
 #include <lzma/LzmaTools.h>
 #include <android_image.h>
+#ifdef CONFIG_MULTI_DTB
+#include <amlogic/aml_dt.h>
+#endif
+
 #if defined(CONFIG_CMD_USB)
 #include <usb.h>
 #endif
@@ -108,7 +112,6 @@ static int bootm_find_os(cmd_tbl_t *cmdtp, int flag, int argc,
 	const void *os_hdr;
 	bool ep_found = false;
 	int ret;
-
 	/* get kernel image header, start address and length */
 	os_hdr = boot_get_kernel(cmdtp, flag, argc, argv,
 			&images, &images.os.image_start, &images.os.image_len);
@@ -144,6 +147,42 @@ static int bootm_find_os(cmd_tbl_t *cmdtp, int flag, int argc,
 			return 1;
 		}
 
+		char *uname;
+		int confs_noffset;
+		int noffset;
+		const char *p;
+		/* Indent string is defined in header image.h */
+		p = IMAGE_INDENT_STRING;
+
+		/* Find configurations parent node offset */
+		confs_noffset = fdt_path_offset(os_hdr, FIT_CONFS_PATH);
+		if (confs_noffset < 0) {
+			debug("Can't get configurations parent node '%s' (%s)\n",
+					FIT_CONFS_PATH, fdt_strerror(confs_noffset));
+			return 1;
+		}
+
+		/* Process its subnodes, print out configurations details */
+		noffset = fdt_first_subnode(os_hdr, confs_noffset);
+		if (noffset >= 0) {
+			uname = (char *)fdt_getprop(os_hdr, noffset, "args", NULL);
+			if (uname) {
+				printf("%s  args:          %s\n", p, uname);
+				char *pbootargs = getenv("bootargs");
+				if (pbootargs) {
+					int nlen = strlen(pbootargs) + strlen(uname) + 1;
+					char *pnewbootargs = malloc(nlen);
+					if (pnewbootargs) {
+						memset((void *)pnewbootargs, 0, nlen);
+						sprintf(pnewbootargs,"%s %s\n",uname, pbootargs);
+						setenv("bootargs", pnewbootargs);
+						free(pnewbootargs);
+						pnewbootargs = NULL;
+					}
+				}
+			}
+		}
+
 		if (fit_image_get_comp(images.fit_hdr_os,
 				       images.fit_noffset_os,
 				       &images.os.comp)) {
@@ -168,6 +207,11 @@ static int bootm_find_os(cmd_tbl_t *cmdtp, int flag, int argc,
 
 		images.os.end = fit_get_end(images.fit_hdr_os);
 
+		if (images.os.arch == IH_ARCH_ARM) {
+			setenv("initrd_high", "0A000000");
+			setenv("fdt_high", "0A000000");
+		}
+
 		if (fit_image_get_load(images.fit_hdr_os, images.fit_noffset_os,
 				       &images.os.load)) {
 			puts("Can't get image load address!\n");
@@ -179,8 +223,8 @@ static int bootm_find_os(cmd_tbl_t *cmdtp, int flag, int argc,
 #ifdef CONFIG_ANDROID_BOOT_IMAGE
 	case IMAGE_FORMAT_ANDROID:
 		if (image_get_magic((image_header_t *)images.os.image_start) == IH_MAGIC) {
-			setenv("initrd_high", "0A000000");
-			setenv("fdt_high", "0A000000");
+			setenv("initrd_high", "0D000000");
+			setenv("fdt_high", "0D000000");
 			images.os.arch = ((image_header_t *)(images.os.image_start))->ih_arch;
 			images.os.image_start += sizeof(image_header_t);
 		}
@@ -193,8 +237,22 @@ static int bootm_find_os(cmd_tbl_t *cmdtp, int flag, int argc,
 
 		images.os.os = IH_OS_LINUX;
 
-		images.os.end = android_image_get_end(os_hdr);
-		images.os.load = android_image_get_kload(os_hdr);
+	   images.os.end = android_image_get_end(os_hdr);
+	   images.os.load = android_image_get_kload(os_hdr);
+
+		if (images.os.load == 0x10008000)
+			images.os.load = 0x1080000;
+		images.ep = images.os.load;
+		ep_found = true;
+		break;
+#endif
+#ifdef CONFIG_ZIRCON_BOOT_IMAGE
+	case IMAGE_FORMAT_ZIRCON:
+		images.os.type = IH_TYPE_KERNEL;
+		images.os.comp =  zircon_image_get_comp(os_hdr);
+		images.os.os = IH_OS_ZIRCON;
+		images.os.end = zircon_image_get_end(os_hdr);
+		images.os.load = zircon_image_get_kload(os_hdr);
 		if (images.os.load == 0x10008000)
 			images.os.load = 0x1080000;
 		images.ep = images.os.load;
@@ -276,7 +334,7 @@ static int read_fdto_partition(void)
 	int	ret = 0;
 	u64	tmp = 0;
 	void	*dtbo_mem_addr = NULL;
-	char	dtbo_partition[32];
+	char	dtbo_partition[32]={0};
 	char	*s1;
 	struct	dt_table_header hdr;
 
@@ -295,7 +353,7 @@ static int read_fdto_partition(void)
 	sprintf(cmd, "store size %s 0x%p", dtbo_partition, &tmp);
 	ret = run_command(cmd, 0);
 	if (ret != 0) {
-		printf("No dtbo patitions found\n");
+		printf("No dtbo partitions found\n");
 		return ret;
 	} else {
 		/*
@@ -335,9 +393,14 @@ static int read_fdto_partition(void)
 				"setenv dtbo_mem_addr 0x%p",
 				dtbo_mem_addr);
 				run_command(cmd, 0);
+				//free(dtbo_mem_addr);
 			}
 		}
 	}
+	/*
+	 * malloc dtbo_mem_addr for ENV, need ignore.
+	 */
+	/* coverity[leaked_storage:SUPPRESS] */
 	return 0;
 }
 #endif
@@ -347,14 +410,14 @@ static int get_fdto_totalsize(u32 *tz)
 {
 	TE(__func__);
 
-	unsigned long long dtbo_mem_addr = NULL;
+	unsigned long long dtbo_mem_addr = 0;
 	int ret;
 
 	ret = read_fdto_partition();
 	if (ret != 0)
 		return ret;
 
-	dtbo_mem_addr = simple_strtoul(getenv("dtbo_mem_addr"), NULL, 16);
+	dtbo_mem_addr = getenv_hex("dtbo_mem_addr", 0);
 	*tz = android_dt_get_totalsize(dtbo_mem_addr);
 
 	TE(__func__);
@@ -366,7 +429,7 @@ static int get_fdto_totalsize(u32 *tz)
 #ifdef CONFIG_OF_LIBFDT_OVERLAY
 static int do_fdt_overlay(void)
 {
-	unsigned long long dtbo_mem_addr = NULL;
+	unsigned long long dtbo_mem_addr = 0;
 	int                dtbo_num = 0;
 	int                i;
 	char               cmd[128];
@@ -378,8 +441,7 @@ static int do_fdt_overlay(void)
 		printf("No valid dtbo image found\n");
 		return -1;
 	}
-
-	dtbo_mem_addr = simple_strtoul(getenv("dtbo_mem_addr"), NULL, 16);
+	dtbo_mem_addr = getenv_hex("dtbo_mem_addr", 0);
 	if (!android_dt_check_header(dtbo_mem_addr)) {
 		printf("Error: DTBO image header is incorrect\n");
 		return -1;
@@ -411,8 +473,7 @@ static int do_fdt_overlay(void)
 			sprintf(cmd, "dtimg start 0x%llx %d dtbo_start",
 				dtbo_mem_addr, i);
 			run_command(cmd, 0);
-			dtbo_start = simple_strtoul(
-					getenv("dtbo_start"), NULL, 16);
+			dtbo_start = getenv_hex("dtbo_start", 0);
 
 			sprintf(cmd, "fdt apply 0x%llx", dtbo_start);
 			run_command(cmd, 0);
@@ -424,67 +485,84 @@ static int do_fdt_overlay(void)
 }
 #endif
 
+#ifdef CONFIG_MULTI_DTB
+/*for avoid coverity error*/
+static char *get_multi_dt_entry_avoid(char *ft_addr)
+{
+	unsigned long ftaddr;
+	char *p_ftaddr;
+
+	ftaddr = (unsigned long)images.ft_addr;
+	p_ftaddr = (char*)get_multi_dt_entry(ftaddr);
+	return p_ftaddr;
+}
+#endif
+
 #if defined(CONFIG_OF_LIBFDT)
 static int bootm_find_fdt(int flag, int argc, char * const argv[])
 {
 	TE(__func__);
 
 	int ret;
-	#ifdef CONFIG_OF_LIBFDT_OVERLAY
-	struct fdt_header *fdth = NULL;
+#ifdef CONFIG_OF_LIBFDT_OVERLAY
 	u32		  fdto_totalsize = 0;
-	#endif
-
-	/* find flattened device tree */
-	#ifdef CONFIG_DTB_MEM_ADDR
+#endif
+	int fit_img = 0;
+#ifdef CONFIG_DTB_MEM_ADDR
 	unsigned long long dtb_mem_addr =  -1;
-	char *ft_addr_bak;
-	ulong ft_len_bak;
+	char *ft_addr_bak = NULL;
+	ulong ft_len_bak = 0;
+#endif
 
-	//try to do store dtb decrypt ${dtb_mem_addr}
-	//because if load dtb.img from cache/udisk maybe encrypted.
-	run_command("store dtb decrypt ${dtb_mem_addr}", 0);
+#ifdef CONFIG_FIT
+	/* fit image header is set when get kernel */
+	fit_img = images.fit_hdr_os ? 1 : 0;
+#endif
 
-	if (getenv("dtb_mem_addr"))
-		dtb_mem_addr = simple_strtoul(getenv("dtb_mem_addr"), NULL, 16);
-	else
-		dtb_mem_addr = CONFIG_DTB_MEM_ADDR;
+	/* if fit image, we should use dtb in fit package */
+	if (!fit_img) {
+		/* find flattened device tree */
+	#ifdef CONFIG_DTB_MEM_ADDR
+		//try to do store dtb decrypt ${dtb_mem_addr}
+		//because if load dtb.img from cache/udisk maybe encrypted.
+		run_command("store dtb decrypt ${dtb_mem_addr}", 0);
+		if (getenv("dtb_mem_addr"))
+			dtb_mem_addr = getenv_hex("dtb_mem_addr", 0);
+		else
+			dtb_mem_addr = CONFIG_DTB_MEM_ADDR;
 
-	ft_addr_bak = (char *)images.ft_addr;
-	ft_len_bak = images.ft_len;
-	images.ft_addr = (char *)map_sysmem(dtb_mem_addr, 0);
+		ft_addr_bak = (char *)images.ft_addr;
+		ft_len_bak = images.ft_len;
+		images.ft_addr = (char *)map_sysmem(dtb_mem_addr, 0);
 	#ifdef CONFIG_OF_LIBFDT_OVERLAY
-	fdth = (struct fdt_header *)(images.ft_addr);
-	if (get_fdto_totalsize(&fdto_totalsize) == 0)
-		fdth->totalsize = cpu_to_fdt32(fdt_get_header(dtb_mem_addr,
-					       totalsize) + fdto_totalsize);
+		if (get_fdto_totalsize(&fdto_totalsize) == 0)
+			fdt_set_totalsize(images.ft_addr, fdt_get_header(images.ft_addr,
+					  totalsize) + fdto_totalsize);
 	#endif
-	images.ft_len = fdt_get_header(dtb_mem_addr, totalsize);
+		images.ft_len = fdt_get_header(dtb_mem_addr, totalsize);
 	#endif
-	printf("load dtb from 0x%lx ......\n", (unsigned long)(images.ft_addr));
+		printf("load dtb from 0x%lx ......\n", (unsigned long)(images.ft_addr));
 	#ifdef CONFIG_MULTI_DTB
-	extern unsigned long get_multi_dt_entry(unsigned long fdt_addr);
-	/* update dtb address, compatible with single dtb and multi dtbs */
-	images.ft_addr = (char*)get_multi_dt_entry((unsigned long)images.ft_addr);
+		images.ft_addr = get_multi_dt_entry_avoid(images.ft_addr);
 	#endif
+	}
 	ret = boot_get_fdt(flag, argc, argv, IH_ARCH_DEFAULT, &images,
 			   &images.ft_addr, &images.ft_len);
-	#ifdef CONFIG_DTB_MEM_ADDR
+#ifdef CONFIG_DTB_MEM_ADDR
 	if (ret) {
 		images.ft_addr = ft_addr_bak;
 		images.ft_len = ft_len_bak;
 
-		printf("load dtb from 0x%lx ......\n",
+		printf("reload dtb from 0x%lx ......\n",
 			(unsigned long)(images.ft_addr));
-		#ifdef CONFIG_MULTI_DTB
-		extern unsigned long get_multi_dt_entry(unsigned long fdt_addr);
+	#ifdef CONFIG_MULTI_DTB
 		/* update dtb address, compatible with single dtb and multi dtbs */
 		images.ft_addr = (char*)get_multi_dt_entry((unsigned long)images.ft_addr);
-		#endif
+	#endif
 		ret = boot_get_fdt(flag, argc, argv, IH_ARCH_DEFAULT, &images,
 			   &images.ft_addr, &images.ft_len);
 	}
-	#endif
+#endif
 	if (ret) {
 		puts("Could not find a valid device tree\n");
 		return 1;
@@ -492,10 +570,9 @@ static int bootm_find_fdt(int flag, int argc, char * const argv[])
 
 	set_working_fdt_addr(images.ft_addr);
 
-	#ifdef CONFIG_OF_LIBFDT_OVERLAY
+#ifdef CONFIG_OF_LIBFDT_OVERLAY
 	do_fdt_overlay();
-	#endif
-
+#endif
 	TE(__func__);
 
 	return 0;
@@ -546,6 +623,12 @@ static int decomp_image(int comp, ulong load, ulong image_start, int type,
 {
 	const char *type_name = genimg_get_type_name(type);
 	__attribute__((unused)) uint unc_len = CONFIG_SYS_BOOTM_LEN;
+
+#ifdef CONFIG_SILENT_CONSOLE
+	/* disable silent */
+	gd->flags &= ~GD_FLG_SILENT;
+#endif
+
 	*load_end = load;
 	switch (comp) {
 	case IH_COMP_NONE:
@@ -646,6 +729,10 @@ static int bootm_load_os(bootm_headers_t *images, unsigned long *load_end,
 	ulong load = os.load;
 	ulong blob_start = os.start;
 	ulong blob_end = os.end;
+#if defined(CONFIG_FIT)
+	if (os.arch == IH_ARCH_ARM && (images->fit_uname_cfg != NULL))
+		os.image_start += 0x40;
+#endif
 	ulong image_start = os.image_start;
 	ulong image_len = os.image_len;
 	bool no_overlap;
@@ -655,12 +742,18 @@ static int bootm_load_os(bootm_headers_t *images, unsigned long *load_end,
 	load_buf = map_sysmem(load, 0);
 
 	image_buf = map_sysmem(os.image_start, image_len);
+
 	err = decomp_image(os.comp, load, os.image_start, os.type, load_buf,
 			   image_buf, image_len, load_end);
 	if (err) {
 		bootstage_error(BOOTSTAGE_ID_DECOMP_IMAGE);
 		return err;
 	}
+
+	extern uint32_t get_rsv_mem_size(void);
+	if (*load_end >= IOTRACE_LOAD_ADDR && load < get_rsv_mem_size())
+		printf("[Warning] kernel overlap iotrace, please reset decompress addr\n");
+
 	flush_cache(load, (*load_end - load) * sizeof(ulong));
 
 	printf("   kernel loaded at 0x%08lx, end = 0x%08lx\n", load, *load_end);
@@ -673,6 +766,10 @@ static int bootm_load_os(bootm_headers_t *images, unsigned long *load_end,
 		      blob_start, blob_end);
 		debug("images.os.load = 0x%lx, load_end = 0x%lx\n", load,
 		      *load_end);
+		if (os.os == IH_OS_ZIRCON) {
+			/* no further checking is necessary */
+			return 0;
+		}
 #ifndef CONFIG_ANDROID_BOOT_IMAGE
 		/* Check what type of image this is. */
 		if (images->legacy_hdr_valid) {
@@ -887,7 +984,7 @@ int do_bootm_states(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[],
 
 	/* Check reserved memory region */
 #ifdef CONFIG_CMD_RSVMEM
-	if (images->os.type != IH_TYPE_STANDALONE) {
+	if (images->os.type != IH_TYPE_STANDALONE && images->os.os != IH_OS_ZIRCON) {
 		ret = run_command("rsvmem check", 0);
 		if (ret) {
 			puts("rsvmem check failed\n");
@@ -897,7 +994,7 @@ int do_bootm_states(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[],
 #endif
 
 #if defined(CONFIG_OF_LIBFDT) && defined(CONFIG_LMB)
-	if (!ret && (states & BOOTM_STATE_FDT)) {
+	if (images->os.os != IH_OS_ZIRCON && !ret && (states & BOOTM_STATE_FDT)) {
 		boot_fdt_add_mem_rsv_regions(&images->lmb, images->ft_addr);
 		ret = boot_relocate_fdt(&images->lmb, &images->ft_addr,
 					&images->ft_len);
@@ -921,12 +1018,21 @@ int do_bootm_states(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[],
 	}
 
 	/* Call various other states that are not generally used */
-	if (!ret && (states & BOOTM_STATE_OS_CMDLINE))
+	if (!ret && (states & BOOTM_STATE_OS_CMDLINE)) {
+		if (boot_fn) {
 		ret = boot_fn(BOOTM_STATE_OS_CMDLINE, argc, argv, images);
-	if (!ret && (states & BOOTM_STATE_OS_BD_T))
+		}
+	}
+	if (!ret && (states & BOOTM_STATE_OS_BD_T)) {
+		if (boot_fn) {
 		ret = boot_fn(BOOTM_STATE_OS_BD_T, argc, argv, images);
-	if (!ret && (states & BOOTM_STATE_OS_PREP))
+		}
+	}
+	if (!ret && (states & BOOTM_STATE_OS_PREP)) {
+		if (boot_fn) {
 		ret = boot_fn(BOOTM_STATE_OS_PREP, argc, argv, images);
+		}
+	}
 
 #ifdef CONFIG_TRACE
 	/* Pretend to run the OS, then run a user command */
@@ -1037,11 +1143,13 @@ static const void *boot_get_kernel(cmd_tbl_t *cmdtp, int flag, int argc,
 	image_header_t	*hdr;
 #endif
 	ulong		img_addr;
-	const void *buf;
+	const void      *buf;
 	const char	*fit_uname_config = NULL;
 	const char	*fit_uname_kernel = NULL;
-
 	char *avb_s;
+#ifdef CONFIG_AML_ANTIROLLBACK
+	boot_img_hdr_t **tmp_img_hdr = NULL;
+#endif
 	avb_s = getenv("avb2");
 	if (avb_s == NULL) {
 		run_command("get_avb_mode;", 0);
@@ -1050,7 +1158,7 @@ static const void *boot_get_kernel(cmd_tbl_t *cmdtp, int flag, int argc,
 	printf("avb2: %s\n", avb_s);
 	if (strcmp(avb_s, "1") != 0) {
 #ifdef CONFIG_AML_ANTIROLLBACK
-		struct andr_img_hdr **tmp_img_hdr = (struct andr_img_hdr **)&buf;
+		tmp_img_hdr = (boot_img_hdr_t **)&buf;
 #endif
 	}
 
@@ -1134,23 +1242,33 @@ static const void *boot_get_kernel(cmd_tbl_t *cmdtp, int flag, int argc,
 #ifdef CONFIG_ANDROID_BOOT_IMAGE
 	case IMAGE_FORMAT_ANDROID:
 		printf("## Booting Android Image at 0x%08lx ...\n", img_addr);
+
 		if (!android_image_need_move(&img_addr, buf))
 			buf = map_sysmem(img_addr, 0);
 		else
 			return NULL;
+
 		if (android_image_get_kernel(buf, images->verify,
-					     os_data, os_len))
+			os_data, os_len))
 			return NULL;
 
 		if (strcmp(avb_s, "1") != 0) {
 #ifdef CONFIG_AML_ANTIROLLBACK
-			if (!check_antirollback((*tmp_img_hdr)->kernel_version)) {
+			if (!check_antirollback((*tmp_img_hdr)->os_version)) {
 				*os_len = 0;
 				return NULL;
 			}
 #endif
 		}
-
+		break;
+#endif
+#ifdef CONFIG_ZIRCON_BOOT_IMAGE
+	case IMAGE_FORMAT_ZIRCON:
+		printf("## Booting Zircon Image at 0x%08lx ...\n", img_addr);
+		buf = map_sysmem(img_addr, 0);
+		if (zircon_image_get_kernel(buf, images->verify,
+					     os_data, os_len))
+			return NULL;
 		break;
 #endif
 	default:
@@ -1171,7 +1289,8 @@ void memmove_wd(void *to, void *from, size_t len, ulong chunksz)
 	memmove(to, from, len);
 }
 
-static int bootm_host_load_image(const void *fit, int req_image_type)
+static int bootm_host_load_image(const void *fit, int req_image_type,
+				 int cfg_noffset)
 {
 	const char *fit_uname_config = NULL;
 	ulong data, len;
@@ -1183,6 +1302,7 @@ static int bootm_host_load_image(const void *fit, int req_image_type)
 	void *load_buf;
 	int ret;
 
+	fit_uname_config = fdt_get_name(fit, cfg_noffset, NULL);
 	memset(&images, '\0', sizeof(images));
 	images.verify = 1;
 	noffset = fit_image_load(&images, (ulong)fit,
@@ -1225,7 +1345,7 @@ int bootm_host_load_images(const void *fit, int cfg_noffset)
 	for (i = 0; i < ARRAY_SIZE(image_types); i++) {
 		int ret;
 
-		ret = bootm_host_load_image(fit, image_types[i]);
+		ret = bootm_host_load_image(fit, image_types[i], cfg_noffset);
 		if (!err && ret && ret != -ENOENT)
 			err = ret;
 	}

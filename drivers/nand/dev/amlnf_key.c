@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * drivers/nand/dev/amlnf_key.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include "../include/phynand.h"
 
@@ -25,22 +13,21 @@ static struct amlnand_chip *aml_chip_key = NULL;
 static struct amlnand_chip *aml_ddr_para = NULL;
 
 /*
- * This funcion reads the u-boot keys.
+ * This function reads the u-boot keys.
  */
-int amlnf_key_read(u8 * buf, int len, uint32_t *actual_lenth)
+int amlnf_key_read(u8 *buf, int len, uint32_t *actual_length)
 {
 	struct amlnand_chip * aml_chip = aml_chip_key;
 	struct nand_menson_key *key_ptr = NULL;
-	u32 keysize = aml_chip->keysize;
+	u32 keysize;
 	int error = 0;
-
-	*actual_lenth = keysize;
 
 	if (aml_chip == NULL) {
 		printk("%s(): amlnf key not ready yet!", __func__);
 		return -EFAULT;
 	}
-
+	keysize = aml_chip->keysize;
+	*actual_length = keysize;
 	if (len > keysize) {
 		/*
 		No return here! keep consistent, should memset zero
@@ -51,7 +38,7 @@ int amlnf_key_read(u8 * buf, int len, uint32_t *actual_lenth)
 		//return -EFAULT;
 	}
 
-	key_ptr = kzalloc(aml_chip->keysize + sizeof(u32), GFP_KERNEL);
+	key_ptr = malloc(aml_chip->keysize + sizeof(u32));
 	if (key_ptr == NULL)
 		return -ENOMEM;
 
@@ -69,18 +56,18 @@ int amlnf_key_read(u8 * buf, int len, uint32_t *actual_lenth)
 	memcpy(buf, key_ptr->data, keysize);
 
 exit:
-	kfree(key_ptr);
+	free(key_ptr);
 	return 0;
 }
 
 /*
- * This funcion write the keys.
+ * This function write the keys.
  */
-int amlnf_key_write(u8 *buf, int len, uint32_t *actual_lenth)
+int amlnf_key_write(u8 *buf, int len, uint32_t *actual_length)
 {
 	struct amlnand_chip * aml_chip = aml_chip_key;
 	struct nand_menson_key *key_ptr = NULL;
-	u32 keysize = aml_chip->keysize;
+	u32 keysize;
 	int error = 0;
 	struct nand_flash *flash = &aml_chip_key->flash;
 
@@ -88,7 +75,7 @@ int amlnf_key_write(u8 *buf, int len, uint32_t *actual_lenth)
 		printk("%s(): amlnf key not ready yet!", __func__);
 		return -EFAULT;
 	}
-
+	keysize = aml_chip->keysize;
 	if (len > keysize) {
 		/*
 		No return here! keep consistent, should memset zero
@@ -99,7 +86,7 @@ int amlnf_key_write(u8 *buf, int len, uint32_t *actual_lenth)
 		//return -EFAULT;
 	}
 
-	key_ptr = kzalloc(aml_chip->keysize + flash->pagesize, GFP_KERNEL);
+	key_ptr = malloc(aml_chip->keysize + flash->pagesize);
 	if (key_ptr == NULL)
 		return -ENOMEM;
 
@@ -116,7 +103,7 @@ int amlnf_key_write(u8 *buf, int len, uint32_t *actual_lenth)
 		goto exit;
 	}
 exit:
-	kfree(key_ptr);
+	free(key_ptr);
 	return error;
 }
 
@@ -174,14 +161,14 @@ int amlnf_ddr_parameter_read(u8 * buf, int len)
 {
 	struct amlnand_chip * aml_chip = aml_ddr_para;
 	u8 *ddr_ptr = NULL;
-	int ddrsize = (int)aml_chip->ddrsize;
+	int ddrsize;
 	int error = 0;
 
 	if (aml_chip == NULL) {
 		printk("%s(): amlnf ddr parameter not ready yet!", __func__);
 		return -EFAULT;
 	}
-
+	ddrsize = (int)aml_chip->ddrsize;
 	if (len > ddrsize) {
 		/*
 		No return here! keep consistent, should memset zero
@@ -192,7 +179,7 @@ int amlnf_ddr_parameter_read(u8 * buf, int len)
 		//return -EFAULT;
 	}
 
-	ddr_ptr = kzalloc(aml_chip->ddrsize, GFP_KERNEL);
+	ddr_ptr = malloc(aml_chip->ddrsize);
 	if (ddr_ptr == NULL)
 		return -ENOMEM;
 
@@ -210,7 +197,7 @@ int amlnf_ddr_parameter_read(u8 * buf, int len)
 	ddrsize = min_t(int, len, ddrsize);
 	memcpy(buf, ddr_ptr, ddrsize);
 exit:
-	kfree(ddr_ptr);
+	free(ddr_ptr);
 	return 0;
 }
 
@@ -219,14 +206,14 @@ int amlnf_ddr_parameter_write(u8 *buf, int len)
 {
 	struct amlnand_chip * aml_chip = aml_ddr_para;
 	u8 *ddr_ptr = NULL;
-	int ddrsize = (int)aml_chip->ddrsize;
+	int ddrsize;
 	int error = 0;
 
 	if (aml_chip == NULL) {
 		printk("%s(): amlnf ddr parameter not ready yet!", __func__);
 		return -EFAULT;
 	}
-
+	ddrsize = (int)aml_chip->ddrsize;
 	if (len > ddrsize) {
 		/*
 		No return here! keep consistent, should memset zero
@@ -237,7 +224,7 @@ int amlnf_ddr_parameter_write(u8 *buf, int len)
 		//return -EFAULT;
 	}
 
-	ddr_ptr = kzalloc(ddrsize, GFP_KERNEL);
+	ddr_ptr = malloc(ddrsize);
 	if (ddr_ptr == NULL)
 		return -ENOMEM;
 
@@ -255,7 +242,7 @@ int amlnf_ddr_parameter_write(u8 *buf, int len)
 		goto exit;
 	}
 exit:
-	kfree(ddr_ptr);
+	free(ddr_ptr);
 	return error;
 }
 

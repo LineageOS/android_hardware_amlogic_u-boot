@@ -1,26 +1,15 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * drivers/usb/gadget/v2_burning/v2_common/optimus_progress.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include "../v2_burning_i.h"
+#include <emmc_partitions.h>
 
-#define OPTIMUS_PROMPT_SIZE_MIN     (4U<<20)//mininal size to prompt burning progress step
+#define OPTIMUS_PROMPT_SIZE_MIN     (4U << 20)//minimal size to prompt burning progress step
 
 struct ProgressInfo{
     u32     itemSzLow;
@@ -92,7 +81,7 @@ int optimus_update_progress(const unsigned thisBurnSz)
     return 0;
 }
 
-//outStr will be null-terminater after format
+//outStr will be null-terminated after format
 int optimus_hex_data_2_ascii_str(const unsigned char* hexData, const unsigned nBytes, char* outStr, const unsigned strSz)
 {
     int i = 1;
@@ -101,11 +90,11 @@ int optimus_hex_data_2_ascii_str(const unsigned char* hexData, const unsigned nB
         return __LINE__;
     }
 
-    sprintf(outStr, "%02x", hexData[0]);
-    for (; i < nBytes; ++i)
+    for (i = 0; i < nBytes; ++i)
     {
-        sprintf(outStr, "%s%02x", outStr, hexData[i]);
+        sprintf(outStr + 2 * i, "%02x", hexData[i]);
     }
+    outStr[2*i] = '\0';
 
     return 0;
 }
@@ -148,4 +137,113 @@ unsigned add_sum(const void* pBuf, const unsigned size)
 
     return sum;
 }
+
+#ifndef SCPI_CMD_USB_BOOT
+#include <asm/arch/bl31_apis.h>
+#include <asm/cpu_id.h>
+
+#define SCPI_CMD_USB_BOOT 		0xB0	//skip to wait pc with timeout
+#define SCPI_CMD_USB_UNBOOT 	0xB1	//skip to wait pc forever
+#define SCPI_CMD_SDCARD_BOOT 	0xB2
+#define SCPI_CMD_CLEAR_BOOT 	0xB3
+static void _erase_bootloader(uint64_t arg0)
+{
+    if (SCPI_CMD_CLEAR_BOOT == arg0) return;//dummy as not supported
+#ifdef FORCE_USB_BOOT
+	set_usb_boot_function(FORCE_USB_BOOT);
+#else
+    store_erase_ops((u8*)"boot", 0, 0, 0);
+#endif//#ifdef FORCE_USB_BOOT
+}
+extern void set_boot_first_timeout(uint64_t arg0) __attribute__((weak, alias("_erase_bootloader")));
+
+#endif//#ifndef SCPI_CMD_USB_BOOT
+//I assume that store_inited yet when "bootloader_is_old"!!!!
+int optimus_erase_bootloader(const char* extBootDev)
+{
+    if (!strcmp("usb", extBootDev))
+    {
+        set_boot_first_timeout(SCPI_CMD_USB_UNBOOT);
+        return 0;
+    }
+
+    if (!strcmp("sdc", extBootDev))
+    {
+#ifdef MESON_CPU_MAJOR_ID_C1
+        cpu_id_t cpuid = get_cpu_id();
+        if (MESON_CPU_MAJOR_ID_C1 == cpuid.family_id && MESON_CPU_CHIP_REVISION_A == cpuid.chip_rev)
+            _erase_bootloader(SCPI_CMD_SDCARD_BOOT);
+        else
+#endif//#ifdef MESON_CPU_MAJOR_ID_C1
+            set_boot_first_timeout(SCPI_CMD_SDCARD_BOOT);
+        return 0;
+    }
+
+    return 0;
+}
+
+void optimus_clear_ovd_register(void)
+{
+    set_boot_first_timeout(SCPI_CMD_CLEAR_BOOT);
+}
+
+extern unsigned int get_part_tbl_from_ept(int num, char *name);
+#ifdef CONFIG_AML_SD_EMMC
+int _usb_burn_erase_mmc(int argc, char * const protect_parts[])
+{
+	int num = 0;
+	const int protect_key = 1;
+	int ret = 0;
+	unsigned int mask_flags;
+	char name[MAX_PART_NAME_LEN];
+	struct mmc *mmc;
+	const unsigned int protect_mask = MMC_PARTITION_PROTECT_MASK;
+	const int dev = EMMC_DTB_DEV;//CONFIG_SYS_MMC_BOOT_DEV;
+	const int CMD_BUF_SZ = 128;
+	char cmd_buf[CMD_BUF_SZ];
+	/*protect_key = emmckey_is_protected(mmc);*/
+
+	mmc = find_mmc_device(dev);
+	if (!mmc)
+		return 1;
+	mmc_init(mmc);
+
+	while (get_part_tbl_from_ept(num, name) != -1) {
+		mask_flags = get_part_tbl_from_ept(num, name);
+		if ((mask_flags & protect_mask) && protect_key) {
+			printf("%-10s partition is protected\n", name);
+		} else if (protect_key && !strcmp(name, MMC_RESERVED_NAME)) {
+			printf("%-10s partition is protected\n", name);
+		} else if (!strcmp(name, MMC_BOOT_NAME)) {
+			printf("%-10s partition is protected\n", name);
+		} else {
+			int i = 0;
+			int need_protect = 0;
+
+			for (; i < argc && !need_protect; ++i)
+				need_protect = !strcmp(protect_parts[i], name);
+			if (!need_protect) {
+				printf("%-10s partition is erased: ", name);
+				/*ret |= _amlmmc_erase_single_part(dev, mmc, name);*/
+				snprintf(cmd_buf, CMD_BUF_SZ, "store erase partition %s", name);
+				ret = run_command(cmd_buf, 0);
+				if (ret) {
+					DWN_MSG("Fail in %s\n", cmd_buf);
+					break;
+				}
+			} else {
+				printf("%-10s partition is Keeped\n", name);
+			}
+		}
+		num++;
+	}
+
+	return ret;
+}
+#else
+int _usb_burn_erase_mmc(int argc, char * const protect_parts[])
+{
+	return 1;
+}
+#endif//#ifdef CONFIG_AML_SD_EMMC
 

@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * board/amlogic/gxl_p271_v1/firmware/scp_task/pwr_ctrl.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 /*p200/201	GPIOAO_2  powr on	:0, power_off	:1*/
 
@@ -153,6 +141,7 @@ void get_wakeup_source(void *response, unsigned int suspend_from)
 	struct wakeup_info *p = (struct wakeup_info *)response;
 	unsigned val;
 	struct wakeup_gpio_info *gpio;
+	unsigned i = 0;
 
 	p->status = RESPONSE_OK;
 	val = (POWER_KEY_WAKEUP_SRC | AUTO_WAKEUP_SRC | REMOTE_WAKEUP_SRC |
@@ -160,7 +149,7 @@ void get_wakeup_source(void *response, unsigned int suspend_from)
 	p->sources = val;
 
 	/* Power Key: AO_GPIO[3]*/
-	gpio = &(p->gpio_info[0]);
+	gpio = &p->gpio_info[i];
 	gpio->wakeup_id = POWER_KEY_WAKEUP_SRC;
 	gpio->gpio_in_idx = GPIOAO_2;
 	gpio->gpio_in_ao = 1;
@@ -168,9 +157,9 @@ void get_wakeup_source(void *response, unsigned int suspend_from)
 	gpio->gpio_out_ao = -1;
 	gpio->irq = IRQ_AO_GPIO0_NUM;
 	gpio->trig_type = GPIO_IRQ_FALLING_EDGE;
-	p->gpio_info_count++;
+	p->gpio_info_count = i++;
 
-	gpio = &(p->gpio_info[1]);
+	gpio = &p->gpio_info[i];
 	gpio->wakeup_id = BT_WAKEUP_SRC;
 	gpio->gpio_in_idx = GPIOX_18;
 	gpio->gpio_in_ao = 0;
@@ -178,7 +167,7 @@ void get_wakeup_source(void *response, unsigned int suspend_from)
 	gpio->gpio_out_ao = -1;
 	gpio->irq = IRQ_GPIO0_NUM;
 	gpio->trig_type	= GPIO_IRQ_FALLING_EDGE;
-	p->gpio_info_count++;
+	p->gpio_info_count = i++;
 }
 void wakeup_timer_setup(void)
 {
@@ -212,9 +201,12 @@ static unsigned int detect_key(unsigned int suspend_from)
 		wakeup_timer_setup();
 
 	init_remote();
+#ifndef CONFIG_CEC_WAKEUP
+	hdmi_cec_func_config = 0;
+#endif
+	remote_cec_hw_reset();
 #ifdef CONFIG_CEC_WAKEUP
 	if (hdmi_cec_func_config & 0x1) {
-		remote_cec_hw_reset();
 		cec_node_init();
 	}
 #endif

@@ -30,6 +30,9 @@
 #include <asm/arch/secure_apb.h>
 
 #include <amlogic/aml_efuse.h>
+#include <amlogic/image_check.h>
+#include <amlogic/aml_rollback.h>
+#include <partition_table.h>
 
 DECLARE_GLOBAL_DATA_PTR;
 
@@ -107,6 +110,12 @@ static void defendkey_process(void)
 	if (!bootargs)
 		return;
 
+#ifdef CONFIG_AML_PRODUCT_MODE
+	run_command("setenv bootconfig ${bootconfig} androidboot.production_mode=1", 0);
+#else
+	run_command("setenv bootconfig ${bootconfig} androidboot.production_mode=0", 0);
+#endif//#ifdef CONFIG_AML_PRODUCT_MODE
+
 	if (!strstr(bootargs,"defendkey"))
 	{
 		char *reboot_mode_s = NULL;
@@ -130,6 +139,44 @@ static void defendkey_process(void)
 
 int do_bootm(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 {
+	/* add reboot_mode in bootargs for kernel command line */
+	char *pbootargs = getenv("bootargs");
+	char *preboot_mode = getenv("reboot_mode");
+
+	char *recoverystr = "factory_reset";
+	char *precovery_mode = getenv("recovery_mode");
+	char *upgrade_step_s = getenv("upgrade_step");
+
+	//if recovery mode need set reboot_mode factory_reset
+	//for drm driver init recovery by reboot_mode
+	if (precovery_mode && !strcmp(precovery_mode, "true")) {
+		preboot_mode = recoverystr;
+	} else if (upgrade_step_s && !strcmp(upgrade_step_s, "3")) {
+		preboot_mode = recoverystr;
+	}
+
+	if (pbootargs && preboot_mode )
+	{
+		int nlen = strlen(pbootargs) + strlen(preboot_mode) + 64;
+		char *pnewbootargs = malloc(nlen);
+		if (pnewbootargs)
+		{
+			memset((void *)pnewbootargs,0,nlen);
+			sprintf(pnewbootargs,"%s reboot_mode=%s\n",pbootargs,preboot_mode);
+			setenv("bootargs",pnewbootargs);
+			free(pnewbootargs);
+			pnewbootargs = NULL;
+		}
+		else
+		{
+			puts("Error: malloc in pnewbootargs failed!\n");
+		}
+	}
+	else
+	{
+		puts("Error: add reboot_mode in bootargs failed!\n");
+	}
+
 	int nRet;
 	char *avb_s;
 	char argv0_new[12] = {0};
@@ -189,49 +236,55 @@ int do_bootm(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 #endif /*CONFIG_SKIP_KERNEL_DTB_SECBOOT_CHECK*/
 #endif /* ! CONFIG_SKIP_KERNEL_DTB_VERIFY */
 
+	run_command("get_avb_mode;", 0);
 	avb_s = getenv("avb2");
-	if (avb_s == NULL) {
-		run_command("get_avb_mode;", 0);
-		avb_s = getenv("avb2");
-	}
 	printf("avb2: %s\n", avb_s);
 	if (strcmp(avb_s, "1") == 0) {
-		AvbSlotVerifyData* out_data;
+		AvbSlotVerifyData *out_data = NULL;
 		char *bootargs = NULL;
 		char *newbootargs = NULL;
 		const char *bootstate_o = "androidboot.verifiedbootstate=orange";
 		const char *bootstate_g = "androidboot.verifiedbootstate=green";
 		const char *bootstate = NULL;
-		nRet = avb_verify(&out_data);
-		printf("avb verification: locked = %d, result = %d\n", !is_device_unlocked(), nRet);
+		uint8_t vbmeta_digest[AVB_SHA256_DIGEST_SIZE];
+
 		if (is_device_unlocked()) {
-			if(nRet != AVB_SLOT_VERIFY_RESULT_OK &&
-					nRet != AVB_SLOT_VERIFY_RESULT_ERROR_VERIFICATION &&
-					nRet != AVB_SLOT_VERIFY_RESULT_ERROR_ROLLBACK_INDEX &&
-					nRet != AVB_SLOT_VERIFY_RESULT_ERROR_PUBLIC_KEY_REJECTED) {
-				avb_slot_verify_data_free(out_data);
-				return nRet;
-			}
+			printf("unlock state, ignore the avb check\n");
+			avb_verify(&out_data);
+			run_command("setenv bootconfig ${bootconfig} "\
+			"androidboot.verifiedbootstate=orange", 0);
 		} else {
+			nRet = avb_verify(&out_data);
+			printf("avb verification: locked = %d, result = %d\n", !is_device_unlocked(), nRet);
 			if (nRet == AVB_SLOT_VERIFY_RESULT_OK) {
 #ifdef CONFIG_AML_ANTIROLLBACK
 				uint32_t i = 0;
 				uint32_t version;
 				for (i = 0; i < AVB_MAX_NUMBER_OF_ROLLBACK_INDEX_LOCATIONS; i++) {
 					if (get_avb_antirollback(i, &version) &&
-							version != (uint32_t )out_data->rollback_indexes[i]) {
+						version < (uint32_t)out_data->rollback_indexes[i]) {
 						if (!set_avb_antirollback(i, (uint32_t )out_data->rollback_indexes[i]))
 							printf("rollback(%d) = %u failed\n", i, (uint32_t )out_data->rollback_indexes[i]);
 					}
 				}
 #endif
 			}
+
+#ifdef CONFIG_AML_ANTIROLLBACK
+			if (rc == AVB_SLOT_VERIFY_RESULT_ERROR_ROLLBACK_INDEX) {
+				if (has_boot_slot == 1) {
+					wrnP("ab mode\n");
+					update_rollback();
+				}
+			}
+#endif
+
 			if (nRet != AVB_SLOT_VERIFY_RESULT_OK) {
 				avb_slot_verify_data_free(out_data);
 				return nRet;
 			}
 		}
-		bootargs = getenv("bootargs");
+		bootargs = getenv("bootconfig");
 		if (!bootargs) {
 			bootargs = "\0";
 		}
@@ -239,9 +292,22 @@ int do_bootm(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 		if (out_data) {
 			keymaster_boot_params boot_params;
 			const int is_dev_unlocked = is_device_unlocked();
+			AvbVBMetaImageHeader toplevel_vbmeta;
+
+			avb_vbmeta_image_header_to_host_byte_order
+			((const AvbVBMetaImageHeader *)out_data->vbmeta_images[0].vbmeta_data,
+			&toplevel_vbmeta);
+
+			boot_params.boot_patchlevel =
+				avb_get_boot_patchlevel_from_vbmeta(out_data);
+
+			create_csrs();
 
 			boot_params.device_locked = is_dev_unlocked? 0: 1;
-			if (is_dev_unlocked) {
+			if (is_dev_unlocked || (toplevel_vbmeta.flags &
+				AVB_VBMETA_IMAGE_FLAGS_VERIFICATION_DISABLED) ||
+				(toplevel_vbmeta.flags &
+				AVB_VBMETA_IMAGE_FLAGS_HASHTREE_DISABLED)) {
 				bootstate = bootstate_o;
 				boot_params.verified_boot_state = 2;
 			}
@@ -249,9 +315,12 @@ int do_bootm(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 				bootstate = bootstate_g;
 				boot_params.verified_boot_state = 0;
 			}
-			memcpy(boot_params.verified_boot_key, out_data->boot_key_hash,
+			memcpy(boot_params.verified_boot_key, boot_key_hash,
 					sizeof(boot_params.verified_boot_key));
-			memcpy(boot_params.verified_boot_hash, out_data->vbmeta_digest,
+
+			avb_slot_verify_data_calculate_vbmeta_digest(
+				out_data, AVB_DIGEST_TYPE_SHA256, vbmeta_digest);
+			memcpy(boot_params.verified_boot_hash, vbmeta_digest,
 					sizeof(boot_params.verified_boot_hash));
 
 			if (set_boot_params(&boot_params) < 0) {
@@ -264,11 +333,20 @@ int do_bootm(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 				return -1;
 			}
 			sprintf(newbootargs, "%s %s %s", bootargs, out_data->cmdline, bootstate);
-			setenv("bootargs", newbootargs);
+			setenv("bootconfig", newbootargs);
 			free(newbootargs);
 			newbootargs = NULL;
 			avb_slot_verify_data_free(out_data);
 		}
+	} else {
+		const int is_dev_unlocked = is_device_unlocked();
+
+		if (is_dev_unlocked)
+			run_command("setenv bootargs ${bootargs} "\
+			"androidboot.verifiedbootstate=orange", 0);
+		else
+			run_command("setenv bootargs ${bootargs} "\
+			"androidboot.verifiedbootstate=green", 0);
 	}
 
 #ifdef CONFIG_AML_RSVD_ADDR
@@ -745,7 +823,7 @@ static int bootz_start(cmd_tbl_t *cmdtp, int flag, int argc,
 
 	/*
 	 * Handle the BOOTM_STATE_FINDOTHER state ourselves as we do not
-	 * have a header that provide this informaiton.
+	 * have a header that provide this information.
 	 */
 	if (bootm_find_ramdisk_fdt(flag, argc, argv))
 		return 1;
@@ -839,7 +917,7 @@ static int booti_setup(bootm_headers_t *images)
 	 * If we are not at the correct run-time location, set the new
 	 * correct location and then move the image there.
 	 */
-	dst = gd->bd->bi_dram[0].start + le32_to_cpu(ih->text_offset);
+	dst = gd->bd->bi_dram[0].start + DDR_SKIP_ZERO_ADDR_START_64KB_MAP + le32_to_cpu(ih->text_offset);
 	if (images->ep != dst) {
 		void *src;
 
@@ -886,7 +964,7 @@ static int booti_start(cmd_tbl_t *cmdtp, int flag, int argc,
 
 	/*
 	 * Handle the BOOTM_STATE_FINDOTHER state ourselves as we do not
-	 * have a header that provide this informaiton.
+	 * have a header that provide this information.
 	 */
 	if (bootm_find_ramdisk_fdt(flag, argc, argv))
 		return 1;

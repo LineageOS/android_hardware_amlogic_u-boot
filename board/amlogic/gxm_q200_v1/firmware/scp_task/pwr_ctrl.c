@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * board/amlogic/gxm_q200_v1/firmware/scp_task/pwr_ctrl.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 /*p200/201	GPIOAO_2  powr on	:0, power_off	:1*/
 
@@ -210,7 +198,7 @@ void wakeup_timer_setup(void)
 	value = readl(P_ISA_TIMER_MUX);
 	value |= ((0x3<<0) | (0x1<<12) | (0x1<<16));
 	writel(value, P_ISA_TIMER_MUX);
-	/*10ms generate an interrupt*/
+	/*10ms generation an interrupt*/
 	writel(9, P_ISA_TIMERA);
 }
 void wakeup_timer_clear(void)

@@ -1,23 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * board/amlogic/txl_skt_v1/txl_skt_v1.c
+ * board/amlogic/txlx_t962x_r311_v1/txlx_t962x_r311_v1.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #include <common.h>
 #include <malloc.h>
@@ -48,6 +35,7 @@
 #ifdef CONFIG_SYS_I2C_MESON
 #include <amlogic/i2c.h>
 #endif
+#include <amlogic/gpio_i2c.h>
 #include <dm/platdata.h>
 #include <asm/arch/eth_setup.h>
 #include <phy.h>
@@ -56,6 +44,8 @@
 #include <dm.h>
 #include <amlogic/spicc.h>
 #endif
+#include <asm/arch/timer.h>
+#include <partition_table.h>
 
 DECLARE_GLOBAL_DATA_PTR;
 
@@ -363,7 +353,10 @@ U_BOOT_DEVICE(spicc0) = {
 };
 #endif /* CONFIG_AML_SPICC */
 
-#ifdef CONFIG_SYS_I2C_MESON
+static const struct meson_gpio_i2c_platdata gpio_i2c_data[] = {
+	{ "gpiow_6", "gpiow_7", 100000, 1},
+};
+
 static const struct meson_i2c_platdata i2c_data[] = {
 	{ 0, 0xffd1f000, 166666666, 3, 15, 100000 },
 	{ 1, 0xffd1e000, 166666666, 3, 15, 100000 },
@@ -378,12 +371,13 @@ U_BOOT_DEVICES(meson_i2cs) = {
 	{ "i2c_meson", &i2c_data[2] },
 	{ "i2c_meson", &i2c_data[3] },
 	{ "i2c_meson", &i2c_data[4] },
+	{ "i2c-gpio", &gpio_i2c_data[0] },
 };
 
 /*
  *GPIODV_0//I2C_SDA_B
  *GPIODV_1//I2C_SCK_B
- *pinmux configuration seperated with i2c controller configuration
+ *pinmux configuration separated with i2c controller configuration
  * config it when you use
  */
 void set_i2c1_pinmux(void)
@@ -398,7 +392,6 @@ void set_i2c2_pinmux(void)
 	clrbits_le32(P_PERIPHS_PIN_MUX_0, 1 << 22 | 1 << 21 | 1 << 2 | 1 << 1);
 	setbits_le32(P_PERIPHS_PIN_MUX_0, 1 << 28 | 1 << 29);
 }
-#endif /*end CONFIG_SYS_I2C_MESON*/
 
 extern void aml_pwm_cal_init(int mode);
 
@@ -429,32 +422,95 @@ int board_init(void)
 int board_late_init(void)
 {
 	int ret;
-	char outputModePre[30];
-	char outputModeCur[30];
-	strcpy(outputModePre,getenv("outputmode"));
+	char outputModePre[30] = {0};
+	char outputModeCur[30] = {0};
+	char* output_str;
+	unsigned char chipid[16] = {0};
 
-	//update env before anyone using it
-	run_command("get_rebootmode; echo reboot_mode=${reboot_mode}; "\
-			"if test ${reboot_mode} = factory_reset; then "\
-			"defenv_reserv;save; fi;", 0);
-	run_command("if itest ${upgrade_step} == 1; then "\
-				"defenv_reserv; setenv upgrade_step 2; saveenv; fi;", 0);
-	/*add board late init function here*/
-	ret = run_command("store dtb read $dtb_mem_addr", 1);
-	if (ret) {
-		printf("%s(): [store dtb read $dtb_mem_addr] fail\n", __func__);
-		#ifdef CONFIG_DTB_MEM_ADDR
-		char cmd[64];
-		printf("load dtb to %x\n", CONFIG_DTB_MEM_ADDR);
-		sprintf(cmd, "store dtb read %x", CONFIG_DTB_MEM_ADDR);
-		ret = run_command(cmd, 1);
-		if (ret) {
-			printf("%s(): %s fail\n", __func__, cmd);
+	if (get_chip_id(chipid, 16) != -1) {
+		char chipid_str[32];
+		int i, j;
+		char buf_tmp[4];
+
+		memset(chipid_str, 0, 32);
+
+		char *buff = &chipid_str[0];
+
+		for (i = 0, j = 0; i < 12; ++i) {
+			sprintf(&buf_tmp[0], "%02x", chipid[15 - i]);
+			if (strcmp(buf_tmp, "00") != 0) {
+				sprintf(buff + j, "%02x", chipid[15 - i]);
+				j = j + 2;
+			}
 		}
-		#endif
+		setenv("cpu_id", chipid_str);
+		printf("buff: %s\n", buff);
+	} else {
+		setenv("cpu_id", "1234567890");
 	}
 
-	/* load unifykey */
+	if (getenv("default_env")) {
+		printf("factory reset, need default all uboot env\n");
+		run_command("defenv_reserv;setenv upgrade_step 2; saveenv;", 0);
+	}
+	//update env before anyone using it
+	run_command("get_rebootmode; echo reboot_mode=${reboot_mode}; "\
+				"if test ${reboot_mode} = factory_reset; then "\
+				"defenv_reserv;save; fi;", 0);
+	run_command("if itest ${upgrade_step} == 1; then "\
+				"defenv_reserv; setenv upgrade_step 2; saveenv; fi;", 0);
+
+	output_str = getenv("outputmode");
+	if ( output_str != NULL && strlen(output_str) < 30)
+		strcpy(outputModePre, output_str);
+
+	run_command("run bcb_cmd", 0);
+	/*add board late init function here*/
+#ifndef DTB_BIND_KERNEL
+	if (has_boot_slot == 0) {
+		ret = run_command("store dtb read $dtb_mem_addr", 1);
+		if (ret) {
+			printf("%s(): [store dtb read $dtb_mem_addr] fail\n", __func__);
+#ifdef CONFIG_DTB_MEM_ADDR
+			char cmd[64];
+			printf("load dtb to %x\n", CONFIG_DTB_MEM_ADDR);
+			sprintf(cmd, "store dtb read %x", CONFIG_DTB_MEM_ADDR);
+			ret = run_command(cmd, 1);
+			if (ret) {
+				printf("%s(): %s fail\n", __func__, cmd);
+			}
+#endif
+		}
+	} else {
+		printf("%s(): ab update mode, use dtb in kernel img \n", __func__);
+		char cmd[128];
+		if (!getenv("dtb_mem_addr")) {
+			sprintf(cmd, "setenv dtb_mem_addr 0x%x", CONFIG_DTB_MEM_ADDR);
+			printf("%s(): cmd : %s\n", __func__, cmd);
+			run_command(cmd, 0);
+		}
+		sprintf(cmd, "imgread dtb ${boot_part} ${dtb_mem_addr}");
+		printf("%s(): cmd : %s\n", __func__, cmd);
+		ret = run_command(cmd, 0);
+		if (ret) {
+			printf("%s(): cmd[%s] fail, ret=%d\n", __func__, cmd, ret);
+		}
+	}
+#elif defined(CONFIG_DTB_MEM_ADDR)
+	{
+		char cmd[128];
+		if (!getenv("dtb_mem_addr")) {
+			sprintf(cmd, "setenv dtb_mem_addr 0x%x", CONFIG_DTB_MEM_ADDR);
+			run_command(cmd, 0);
+		}
+		sprintf(cmd, "imgread dtb ${boot_part} ${dtb_mem_addr}");
+		ret = run_command(cmd, 0);
+		if (ret) {
+			printf("%s(): cmd[%s] fail, ret=%d\n", __func__, cmd, ret);
+		}
+	}
+#endif// #ifndef DTB_BIND_KERNEL
+
 	run_command("keyunify init 0x1234", 0);
 
 #ifdef CONFIG_SYS_I2C_MESON
@@ -479,7 +535,10 @@ int board_late_init(void)
 #ifdef CONFIG_AML_V2_FACTORY_BURN
 	/*aml_try_factory_sdcard_burning(0, gd->bd);*/
 #endif// #ifdef CONFIG_AML_V2_FACTORY_BURN
-	strcpy(outputModeCur,getenv("outputmode"));
+	output_str = getenv("outputmode");
+	if ( output_str != NULL && strlen(output_str) < 30)
+		strcpy(outputModeCur, output_str);
+
 	if (strcmp(outputModeCur,outputModePre)) {
 		printf("uboot outputMode change saveenv old:%s - new:%s\n",outputModePre,outputModeCur);
 		run_command("saveenv", 0);
@@ -524,7 +583,7 @@ int checkhw(char * name)
 {
 	char loc_name[64] = {0};
 	char *ui_mode = getenv("ui_mode");
-	if (!strcmp(ui_mode, "720p")) {
+	if (ui_mode != NULL && !strcmp(ui_mode, "720p")) {
 		strcpy(loc_name, "txlx_t962x_r311-720p\0");
 	} else {
 		strcpy(loc_name, "txlx_t962x_r311-2g\0");

@@ -1,23 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
  * drivers/net/aml_eth_reg.h
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #ifndef __AML_ETH_REG_H__
 #define __AML_ETH_REG_H__
@@ -209,7 +196,7 @@
 
 /*
  * ****************************************************************************
- *  A description of the NIKE Enthernet registers bit defination
+ *  A description of the NIKE Ethernet registers bit defination
  * ****************************************************************************
  */
 /* ETH_DMA_0_Bus_Mode */
@@ -481,41 +468,41 @@
 #define ETH_CACHE_LINE_SIZE		64
 
 struct _tx_desc {
-    unsigned int tdes0;
-    unsigned int tdes1;
-    unsigned int tdes2;
-    unsigned int tdes3;
-    unsigned int reverse[12];//for 64 bytes cahce aligned
-} ;
+	unsigned int tdes0;
+	unsigned int tdes1;
+	unsigned int tdes2;
+	unsigned int tdes3;
+	unsigned int reverse[12];//for 64 bytes cache aligned
+};
 
 struct _rx_desc {
-    unsigned int rdes0;
-    unsigned int rdes1;
-    unsigned int rdes2;
-    unsigned int rdes3;
-    unsigned int reverse[12];//for 64 bytes cahce aligned
-} ;
+	unsigned int rdes0;
+	unsigned int rdes1;
+	unsigned int rdes2;
+	unsigned int rdes3;
+	unsigned int reverse[12];//for 64 bytes cache aligned
+};
 
 
 struct _gStruct{
-  // struct netif e8218_netif;
-   struct _rx_desc* rx;
-   struct _tx_desc* tx;
-   int current_rx_des;
-   int current_tx_des;
-   int rx_len;  //64desc
-   int tx_len;  //64desc
-   int buffer_len; //64bytes
-   unsigned long tx_buf_addr;//0x00C21000
-   unsigned long rx_buf_addr;//0x00C23000
-   unsigned long rx_addr; //0x00C20100
-   unsigned long tx_addr; //0x00C20000
-   int rx_frame_num;
-   int current_tx_ready;
-   int last_tx_sent;
-   int last_tx_desc_num;
-   int irq_handle;
-   int  linked;
+	// struct netif e8218_netif;
+	struct _rx_desc *rx;
+	struct _tx_desc *tx;
+	int current_rx_des;
+	int current_tx_des;
+	int rx_len;  //64desc
+	int tx_len;  //64desc
+	int buffer_len; //64bytes
+	unsigned long tx_buf_addr;//0x00C21000
+	unsigned long rx_buf_addr;//0x00C23000
+	unsigned long rx_addr; //0x00C20100
+	unsigned long tx_addr; //0x00C20000
+	int rx_frame_num;
+	int current_tx_ready;
+	int last_tx_sent;
+	int last_tx_desc_num;
+	int irq_handle;
+	int  linked;
 };
 
 
@@ -551,7 +538,7 @@ struct _gStruct{
 
 /*
  * ********************************************************
- *	A description of the Enthernet DMA Dtion
+ *	A description of the Ethernet DMA Dtion
  * ********************************************************
  */
 /* Receive Descriptor 0 */

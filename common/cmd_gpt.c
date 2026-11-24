@@ -30,6 +30,7 @@
 #define CONFIG_CMD_GPT_RENAME
 
 static LIST_HEAD(disk_partitions);
+extern char *env_get(const char *name);
 /*
  * extract_env(): Expand env name from string format '&{env_name}'
  *                and return pointer to the env (if the env is set)
@@ -60,14 +61,14 @@ static int extract_env(const char *str, char **env)
 	memset(s + strlen(s) - 1, '\0', 1);
 	memmove(s, s + 2, strlen(s) - 1);
 
-	e = getenv(s);
+	e = env_get(s);
 	if (e == NULL) {
 #ifdef CONFIG_RANDOM_UUID
 		debug("%s unset. ", str);
 		gen_rand_uuid_str(uuid_str, UUID_STR_FORMAT_GUID);
 		setenv(s, uuid_str);
 
-		e = getenv(s);
+		e = env_get(s);
 		if (e) {
 			debug("Set to random.\n");
 			ret = 0;
@@ -423,8 +424,10 @@ static int set_gpt_info(struct block_dev_desc *dev_desc,
 	if (!val) {
 #ifdef CONFIG_RANDOM_UUID
 		*str_disk_guid = malloc(UUID_STR_LEN + 1);
-		if (*str_disk_guid == NULL)
+		if (*str_disk_guid == NULL) {
+			free(str);
 			return -ENOMEM;
+		}
 		gen_rand_uuid_str(*str_disk_guid, UUID_STR_FORMAT_STD);
 #else
 		free(str);
@@ -443,8 +446,10 @@ static int set_gpt_info(struct block_dev_desc *dev_desc,
 		printf("Error: is the partitions string NULL-terminated?\n");
 		return -EINVAL;
 	}
-	if (strnlen(s, max_str_part) == 0)
+	if (strnlen(s, max_str_part) == 0) {
+		free(str);
 		return -3;
+	}
 
 	i = strnlen(s, max_str_part) - 1;
 	if (s[i] == ';')
@@ -460,8 +465,10 @@ static int set_gpt_info(struct block_dev_desc *dev_desc,
 
 	/* allocate memory for partitions */
 	parts = calloc(sizeof(disk_partition_t), p_count);
-	if (parts == NULL)
+	if (parts == NULL) {
+		free(str);
 		return -ENOMEM;
+	}
 
 	/* retrieve partitions data from string */
 	for (i = 0; i < p_count; i++) {
@@ -565,6 +572,7 @@ static int set_gpt_info(struct block_dev_desc *dev_desc,
 
 	return 0;
 err:
+	free(val);
 	free(str);
 	free(*str_disk_guid);
 	free(parts);
@@ -589,6 +597,7 @@ static int gpt_default(struct block_dev_desc *blk_dev_desc,
 			printf("Missing disk guid\n");
 		if ((ret == -3) || (ret == -4))
 			printf("Partition list incomplete\n");
+		free(str_disk_guid);
 		return -1;
 	}
 	/* save partitions layout to disk */
@@ -617,12 +626,15 @@ static int gpt_verify(struct block_dev_desc *blk_dev_desc, const char *str_part)
 			printf("No partition list provided-only basic check\n");
 			ret = gpt_verify_headers(blk_dev_desc, gpt_head,
 						 &gpt_pte);
+			free(str_disk_guid);
 			goto out;
 		}
 		if (ret == -2)
 			printf("Missing disk guid\n");
 		if ((ret == -3) || (ret == -4))
 			printf("Partition list incomplete\n");
+
+		free(str_disk_guid);
 		return -1;
 	}
 

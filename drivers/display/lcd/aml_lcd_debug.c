@@ -26,46 +26,91 @@
 static struct lcd_debug_info_reg_s *lcd_debug_info_reg;
 static struct lcd_debug_info_if_s *lcd_debug_info_if;
 
-static void lcd_timing_info_print(struct lcd_config_s * pconf)
+int lcd_debug_info_len(int num)
 {
-	unsigned int hs_width, hs_bp, hs_pol, h_period;
-	unsigned int vs_width, vs_bp, vs_pol, v_period;
-	unsigned int video_on_pixel, video_on_line;
+	int ret = 0;
 
-	video_on_pixel = pconf->lcd_timing.video_on_pixel;
-	video_on_line = pconf->lcd_timing.video_on_line;
-	h_period = pconf->lcd_basic.h_period;
-	v_period = pconf->lcd_basic.v_period;
+	if (num >= (PR_BUF_MAX - 1)) {
+		printf("%s: string length %d is out of support\n",
+			__func__, num);
+		return 0;
+	}
 
-	hs_width = pconf->lcd_timing.hsync_width;
-	hs_bp = pconf->lcd_timing.hsync_bp;
-	hs_pol = pconf->lcd_timing.hsync_pol;
-	vs_width = pconf->lcd_timing.vsync_width;
-	vs_bp = pconf->lcd_timing.vsync_bp;
-	vs_pol = pconf->lcd_timing.vsync_pol;
+	ret = PR_BUF_MAX - 1 - num;
+	return ret;
+}
+
+static void lcd_timing_info_print(struct lcd_config_s *pconf)
+{
+	int ret, herr, verr;
+
+	ret = lcd_config_timing_check(&pconf->lcd_timing.act_timing);
+	herr = ret & 0xf;
+	verr = (ret >> 4) & 0xf;
 
 	printf("h_period          %d\n"
 		"v_period          %d\n"
 		"hs_width          %d\n"
-		"hs_backporch      %d\n"
+		"hs_backporch      %d%s\n"
+		"hs_frontporch     %d%s\n"
 		"hs_pol            %d\n"
 		"vs_width          %d\n"
-		"vs_backporch      %d\n"
+		"vs_backporch      %d%s\n"
+		"vs_frontporch     %d%s\n"
 		"vs_pol            %d\n"
-		"video_on_pixel    %d\n"
-		"video_on_line     %d\n\n",
-		h_period, v_period, hs_width, hs_bp, hs_pol,
-		vs_width, vs_bp, vs_pol, video_on_pixel, video_on_line);
+		"pre_de_h          %d\n"
+		"pre_de_v          %d\n"
+		"video_hstart      %d\n"
+		"video_vstart      %d\n\n",
+		pconf->lcd_timing.act_timing.h_period,
+		pconf->lcd_timing.act_timing.v_period,
+		pconf->lcd_timing.act_timing.hsync_width,
+		pconf->lcd_timing.act_timing.hsync_bp,
+		((herr & 0x4) ? "(X)" : ((herr & 0x8) ? "(!)" : "")),
+		pconf->lcd_timing.act_timing.hsync_fp,
+		((herr & 0x1) ? "(X)" : ((herr & 0x2) ? "(!)" : "")),
+		pconf->lcd_timing.act_timing.hsync_pol,
+		pconf->lcd_timing.act_timing.vsync_width,
+		pconf->lcd_timing.act_timing.vsync_bp,
+		((verr & 0x4) ? "(X)" : ((verr & 0x8) ? "(!)" : "")),
+		pconf->lcd_timing.act_timing.vsync_fp,
+		((verr & 0x1) ? "(X)" : ((verr & 0x2) ? "(!)" : "")),
+		pconf->lcd_timing.act_timing.vsync_pol,
+		pconf->lcd_timing.pre_de_h,
+		pconf->lcd_timing.pre_de_v,
+		pconf->lcd_timing.hstart, pconf->lcd_timing.vstart);
 
-	printf("h_period_min      %d\n"
-		"h_period_max      %d\n"
-		"v_period_min      %d\n"
-		"v_period_max      %d\n"
-		"pclk_min          %d\n"
-		"pclk_max          %d\n\n",
-		pconf->lcd_basic.h_period_min, pconf->lcd_basic.h_period_max,
-		pconf->lcd_basic.v_period_min, pconf->lcd_basic.v_period_max,
-		pconf->lcd_basic.lcd_clk_min, pconf->lcd_basic.lcd_clk_max);
+	printf("timing range:\n"
+		"h_period        %d ~ %d\n"
+		"v_period        %d ~ %d\n"
+		"frame_rate      %d ~ %d\n"
+		"pixel_clk       %d ~ %d\n"
+		"vrr_range       %d ~ %d\n\n",
+		pconf->lcd_timing.act_timing.h_period_min,
+		pconf->lcd_timing.act_timing.h_period_max,
+		pconf->lcd_timing.act_timing.v_period_min,
+		pconf->lcd_timing.act_timing.v_period_max,
+		pconf->lcd_timing.act_timing.frame_rate_min,
+		pconf->lcd_timing.act_timing.frame_rate_max,
+		pconf->lcd_timing.act_timing.pclk_min,
+		pconf->lcd_timing.act_timing.pclk_max,
+		pconf->lcd_timing.act_timing.vfreq_vrr_min,
+		pconf->lcd_timing.act_timing.vfreq_vrr_max);
+
+	printf("base_pixel_clk  %d\n"
+		"base_h_period   %d\n"
+		"base_v_period   %d\n"
+		"base_frame_rate %d\n\n",
+		pconf->lcd_timing.base_timing.pixel_clk,
+		pconf->lcd_timing.base_timing.h_period,
+		pconf->lcd_timing.base_timing.v_period,
+		pconf->lcd_timing.base_timing.frame_rate);
+
+	printf("pll_ctrl       0x%08x\n"
+		"div_ctrl       0x%08x\n"
+		"clk_ctrl       0x%08x\n",
+		pconf->lcd_timing.pll_ctrl, pconf->lcd_timing.div_ctrl,
+		pconf->lcd_timing.clk_ctrl);
 }
 
 static void lcd_power_info_print(struct aml_lcd_drv_s *lcd_drv, int status)
@@ -170,9 +215,11 @@ static void lcd_info_print_vbyone(struct lcd_config_s *pconf)
 	printf("lane_count                 %u\n"
 		"region_num                 %u\n"
 		"byte_mode                  %u\n"
-		"bit_rate                   %uHz\n"
+		"bit_rate                   %lluHz\n"
 		"phy_vswing                 0x%x\n"
 		"phy_preemphasis            0x%x\n"
+		"hw_filter_time             0x%x\n"
+		"hw_filter_cnt              0x%x\n"
 		"ctrl_flag                  0x%x\n\n",
 		pconf->lcd_control.vbyone_config->lane_count,
 		pconf->lcd_control.vbyone_config->region_num,
@@ -180,6 +227,8 @@ static void lcd_info_print_vbyone(struct lcd_config_s *pconf)
 		pconf->lcd_timing.bit_rate,
 		pconf->lcd_control.vbyone_config->phy_vswing,
 		pconf->lcd_control.vbyone_config->phy_preem,
+		pconf->lcd_control.vbyone_config->hw_filter_time,
+		pconf->lcd_control.vbyone_config->hw_filter_cnt,
 		pconf->lcd_control.vbyone_config->ctrl_flag);
 	if (pconf->lcd_control.vbyone_config->ctrl_flag & 0x1) {
 		printf("power_on_reset_en          %u\n"
@@ -242,6 +291,7 @@ static void lcd_info_print_mipi(struct lcd_config_s *pconf)
 #endif
 }
 
+#ifdef CONFIG_AML_LCD_TCON
 static void lcd_info_print_mlvds(struct lcd_config_s *pconf)
 {
 	printf("channel_num       %d\n"
@@ -252,7 +302,7 @@ static void lcd_info_print_mlvds(struct lcd_config_s *pconf)
 		"bit_swap          %u\n"
 		"phy_vswing        0x%x\n"
 		"phy_preem         0x%x\n"
-		"bit_rate          %uHz\n"
+		"bit_rate          %lluHz\n"
 		"pi_clk_sel        0x%03x\n\n",
 		pconf->lcd_control.mlvds_config->channel_num,
 		pconf->lcd_control.mlvds_config->channel_sel0,
@@ -276,7 +326,7 @@ static void lcd_info_print_p2p(struct lcd_config_s *pconf)
 		"channel_sel1      0x%08x\n"
 		"pn_swap           %u\n"
 		"bit_swap          %u\n"
-		"bit_rate          %uHz\n"
+		"bit_rate          %lluHz\n"
 		"phy_vswing        0x%x\n"
 		"phy_preem         0x%x\n\n",
 		pconf->lcd_control.p2p_config->p2p_type,
@@ -291,12 +341,34 @@ static void lcd_info_print_p2p(struct lcd_config_s *pconf)
 	lcd_tcon_info_print();
 	lcd_pinmux_info_print(pconf);
 }
+#endif
+
+static void lcd_phy_print(struct lcd_config_s *pconf)
+{
+	struct phy_config_s *phy = pconf->lcd_control.phy_cfg;
+	int i;
+
+	printf("vswing             %u\n"
+		"ext_pullup        %u\n"
+		"vcm               %u\n"
+		"mode              %u\n",
+		phy->vswing,
+		phy->ext_pullup,
+		phy->vcm,
+		phy->mode);
+	for (i = 0; i < phy->lane_num; i++) {
+		printf("lane%d_amp =       %u\n"
+			"lane%d_preem =     %u\n",
+			i, phy->lane[i].amp,
+			i, phy->lane[i].preem);
+	}
+	printf("\n");
+}
 
 static void lcd_reg_print_serializer(void)
 {
 	unsigned int reg;
 
-	printf("\nserializer registers:\n");
 	reg = HHI_LVDS_TX_PHY_CNTL0;
 	printf("HHI_LVDS_TX_PHY_CNTL0     [0x%08x] = 0x%08x\n",
 		reg, lcd_hiu_read(reg));
@@ -354,9 +426,6 @@ static void lcd_reg_print_ttl(void)
 static void lcd_reg_print_lvds(void)
 {
 	unsigned int reg;
-	struct aml_lcd_drv_s *lcd_drv = aml_lcd_get_driver();
-
-	lcd_reg_print_serializer();
 
 	printf("\nlvds registers:\n");
 	reg = LVDS_PACK_CNTL_ADDR;
@@ -368,32 +437,54 @@ static void lcd_reg_print_lvds(void)
 	reg = LCD_PORT_SWAP;
 	printf("LCD_PORT_SWAP       [0x%04x] = 0x%08x\n",
 		reg, lcd_vcbus_read(reg));
+}
 
-	switch (lcd_drv->chip_type) {
-	case LCD_CHIP_TXHD:
-	case LCD_CHIP_TL1:
-	case LCD_CHIP_TM2:
-		reg = LVDS_CH_SWAP0;
-		printf("LVDS_CH_SWAP0       [0x%04x] = 0x%08x\n",
-			reg, lcd_vcbus_read(reg));
-		reg = LVDS_CH_SWAP1;
-		printf("LVDS_CH_SWAP1       [0x%04x] = 0x%08x\n",
-			reg, lcd_vcbus_read(reg));
-		reg = LVDS_CH_SWAP2;
-		printf("LVDS_CH_SWAP2       [0x%04x] = 0x%08x\n",
-			reg, lcd_vcbus_read(reg));
-		break;
-	default:
-		break;
-	}
+static void lcd_reg_print_lvds_txhd(void)
+{
+	unsigned int reg;
+
+	printf("\nlvds registers:\n");
+	reg = LVDS_PACK_CNTL_ADDR;
+	printf("LVDS_PACK_CNTL      [0x%04x] = 0x%08x\n",
+		reg, lcd_vcbus_read(reg));
+	reg = LVDS_GEN_CNTL;
+	printf("LVDS_GEN_CNTL       [0x%04x] = 0x%08x\n",
+		reg, lcd_vcbus_read(reg));
+
+	reg = LVDS_CH_SWAP0;
+	printf("LVDS_CH_SWAP0       [0x%04x] = 0x%08x\n",
+		reg, lcd_vcbus_read(reg));
+	reg = LVDS_CH_SWAP1;
+	printf("LVDS_CH_SWAP1       [0x%04x] = 0x%08x\n",
+		reg, lcd_vcbus_read(reg));
+	reg = LVDS_CH_SWAP2;
+	printf("LVDS_CH_SWAP2       [0x%04x] = 0x%08x\n",
+		reg, lcd_vcbus_read(reg));
+}
+
+static void lcd_reg_print_lvds_tl1(void)
+{
+	unsigned int reg;
+
+	printf("\nlvds registers:\n");
+	reg = LVDS_PACK_CNTL_ADDR;
+	printf("LVDS_PACK_CNTL      [0x%04x] = 0x%08x\n",
+		reg, lcd_vcbus_read(reg));
+	reg = LVDS_GEN_CNTL;
+	printf("LVDS_GEN_CNTL       [0x%04x] = 0x%08x\n",
+		reg, lcd_vcbus_read(reg));
+
+	reg = P2P_CH_SWAP0;
+	printf("P2P_CH_SWAP0        [0x%04x] = 0x%08x\n",
+		reg, lcd_vcbus_read(reg));
+	reg = P2P_CH_SWAP1;
+	printf("P2P_CH_SWAP1        [0x%04x] = 0x%08x\n",
+		reg, lcd_vcbus_read(reg));
 }
 
 static void lcd_reg_print_vbyone(void)
 {
 	unsigned int reg;
-	struct aml_lcd_drv_s *lcd_drv = aml_lcd_get_driver();
-
-	lcd_reg_print_serializer();
 
 	printf("\nvbyone registers:\n");
 	reg = VBO_STATUS_L;
@@ -414,40 +505,40 @@ static void lcd_reg_print_vbyone(void)
 	reg = VBO_INTR_STATE;
 	printf("VX1_INTR_STATE      [0x%04x] = 0x%08x\n",
 		reg, lcd_vcbus_read(reg));
-	switch (lcd_drv->chip_type) {
-	case LCD_CHIP_TXL:
-	case LCD_CHIP_TXLX:
-	case LCD_CHIP_TL1:
-		reg = VBO_INSGN_CTRL;
-		printf("VBO_INSGN_CTRL      [0x%04x] = 0x%08x\n",
-			reg, lcd_vcbus_read(reg));
-		break;
-	default:
-		break;
-	}
-
-	switch (lcd_drv->chip_type) {
-	case LCD_CHIP_TL1:
-		reg = LVDS_CH_SWAP0;
-		printf("LVDS_CH_SWAP0       [0x%04x] = 0x%08x\n",
-			reg, lcd_vcbus_read(reg));
-		reg = LVDS_CH_SWAP1;
-		printf("LVDS_CH_SWAP1       [0x%04x] = 0x%08x\n",
-			reg, lcd_vcbus_read(reg));
-		reg = LVDS_CH_SWAP2;
-		printf("LVDS_CH_SWAP2       [0x%04x] = 0x%08x\n",
-			reg, lcd_vcbus_read(reg));
-		break;
-	default:
-		break;
-	}
 }
 
-static void lcd_reg_print_tcon(void)
+static void lcd_reg_print_vbyone_txl(void)
 {
 	unsigned int reg;
 
-	lcd_reg_print_serializer();
+	printf("\nvbyone registers:\n");
+	reg = VBO_STATUS_L;
+	printf("VX1_STATUS          [0x%04x] = 0x%08x\n",
+		reg, lcd_vcbus_read(reg));
+	reg = VBO_FSM_HOLDER_L;
+	printf("VX1_FSM_HOLDER_L    [0x%04x] = 0x%08x\n",
+		reg, lcd_vcbus_read(reg));
+	reg = VBO_FSM_HOLDER_H;
+	printf("VX1_FSM_HOLDER_H    [0x%04x] = 0x%08x\n",
+		reg, lcd_vcbus_read(reg));
+	reg = VBO_INTR_STATE_CTRL;
+	printf("VX1_INTR_STATE_CTRL [0x%04x] = 0x%08x\n",
+		reg, lcd_vcbus_read(reg));
+	reg = VBO_INTR_UNMASK;
+	printf("VX1_INTR_UNMASK     [0x%04x] = 0x%08x\n",
+		reg, lcd_vcbus_read(reg));
+	reg = VBO_INTR_STATE;
+	printf("VX1_INTR_STATE      [0x%04x] = 0x%08x\n",
+		reg, lcd_vcbus_read(reg));
+	reg = VBO_INSGN_CTRL;
+	printf("VBO_INSGN_CTRL      [0x%04x] = 0x%08x\n",
+		reg, lcd_vcbus_read(reg));
+}
+
+#ifdef CONFIG_AML_LCD_TCON
+static void lcd_reg_print_tcon(void)
+{
+	unsigned int reg;
 
 	printf("\ntcon clk registers:\n");
 	reg = HHI_TCON_CLK_CNTL;
@@ -507,8 +598,6 @@ static void lcd_reg_print_tcon_tl1(void)
 {
 	unsigned int reg;
 
-	lcd_reg_print_serializer();
-
 	printf("\ntcon registers:\n");
 	reg = HHI_TCON_CLK_CNTL;
 	printf("HHI_TCON_CLK_CNTL   [0x%08x] = 0x%08x\n",
@@ -556,16 +645,14 @@ static void lcd_reg_print_tcon_tl1(void)
 	printf("TCON_DDRIF_CTRL2    [0x%04x] = 0x%08x\n",
 		reg, lcd_tcon_read(reg));
 
-	reg = LVDS_CH_SWAP0;
-	printf("LVDS_CH_SWAP0       [0x%04x] = 0x%08x\n",
+	reg = P2P_CH_SWAP0;
+	printf("P2P_CH_SWAP0        [0x%04x] = 0x%08x\n",
 		reg, lcd_vcbus_read(reg));
-	reg = LVDS_CH_SWAP1;
-	printf("LVDS_CH_SWAP1       [0x%04x] = 0x%08x\n",
-		reg, lcd_vcbus_read(reg));
-	reg = LVDS_CH_SWAP2;
-	printf("LVDS_CH_SWAP2       [0x%04x] = 0x%08x\n",
+	reg = P2P_CH_SWAP1;
+	printf("P2P_CH_SWAP1        [0x%04x] = 0x%08x\n",
 		reg, lcd_vcbus_read(reg));
 }
+#endif
 
 static void lcd_reg_print_mipi(void)
 {
@@ -621,6 +708,8 @@ static void lcd_reg_print_phy_analog(void)
 	unsigned int reg;
 
 	printf("\nphy analog registers:\n");
+	lcd_reg_print_serializer();
+
 	reg = HHI_DIF_CSI_PHY_CNTL1;
 	printf("PHY_CNTL1           [0x%08x] = 0x%08x\n",
 		reg, lcd_hiu_read(reg));
@@ -637,6 +726,8 @@ static void lcd_reg_print_phy_analog_tl1(void)
 	unsigned int reg;
 
 	printf("\nphy analog registers:\n");
+	lcd_reg_print_serializer();
+
 	reg = HHI_DIF_CSI_PHY_CNTL1;
 	printf("PHY_CNTL1           [0x%08x] = 0x%08x\n",
 		reg, lcd_hiu_read(reg));
@@ -735,8 +826,8 @@ void aml_lcd_debug_test(unsigned int num)
 	struct aml_lcd_drv_s *lcd_drv = aml_lcd_get_driver();
 	unsigned int start, width;
 
-	start = lcd_drv->lcd_config->lcd_timing.video_on_pixel;
-	width = lcd_drv->lcd_config->lcd_basic.h_active / 9;
+	start = lcd_drv->lcd_config->lcd_timing.hstart;
+	width = lcd_drv->lcd_config->lcd_timing.act_timing.h_active / 9;
 	num = (num >= TV_LCD_ENC_TST_NUM_MAX) ? 0 : num;
 
 	lcd_wait_vsync();
@@ -775,48 +866,192 @@ void aml_lcd_mute_setting(unsigned char flag)
 	}
 }
 
-int aml_lcd_prbs_test(unsigned int s)
+#define CLK_CHK_MAX    2  /*MHz*/
+static unsigned int lcd_prbs_performed, lcd_prbs_err;
+static unsigned long lcd_encl_clk_check_std = 121;
+static unsigned long lcd_fifo_clk_check_std = 42;
+
+static unsigned long lcd_abs(unsigned long a, unsigned long b)
 {
-	unsigned int val1, val2, cnt = 0, timeout;
-	int i, ret;
+	unsigned long val;
 
-	lcd_hiu_write(HHI_LVDS_TX_PHY_CNTL0, 0xfff20c4);
-	lcd_hiu_setb(HHI_LVDS_TX_PHY_CNTL0, 1, 12, 1);
-	val1 = lcd_hiu_getb(HHI_LVDS_TX_PHY_CNTL1, 12, 12);
+	if (a >= b)
+		val = a - b;
+	else
+		val = b - a;
 
-	s = (s == 0) ? 1 : ((s > 1800) ? 1800 : s);
-	timeout = s * 200;
-	while (cnt++ < timeout) {
-		mdelay(5);
-		ret = 1;
-		for (i = 0; i < 5; i++) {
-			val2 = lcd_hiu_getb(HHI_LVDS_TX_PHY_CNTL1, 12, 12);
-			if (val2 != val1) {
-				ret = 0;
-				break;
+	return val;
+}
+
+static int lcd_prbs_clk_check(unsigned long encl_clk, unsigned long fifo_clk,
+			      unsigned int cnt)
+{
+	struct aml_lcd_drv_s *lcd_drv = aml_lcd_get_driver();
+	unsigned int encl_clk_msr_id, fifo_clk_msr_id;
+	unsigned long clk_check, temp;
+
+	switch (lcd_drv->chip_type) {
+	case LCD_CHIP_T5W:
+		encl_clk_msr_id = 6;
+		fifo_clk_msr_id = 129;
+		break;
+	default:
+		encl_clk_msr_id = 9;
+		fifo_clk_msr_id = 129;
+		break;
+	}
+
+	clk_check = clk_util_clk_msr(encl_clk_msr_id);
+	if (clk_check != encl_clk) {
+		temp = lcd_abs(clk_check, encl_clk);
+		if (temp >= CLK_CHK_MAX) {
+			if (lcd_debug_print_flag == 6) {
+				LCDERR("encl clkmsr error %ld, cnt: %d\n",
+				       clk_check, cnt);
 			}
-		}
-		if (ret) {
-			lcd_hiu_setb(HHI_LVDS_TX_PHY_CNTL0, 0, 12, 2);
-			LCDERR("lcd prbs check error 1, val:0x%03x, cnt:%d\n", val2, cnt);
-			return -1;
-		}
-		val1 = val2;
-		if (lcd_hiu_getb(HHI_LVDS_TX_PHY_CNTL1, 0, 12)) {
-			lcd_hiu_setb(HHI_LVDS_TX_PHY_CNTL0, 0, 12, 2);
-			LCDERR("lcd prbs check error 2, cnt:%d\n", cnt);
 			return -1;
 		}
 	}
+
+	clk_check = clk_util_clk_msr(fifo_clk_msr_id);
+	if (clk_check != fifo_clk) {
+		temp = lcd_abs(clk_check, fifo_clk);
+		if (temp >= CLK_CHK_MAX) {
+			if (lcd_debug_print_flag == 6) {
+				LCDERR("fifo clkmsr error %ld, cnt:%d\n",
+				       clk_check, cnt);
+			}
+			return -1;
+		}
+	}
+
+	return 0;
+}
+
+int aml_lcd_prbs_test(unsigned int s, unsigned int mode_flag)
+{
+	struct lcd_clk_config_s *cconf = get_lcd_clk_config();
+	unsigned int lcd_prbs_mode;
+	unsigned int val1, val2, timeout;
+	unsigned int cnt = 0;
+	unsigned int clk_err_cnt = 0;
+	int i, j, ret;
+
+	s = (s == 0) ? 1 : ((s > 1800) ? 1800 : s);
+	timeout = s * 200;
+	for (i = 0; i < LCD_PRBS_MODE_MAX; i++) {
+		if ((mode_flag & (1 << i)) == 0)
+			continue;
+
+		lcd_hiu_write(HHI_LVDS_TX_PHY_CNTL0, 0);
+		lcd_hiu_write(HHI_LVDS_TX_PHY_CNTL1, 0);
+
+		cnt = 0;
+		clk_err_cnt = 0;
+		lcd_prbs_mode = (1 << i);
+		LCDPR("lcd_prbs_mode: %d\n", lcd_prbs_mode);
+		if (lcd_prbs_mode == LCD_PRBS_MODE_LVDS) {
+			lcd_encl_clk_check_std = 136;
+			lcd_fifo_clk_check_std = 48;
+		} else if (lcd_prbs_mode == LCD_PRBS_MODE_VX1) {
+			lcd_encl_clk_check_std = 594;
+			lcd_fifo_clk_check_std = 297;
+		}
+		if (cconf->data->prbs_clk_config) {
+			cconf->data->prbs_clk_config(lcd_prbs_mode);
+		} else {
+			LCDERR("%s: prbs_clk_config is null\n", __func__);
+			goto lcd_prbs_test_end;
+		}
+		mdelay(20);
+
+		lcd_hiu_write(HHI_LVDS_TX_PHY_CNTL0, 0x000000c0);
+		lcd_hiu_setb(HHI_LVDS_TX_PHY_CNTL0, 0xfff, 16, 12);
+		lcd_hiu_setb(HHI_LVDS_TX_PHY_CNTL0, 1, 2, 1);
+		lcd_hiu_write(HHI_LVDS_TX_PHY_CNTL1, 0x41000000);
+		lcd_hiu_setb(HHI_LVDS_TX_PHY_CNTL1, 1, 31, 1);
+
+		lcd_hiu_write(HHI_LVDS_TX_PHY_CNTL0, 0xfff20c4);
+		lcd_hiu_setb(HHI_LVDS_TX_PHY_CNTL0, 1, 12, 1);
+		val1 = lcd_hiu_getb(HHI_LVDS_TX_PHY_CNTL1, 12, 12);
+
+		while (cnt++ < timeout) {
+			mdelay(5);
+			ret = 1;
+			for (j = 0; j < 5; j++) {
+				val2 = lcd_hiu_getb(HHI_LVDS_TX_PHY_CNTL1,
+						    12, 12);
+				if (val2 != val1) {
+					ret = 0;
+					break;
+				}
+			}
+			if (ret) {
+				LCDERR(
+				"prbs check error 1, val:0x%03x, cnt:%d\n",
+				       val2, cnt);
+				goto lcd_prbs_test_err;
+			}
+			val1 = val2;
+			if (lcd_hiu_getb(HHI_LVDS_TX_PHY_CNTL1, 0, 12)) {
+				LCDERR("prbs check error 2, cnt:%d\n", cnt);
+				goto lcd_prbs_test_err;
+			}
+			if (lcd_prbs_clk_check(lcd_encl_clk_check_std,
+					       lcd_fifo_clk_check_std,
+					       cnt))
+				clk_err_cnt++;
+			else
+				clk_err_cnt = 0;
+			if (clk_err_cnt >= 10) {
+				LCDERR("prbs check error 3(clkmsr), cnt:%d\n",
+				       cnt);
+				goto lcd_prbs_test_err;
+			}
+		}
+
+		lcd_hiu_write(HHI_LVDS_TX_PHY_CNTL0, 0);
+		lcd_hiu_write(HHI_LVDS_TX_PHY_CNTL1, 0);
+
+		if (lcd_prbs_mode == LCD_PRBS_MODE_LVDS) {
+			lcd_prbs_performed |= LCD_PRBS_MODE_LVDS;
+			lcd_prbs_err &= ~(LCD_PRBS_MODE_LVDS);
+			LCDPR("lvds prbs check ok\n");
+		} else if (lcd_prbs_mode == LCD_PRBS_MODE_VX1) {
+			lcd_prbs_performed |= LCD_PRBS_MODE_VX1;
+			lcd_prbs_err &= ~(LCD_PRBS_MODE_VX1);
+			LCDPR("vx1 prbs check ok\n");
+		} else {
+			LCDPR("prbs check: unsupport mode\n");
+		}
+		continue;
+
+lcd_prbs_test_err:
+		if (lcd_prbs_mode == LCD_PRBS_MODE_LVDS) {
+			lcd_prbs_performed |= LCD_PRBS_MODE_LVDS;
+			lcd_prbs_err |= LCD_PRBS_MODE_LVDS;
+		} else if (lcd_prbs_mode == LCD_PRBS_MODE_VX1) {
+			lcd_prbs_performed |= LCD_PRBS_MODE_VX1;
+			lcd_prbs_err |= LCD_PRBS_MODE_VX1;
+		}
+	}
+
+lcd_prbs_test_end:
 	lcd_hiu_setb(HHI_LVDS_TX_PHY_CNTL0, 0, 12, 2);
 
-	LCDPR("lcd prbs check ok\n");
+	printf("\n[lcd prbs result]:\n");
+	printf("  lvds prbs performed: %d, error: %d\n"
+	       "  vx1 prbs performed: %d, error: %d\n",
+	       (lcd_prbs_performed & LCD_PRBS_MODE_LVDS) ? 1 : 0,
+	       (lcd_prbs_err & LCD_PRBS_MODE_LVDS) ? 1 : 0,
+	       (lcd_prbs_performed & LCD_PRBS_MODE_VX1) ? 1 : 0,
+	       (lcd_prbs_err & LCD_PRBS_MODE_VX1) ? 1 : 0);
+
 	return 0;
 }
 
 void aml_lcd_info_print(void)
 {
-	unsigned int lcd_clk;
 	unsigned int sync_duration;
 	struct aml_lcd_drv_s *lcd_drv = aml_lcd_get_driver();
 	struct lcd_config_s *pconf;
@@ -828,21 +1063,25 @@ void aml_lcd_info_print(void)
 		lcd_mode_mode_to_str(pconf->lcd_mode),
 		lcd_drv->lcd_status);
 
-	lcd_clk = (pconf->lcd_timing.lcd_clk / 1000);
-	sync_duration = pconf->lcd_timing.sync_duration_num;
-	sync_duration = (sync_duration * 10 / pconf->lcd_timing.sync_duration_den);
-	LCDPR("%s, %s %ubit, %ux%u@%u.%uHz\n"
+	sync_duration = pconf->lcd_timing.act_timing.sync_duration_num;
+	sync_duration = (sync_duration * 100 / pconf->lcd_timing.act_timing.sync_duration_den);
+	LCDPR("%s, %s %ubit, %ux%u@%u.%2uHz\n"
 		"fr_adj_type       %d\n"
-		"lcd_clk           %u.%03uMHz\n"
-		"ss_level          %u\n\n",
+		"pixel_clk         %uHz\n"
+		"ss_level          %d\n"
+		"ss_freq           %d\n"
+		"ss_mode           %d\n\n",
 		pconf->lcd_basic.model_name,
 		lcd_type_type_to_str(pconf->lcd_basic.lcd_type),
 		pconf->lcd_basic.lcd_bits,
-		pconf->lcd_basic.h_active, pconf->lcd_basic.v_active,
-		(sync_duration / 10), (sync_duration % 10),
-		pconf->lcd_timing.fr_adjust_type,
-		(lcd_clk / 1000), (lcd_clk % 1000),
-		pconf->lcd_timing.ss_level);
+		pconf->lcd_timing.act_timing.h_active,
+		pconf->lcd_timing.act_timing.v_active,
+		(sync_duration / 100), (sync_duration % 100),
+		pconf->lcd_timing.act_timing.fr_adjust_type,
+		pconf->lcd_timing.act_timing.pixel_clk,
+		pconf->lcd_timing.ss_level,
+		pconf->lcd_timing.ss_freq,
+		pconf->lcd_timing.ss_mode);
 
 	lcd_timing_info_print(pconf);
 
@@ -855,8 +1094,15 @@ void aml_lcd_info_print(void)
 		LCDERR("%s: lcd_debug_info_if is null\n", __func__);
 	}
 
+	lcd_phy_print(pconf);
+
+	lcd_cus_ctrl_dump_info(pconf);
+
 	lcd_power_info_print(lcd_drv, 1);
 	lcd_power_info_print(lcd_drv, 0);
+
+	printf("\n");
+	lcd_clk_config_print();
 }
 
 void aml_lcd_reg_print(void)
@@ -922,6 +1168,53 @@ void aml_lcd_reg_print(void)
 	}
 }
 
+void aml_lcd_vbyone_rst(void)
+{
+	/* force PHY to 0 */
+	lcd_hiu_setb(HHI_LVDS_TX_PHY_CNTL0, 3, 8, 2);
+	lcd_vcbus_write(VBO_SOFT_RST, 0x1ff);
+	udelay(5);
+	/* realease PHY */
+	if (lcd_vcbus_read(VBO_INSGN_CTRL) & 0x1) {
+		LCDPR("clr force lockn input\n");
+		lcd_vcbus_setb(VBO_INSGN_CTRL, 0, 0, 1);
+	}
+	lcd_hiu_setb(HHI_LVDS_TX_PHY_CNTL0, 0, 8, 2);
+	lcd_vcbus_write(VBO_SOFT_RST, 0);
+	LCDPR("vbyone reset\n");
+}
+
+int aml_lcd_vbyone_cdr(void)
+{
+	unsigned int val;
+
+	/*[5:0]: vx1 fsm status*/
+	lcd_vcbus_setb(VBO_INSGN_CTRL, 7, 0, 4);
+	mdelay(100);
+	val = lcd_vcbus_read(VBO_STATUS_L);
+	LCDPR("vbyone fsm status: 0x%08x\n", val);
+
+	if ((val & 0x3f) == 0x08)
+		return 0;
+	return -1;
+}
+
+int aml_lcd_vbyone_lock(void)
+{
+	unsigned int val;
+
+	/*[5:0]: vx1 fsm status*/
+	lcd_vcbus_setb(VBO_INSGN_CTRL, 7, 0, 4);
+	mdelay(100);
+	lcd_vcbus_setb(VBO_INSGN_CTRL, 5, 0, 4);
+	mdelay(100);
+	val = lcd_vcbus_read(VBO_STATUS_L);
+	LCDPR("vbyone fsm status: 0x%08x\n", val);
+
+	if ((val & 0x3f) == 0x20)
+		return 0;
+	return -1;
+}
 /* **********************************
  * lcd debug match data
  * **********************************
@@ -981,6 +1274,12 @@ static struct lcd_debug_info_reg_s lcd_debug_info_reg_tl1 = {
 	.reg_pinmux_table = lcd_reg_dump_pinmux_tl1,
 };
 
+static struct lcd_debug_info_reg_s lcd_debug_info_reg_t5w = {
+	.reg_clk_table = lcd_reg_dump_clk_tl1,
+	.reg_encl_table = lcd_reg_dump_encl_t5w,
+	.reg_pinmux_table = lcd_reg_dump_pinmux_t5w,
+};
+
 /* interface data */
 static struct lcd_debug_info_if_s lcd_debug_info_if_ttl = {
 	.interface_print = lcd_info_print_ttl,
@@ -1006,6 +1305,7 @@ static struct lcd_debug_info_if_s lcd_debug_info_if_mipi = {
 	.reg_dump_phy = lcd_reg_print_mipi_phy_analog,
 };
 
+#ifdef CONFIG_AML_LCD_TCON
 static struct lcd_debug_info_if_s lcd_debug_info_if_mlvds = {
 	.interface_print = lcd_info_print_mlvds,
 	.reg_dump_interface = lcd_reg_print_tcon,
@@ -1017,6 +1317,7 @@ static struct lcd_debug_info_if_s lcd_debug_info_if_p2p = {
 	.reg_dump_interface = lcd_reg_print_tcon_tl1,
 	.reg_dump_phy = lcd_reg_print_phy_analog,
 };
+#endif
 
 void aml_lcd_debug_probe(struct aml_lcd_drv_s *lcd_drv)
 {
@@ -1025,21 +1326,50 @@ void aml_lcd_debug_probe(struct aml_lcd_drv_s *lcd_drv)
 	lcd_type = lcd_drv->lcd_config->lcd_basic.lcd_type;
 
 	switch (lcd_drv->chip_type) {
-	case LCD_CHIP_TL1:
-	case LCD_CHIP_TM2:
-		lcd_debug_info_reg = &lcd_debug_info_reg_tl1;
+	case LCD_CHIP_T5W:
+		lcd_debug_info_reg = &lcd_debug_info_reg_t5w;
+		lcd_debug_info_if_lvds.reg_dump_interface =
+			lcd_reg_print_lvds_tl1;
 		lcd_debug_info_if_lvds.reg_dump_phy =
 			lcd_reg_print_phy_analog_tl1;
+		lcd_debug_info_if_vbyone.reg_dump_interface =
+			lcd_reg_print_vbyone_txl;
 		lcd_debug_info_if_vbyone.reg_dump_phy =
 			lcd_reg_print_phy_analog_tl1;
+#ifdef CONFIG_AML_LCD_TCON
 		lcd_debug_info_if_mlvds.reg_dump_interface =
 			lcd_reg_print_tcon_tl1;
 		lcd_debug_info_if_mlvds.reg_dump_phy =
 			lcd_reg_print_phy_analog_tl1;
+		lcd_debug_info_if_p2p.reg_dump_interface =
+			lcd_reg_print_tcon_tl1;
 		lcd_debug_info_if_p2p.reg_dump_phy =
 			lcd_reg_print_phy_analog_tl1;
+#endif
+		break;
+	case LCD_CHIP_TL1:
+	case LCD_CHIP_TM2:
+	case LCD_CHIP_T5:
+	case LCD_CHIP_T5D:
+		lcd_debug_info_reg = &lcd_debug_info_reg_tl1;
+		lcd_debug_info_if_lvds.reg_dump_interface =
+			lcd_reg_print_lvds_tl1;
+		lcd_debug_info_if_lvds.reg_dump_phy =
+			lcd_reg_print_phy_analog_tl1;
+		lcd_debug_info_if_vbyone.reg_dump_interface =
+			lcd_reg_print_vbyone_txl;
+		lcd_debug_info_if_vbyone.reg_dump_phy =
+			lcd_reg_print_phy_analog_tl1;
+#ifdef CONFIG_AML_LCD_TCON
+		lcd_debug_info_if_mlvds.reg_dump_interface =
+			lcd_reg_print_tcon_tl1;
 		lcd_debug_info_if_mlvds.reg_dump_phy =
 			lcd_reg_print_phy_analog_tl1;
+		lcd_debug_info_if_p2p.reg_dump_interface =
+			lcd_reg_print_tcon_tl1;
+		lcd_debug_info_if_p2p.reg_dump_phy =
+			lcd_reg_print_phy_analog_tl1;
+#endif
 		break;
 	case LCD_CHIP_G12A:
 	case LCD_CHIP_G12B:
@@ -1054,12 +1384,18 @@ void aml_lcd_debug_probe(struct aml_lcd_drv_s *lcd_drv)
 		break;
 	case LCD_CHIP_TXHD:
 		lcd_debug_info_reg = &lcd_debug_info_reg_txhd;
+		lcd_debug_info_if_lvds.reg_dump_interface =
+			lcd_reg_print_lvds_txhd;
 		break;
 	case LCD_CHIP_TXLX:
 		lcd_debug_info_reg = &lcd_debug_info_reg_txlx;
+		lcd_debug_info_if_vbyone.reg_dump_interface =
+			lcd_reg_print_vbyone_txl;
 		break;
 	case LCD_CHIP_TXL:
 		lcd_debug_info_reg = &lcd_debug_info_reg_txl;
+		lcd_debug_info_if_vbyone.reg_dump_interface =
+			lcd_reg_print_vbyone_txl;
 		break;
 	case LCD_CHIP_GXL:
 	case LCD_CHIP_GXM:
@@ -1086,12 +1422,14 @@ void aml_lcd_debug_probe(struct aml_lcd_drv_s *lcd_drv)
 	case LCD_MIPI:
 		lcd_debug_info_if = &lcd_debug_info_if_mipi;
 		break;
+#ifdef CONFIG_AML_LCD_TCON
 	case LCD_MLVDS:
 		lcd_debug_info_if = &lcd_debug_info_if_mlvds;
 		break;
 	case LCD_P2P:
 		lcd_debug_info_if = &lcd_debug_info_if_p2p;
 		break;
+#endif
 	default:
 		lcd_debug_info_if = NULL;
 		break;

@@ -1,28 +1,15 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * common/cmd_tee_log_level.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include <common.h>
+#include <linux/arm-smccc.h>
 
 #define FUNCID_UPDATE_TEE_TRACE_LEVEL        0xb2000016
-
-#define __asmeq(x, y) ".ifnc " x "," y " ; .err ; .endif\n\t"
 
 static int atoi(const char* str)
 {
@@ -45,19 +32,10 @@ static int atoi(const char* str)
 
 static uint32_t update_log_level(uint32_t log_level)
 {
-	register uint32_t x0 asm("x0") = FUNCID_UPDATE_TEE_TRACE_LEVEL;
-	register uint32_t x1 asm("x1") = log_level;
-	do {
-			asm volatile(
-				__asmeq("%0", "x0")
-				__asmeq("%1", "x0")
-				__asmeq("%2", "x1")
-				"smc    #0\n"
-				: "=r"(x0)
-				: "r"(x0), "r"(x1));
-	} while (0);
+	struct arm_smccc_res res;
 
-	return x0;
+	arm_smccc_smc(FUNCID_UPDATE_TEE_TRACE_LEVEL, log_level, 0, 0, 0, 0, 0, 0, &res);
+	return res.a0;
 }
 
 int exec(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])

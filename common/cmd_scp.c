@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * common/cmd_scp.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include <config.h>
 #include <common.h>
@@ -71,8 +59,8 @@ int do_open_scp_log(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 		open_scp_log(1 << i);
 		printf("open SCP channel %s log!\n",channel_names[i]);
 	} else {
-		printf("Error paramters\n");
-		printf("open paramets is following:\n");
+		printf("Error parameters\n");
+		printf("open parameters is following:\n");
 		for (i = 0;i < ARRAY_SIZE(channel_names); i++)
 			printf("%s\n",channel_names[i]);
 	}
@@ -81,6 +69,6 @@ int do_open_scp_log(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 
 U_BOOT_CMD(
 	open_scp_log,	2,	1,	do_open_scp_log,
-	"print SCP messgage",
+	"print SCP message",
 	"print SCP log"
 );

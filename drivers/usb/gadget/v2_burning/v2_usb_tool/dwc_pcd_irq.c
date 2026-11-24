@@ -1,31 +1,12 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
-
-/* dwc controller pcd interrupt drivers  */
-/*
- * (C) Copyright 2010 Amlogic, Inc
+ * drivers/usb/gadget/v2_burning/v2_usb_tool/dwc_pcd_irq.c
  *
- * Victor Wan, victor.wan@amlogic.com,
- * 2010-03-30 @ Shanghai
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
  */
+
+/* dwc controller pcd interrupt drivers  */
 #include "platform.h"
 #include "usb_ch9.h"
 #include "dwc_pcd.h"
@@ -134,7 +115,7 @@ static void pcd_setup( pcd_struct_t *_pcd )
     {
         /* handle non-standard (class/vendor) requests in the gadget driver */
         //do_gadget_setup(_pcd, &ctrl );
-        DBG("Vendor requset\n");
+	DBG("Vendor request\n");
         do_vendor_request(_pcd, &ctrl );
         dwc_otg_ep_req_start(_pcd,0);
         return;
@@ -227,7 +208,7 @@ static void pcd_setup( pcd_struct_t *_pcd )
 /**
  * This function handles EP0 Control transfers.
  *
- * The state of the control tranfers are tracked in
+ * The state of the control transfers are tracked in
  * <code>ep0state</code>.
  * is_in : 1 -- IN Trans
  * is_in : 0 -- OUT/SETUP Trans
@@ -540,7 +521,7 @@ static void handle_in_ep_timeout_intr(uint32_t _epnum)
         gintmsk_data_t intr_mask = {0};
 
 
-        /* Disable the NP Tx Fifo Empty Interrrupt */
+	/* Disable the NP Tx Fifo Empty Interrupt */
 
 	intr_mask.b.nptxfempty = 1;
 	dwc_modify_reg32( DWC_REG_GINTMSK, intr_mask.d32, 0);
@@ -750,7 +731,7 @@ int32_t dwc_otg_pcd_handle_np_tx_fifo_empty_intr(void)
 #if 1
 			   /*
 				  TODO:  Remove these code.
-				  Because, if code break from "while"(Line427), an incomplete-in-trans will occour.
+				  Because, if code break from "while"(Line427), an incomplete-in-trans will occur.
 				  Then the tansfer will break.
 			   */
 			   int retry = 50000;	//retry times
@@ -976,7 +957,7 @@ do { \
                             DBG("EP%d OUT AHB Error\n", epnum);
 				CLEAR_OUT_EP_INTR(epnum,ahberr);
                     }
-                    /* Setup Phase Done (contorl EPs) */
+		/* Setup Phase Done (control EPs) */
                     if ( doepint.b.setup ) {
                             handle_ep0( 0 );
 				CLEAR_OUT_EP_INTR(epnum,setup);
@@ -1049,8 +1030,7 @@ do { \
                         if ( diepint.b.xfercompl ) {
 
 
-                                /* Disable the NP Tx FIFO Empty
-                                 * Interrrupt */
+				/* Disable the NP Tx FIFO Empty Interrupt */
                                 intr_mask.b.nptxfempty = 1;
                                 dwc_modify_reg32( DWC_REG_GINTMSK, intr_mask.d32, 0);
 
@@ -1264,7 +1244,7 @@ int dwc_common_irq(void)
 		ERR("Session Request Success Status Change\n");
 	}
 	if (gotgint.b.sesenddet) {
-		ERR("Session End Detected, Line Disconected\n");
+		ERR("Session End Detected, Line Disconnected\n");
                 cb_4_dis_connect_intr();
 	}
 

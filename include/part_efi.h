@@ -19,6 +19,7 @@
 #define _DISK_PART_EFI_H
 
 #define MSDOS_MBR_SIGNATURE 0xAA55
+#define MSDOS_MBR_BOOT_CODE_SIZE 440
 #define EFI_PMBR_OSTYPE_EFI 0xEF
 #define EFI_PMBR_OSTYPE_EFI_GPT 0xEE
 
@@ -166,14 +167,14 @@ typedef union _gpt_entry_attributes {
 } __packed gpt_entry_attributes;
 
 #define PARTNAME_SZ	(72 / sizeof(efi_char16_t))
-typedef struct _gpt_entry {
+typedef struct __attribute__((aligned(sizeof(efi_char16_t)))) _gpt_entry {
 	efi_guid_t partition_type_guid;
 	efi_guid_t unique_partition_guid;
 	__le64 starting_lba;
 	__le64 ending_lba;
 	gpt_entry_attributes attributes;
 	efi_char16_t partition_name[PARTNAME_SZ];
-} __packed gpt_entry;
+} gpt_entry;
 
 typedef struct _legacy_mbr {
 	u8 boot_code[440];
@@ -185,6 +186,7 @@ typedef struct _legacy_mbr {
 
 #endif	/* _DISK_PART_EFI_H */
 
+extern u64 alter_gpt_lba;
 int pmbr_part_valid(struct partition *part);
 int is_pmbr_valid(legacy_mbr * mbr);
 int is_gpt_valid(block_dev_desc_t *dev_desc, u64 lba,
@@ -192,4 +194,5 @@ int is_gpt_valid(block_dev_desc_t *dev_desc, u64 lba,
 gpt_entry *alloc_read_gpt_entries(block_dev_desc_t * dev_desc,
 				gpt_header * pgpt_head);
 int is_pte_valid(gpt_entry * pte);
+void prepare_backup_gpt_header(gpt_header *gpt_h);
 

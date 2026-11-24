@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * arch/arm/cpu/armv8/gxtvbb/firmware/scp_task/scp_remote.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include <config.h>
 #include "config.h"
@@ -84,9 +72,9 @@ static const reg_remote RDECODEMODE_RCA[] = {
 	{AO_MF_IR_DEC_LDR_IDLE, 250 << 16 | 160 << 0},	// leader idle 400
 	{AO_MF_IR_DEC_LDR_REPEAT, 250 << 16 | 160 << 0},	// leader repeat
 	{AO_MF_IR_DEC_BIT_0, 100 << 16 | 48 << 0},	// logic '0' or '00' 1500us
-	{AO_MF_IR_DEC_REG0, 3 << 28 | (0xFA0 << 12) | 0x13},	// sys clock boby time.base time = 20 body frame
+	{AO_MF_IR_DEC_REG0, 3 << 28 | (0xFA0 << 12) | 0x13},	// sys clock body time.base time = 20 body frame
 	{AO_MF_IR_DEC_STATUS, (150 << 20) | (110 << 10)},	// logic '1' or '01'    2500us
-	{AO_MF_IR_DEC_REG1, 0x9700},	// boby long decode (8-13) //framn len = 24bit
+	{AO_MF_IR_DEC_REG1, 0x9700},	// body long decode (8-13) //framn len = 24bit
 	/*it may get the wrong customer value and key value from register if the value is set to 0x4,so the register value must set to 0x104 */
 	{AO_MF_IR_DEC_REG2, 0x3904},
 	{AO_MF_IR_DEC_REG3, 0x2bc},
@@ -104,7 +92,7 @@ static const reg_remote RDECODEMODE_NEC_TOSHIBA_2IN1[] = {
 	{AO_IR_DEC_BIT_0, 72<<16|40<<0 },/*logic '0' or '00'*/
 	{AO_IR_DEC_REG0, 3<<28|(0xFA0<<12)|0x13},/*20us body 108ms*/
 	{AO_IR_DEC_STATUS, (134<<20)|(90<<10)},/*logic'1'or'01'*/
-	{AO_IR_DEC_REG1, 0xbe10},/*boby long decode (9-13)*/
+	{AO_IR_DEC_REG1, 0xbe10},/*body long decode (9-13)*/
 		/* used new decode for toshiba*/
 	{AO_MF_IR_DEC_LDR_ACTIVE, 263 << 16 | 194 << 0},
 	{AO_MF_IR_DEC_LDR_IDLE, 263 << 16 | 194 << 0},
@@ -127,15 +115,15 @@ static const reg_remote RDECODEMODE_NEC_RCA_2IN1[] = {
 	{AO_IR_DEC_BIT_0, 72<<16|40<<0 },/*logic '0' or '00'*/
 	{AO_IR_DEC_REG0, 3<<28|(0xFA0<<12)|0x13},/*20us body 108ms*/
 	{AO_IR_DEC_STATUS, (134<<20)|(90<<10)},/*logic'1'or'01'*/
-	{AO_IR_DEC_REG1, 0xbe10},/*boby long decode (9-13)*/
+	{AO_IR_DEC_REG1, 0xbe10},/*body long decode (9-13)*/
 	/*used new decode for rca*/
 	{AO_MF_IR_DEC_LDR_ACTIVE, ((unsigned)250 << 16) | ((unsigned)160 << 0)},	//rca leader 4000us,200* timebase
 	{AO_MF_IR_DEC_LDR_IDLE, 250 << 16 | 160 << 0},	// leader idle 400
 	{AO_MF_IR_DEC_LDR_REPEAT, 250 << 16 | 160 << 0},	// leader repeat
 	{AO_MF_IR_DEC_BIT_0, 100 << 16 | 48 << 0},	// logic '0' or '00' 1500us
-	{AO_MF_IR_DEC_REG0, 3 << 28 | (0xFA0 << 12) | 0x13},	// sys clock boby time.base time = 20 body frame
+	{AO_MF_IR_DEC_REG0, 3 << 28 | (0xFA0 << 12) | 0x13},	// sys clock body time.base time = 20 body frame
 	{AO_MF_IR_DEC_STATUS, (150 << 20) | (110 << 10)},	// logic '1' or '01'    2500us
-	{AO_MF_IR_DEC_REG1, 0x9700},	// boby long decode (8-13) //framn len = 24bit
+	{AO_MF_IR_DEC_REG1, 0x9700},	// body long decode (8-13) //framn len = 24bit
 	/*it may get the wrong customer value and key value from register if the value is set to 0x4,so the register value must set to 0x104 */
 	{AO_MF_IR_DEC_REG2, 0x3904},
 	{AO_MF_IR_DEC_REG3, 0x2bc},
@@ -152,15 +140,15 @@ static const reg_remote RDECODEMODE_RCMM[] = {
 	{AO_IR_DEC_BIT_0, 72<<16|40<<0 },/*logic '0' or '00'*/
 	{AO_IR_DEC_REG0, 3<<28|(0xFA0<<12)|0x13},/*20us body 108ms*/
 	{AO_IR_DEC_STATUS, (134<<20)|(90<<10)},/*logic'1'or'01'*/
-	{AO_IR_DEC_REG1, 0xbe10},/*boby long decode (9-13)*/
+	{AO_IR_DEC_REG1, 0xbe10},/*body long decode (9-13)*/
 	// used new decode
 	{AO_MF_IR_DEC_LDR_ACTIVE,((unsigned)35<<16) | ((unsigned)17<<0)},//leader active
 	{AO_MF_IR_DEC_LDR_IDLE, 17<<16 | 8<<0},// leader idle
 	{AO_MF_IR_DEC_LDR_REPEAT,31<<16 | 11<<0}, // leader repeat
 	{AO_MF_IR_DEC_BIT_0,25<<16|21<<0 },// logic '0' or '00' 1200us
-	{AO_MF_IR_DEC_REG0,3<<28|(590<<12)|0x13},  // sys clock boby time.base time = 20 body frame
+	{AO_MF_IR_DEC_REG0,3<<28|(590<<12)|0x13},  // sys clock body time.base time = 20 body frame
 	{AO_MF_IR_DEC_STATUS,(36<<20)|(29<<10)}, // logic '1' or '01'     2400us
-	{AO_MF_IR_DEC_REG1,0x9f00},// boby long decode (8-13) //framn len = 24bit //backup
+	{AO_MF_IR_DEC_REG1,0x9f00},// body long decode (8-13) //framn len = 24bit //backup
 	{AO_MF_IR_DEC_REG2,0x1150a},//back up
 	{AO_MF_IR_DEC_DURATN2,43<<16 | 37<<0},
 	{AO_MF_IR_DEC_DURATN3,50<<16 | 44<<0},
@@ -172,9 +160,9 @@ static const reg_remote RDECODEMODE_RC6[] = {
 	{AO_MF_IR_DEC_LDR_IDLE, 50 << 16 | 38 << 0},	// leader idle 800us
 	{AO_MF_IR_DEC_LDR_REPEAT, 145 << 16 | 125 << 0},	// leader repeat
 	{AO_MF_IR_DEC_BIT_0, 51 << 16 | 38 << 0},	// logic '0' or '00' 1500us
-	{AO_MF_IR_DEC_REG0, 3 << 28 | (0xFA0 << 12) | 0x13},	// sys clock boby time.base time = 20 body frame
+	{AO_MF_IR_DEC_REG0, 3 << 28 | (0xFA0 << 12) | 0x13},	// sys clock body time.base time = 20 body frame
 	{AO_MF_IR_DEC_STATUS, (94  << 20) | (82 << 10)},	// logic '1' or '01'    2500us
-	{AO_MF_IR_DEC_REG1, 0xa440},	// boby long decode (8-13) //framn len = 24bit
+	{AO_MF_IR_DEC_REG1, 0xa440},	// body long decode (8-13) //framn len = 24bit
 	/*it may get the wrong customer value and key value from register if the value is set to 0x4,so the register value must set to 0x104 */
 	{AO_MF_IR_DEC_REG2, 0x109},
 	{AO_MF_IR_DEC_DURATN2, ((28 << 16) | (16 << 0))},

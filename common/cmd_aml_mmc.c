@@ -34,10 +34,13 @@
 #include <asm/cpu_id.h>
 #include <amlogic/aml_mmc.h>
 #include <errno.h>
+#include <part_efi.h>
+#include <version.h>
+#include <part.h>
 
 #define ARRAY_SIZE(x) (sizeof(x) / sizeof((x)[0]))
 #define SD_EMMC_VDDEE_REG (*((volatile unsigned *)(0xff807000 + (0x01 << 2))))
-#ifdef MMC_HS200_MODE
+#ifdef MMC_HS400_MODE
 //#define MMC_NO_BOOT_PARTITION
 /*tl1*/
 static int pwm_voltage_table_ee[][2] = {
@@ -184,6 +187,8 @@ static int pwm_voltage_table_ee[][2] = {
 #define fb_err(fmt, ...)   printf("%s()-%d: " fmt , \
 				__func__, __LINE__, ##__VA_ARGS__)
 
+extern unsigned get_part_tbl_from_ept(int num, char *name);
+
 struct aml_dtb_rsv {
 	u8 data[DTB_BLK_SIZE*DTB_BLK_CNT - 4*sizeof(u32)];
 	u32 magic;
@@ -278,7 +283,7 @@ int mmc_read_status(struct mmc *mmc, int timeout)
 		return TIMEOUT;
 	}
 	if (cmd.response[0] & MMC_STATUS_SWITCH_ERROR) {
-		printf("mmc status swwitch error status =0x%x\n", status);
+		printf("mmc status switch error status =0x%x\n", status);
 		return SWITCH_ERR;
 	}
 	return 0;
@@ -361,7 +366,7 @@ int amlmmc_erase_bootloader(int dev, int map)
 		ret = -1;
 		goto _out;
 	}
-	/* make sure mmc is initilized! */
+	/* make sure mmc is initialized! */
 	ret = mmc_init(mmc);
 	if (ret) {
 		printf("%s() %d: emmc %d init %d\n", __func__, __LINE__, dev, ret);
@@ -563,7 +568,7 @@ int amlmmc_write_bootloader(int dev, int map, unsigned int size, const void *src
 		ret = -1;
 		goto _out;
 	}
-	/* make sure mmc is initilized! */
+	/* make sure mmc is initialized! */
 	ret = mmc_init(mmc);
 	if (ret) {
 		printf("%s() %d: emmc %d init %d\n", __func__, __LINE__, dev, ret);
@@ -587,7 +592,7 @@ int amlmmc_write_bootloader(int dev, int map, unsigned int size, const void *src
 					break;
 				}
 #endif /* CONFIG_EMMC_BOOT1_TOUCH_REGION */
-				printf("Wrting blocks " LBAFU " to " LBAFU " @ %s\n",
+				printf("Writing blocks " LBAFU " to " LBAFU " @ %s\n",
 				   start, blkcnt, partname[i]);
 				if (i != 0)
 					amlmmc_write_info_sector(mmc, dev);
@@ -755,267 +760,143 @@ static int amlmmc_erase_by_add(int argc, char *const argv[])
 	return ret;
 }
 
-static int amlmmc_erase_non_loader(int argc, char *const argv[])
+static int _amlmmc_erase_single_part(int dev, struct mmc *mmc, char *name)
 {
-	int dev;
-	u32 n = 0;
-	int blk_shift;
-	u64 blk = 0, start_blk = 0;
-	struct partitions *part_info;
-	struct mmc *mmc;
-
-	dev = 1;
-	mmc = find_mmc_device(dev);
-	if (!mmc)
-		return 1;
-
-	mmc_init(mmc);
-
-	blk_shift =  mmc->read_bl_len > 0 ? ffs(mmc->read_bl_len) - 1 : 0;
-	part_info = find_mmc_partition_by_name(MMC_BOOT_NAME);
-
-	if (part_info == NULL) {
-		start_blk = 0;
-		printf("no uboot partition for eMMC boot, just erase from 0\n");
-	}
-	else
-		start_blk = (part_info->offset + part_info->size) >> blk_shift;
-
-	if (emmckey_is_protected(mmc)) {
-		part_info = find_mmc_partition_by_name(MMC_RESERVED_NAME);
-		if (part_info == NULL) {
-			return 1;
-		}
-		blk = part_info->offset;
-		// it means: there should be other partitions before reserve-partition.
-		if (blk > 0)
-			blk -= PARTITION_RESERVED;
-		blk >>= blk_shift;
-		blk -= start_blk;
-		// (1) erase all the area before reserve-partition
-		if (blk > 0)
-			n = mmc->block_dev.block_erase(dev, start_blk, blk);
-		if (n == 0) { // not error
-			// (2) erase all the area after reserve-partition
-			start_blk = (part_info->offset + part_info->size + PARTITION_RESERVED)
-						 >> blk_shift;
-			u64 erase_cnt = (mmc->capacity >> blk_shift) - start_blk;
-			n = mmc->block_dev.block_erase(dev, start_blk, erase_cnt);
-		}
-	} else {
-		n = mmc->block_dev.block_erase(dev, start_blk, 0); // erase the whole card
-	}
-	return (n == 0) ? 0 : 1;
-}
-
-static int amlmmc_erase_single_part(int argc, char *const argv[])
-{
-	char *name = NULL;
-	int dev;
 	u32 n = 0;
 	int blk_shift;
 	u64 cnt = 0, blk = 0;
 	struct partitions *part_info;
-	struct mmc *mmc;
-	name = argv[2];
-	dev = find_dev_num_by_partition_name(name);
-	if (dev < 0) {
-		printf("Cannot find dev.\n");
-		return 1;
-	}
-	mmc = find_mmc_device(dev);
-
-	if (!mmc)
-		return 1;
-
-	mmc_init(mmc);
 
 	blk_shift =  mmc->read_bl_len > 0 ? ffs(mmc->read_bl_len) - 1 : 0;
-	if (emmckey_is_protected(mmc)
-		&& (strncmp(name, MMC_RESERVED_NAME, sizeof(MMC_RESERVED_NAME)) == 0x00)) {
-		printf("\"%s-partition\" is been protecting and should no be erased!\n",
-				MMC_RESERVED_NAME);
-		return 1;
-	}
-
 	part_info = find_mmc_partition_by_name(name);
-	if (part_info == NULL) {
+	if (part_info == NULL)
 		return 1;
-	}
 
 	blk = part_info->offset >> blk_shift;
 	if (emmc_cur_partition && !strncmp(name, "bootloader", strlen("bootloader")))
 		cnt = mmc->boot_size >> blk_shift;
 	else
 		cnt = part_info->size >> blk_shift;
+
+	if (cnt == 0) {
+		printf("%-10s partition size is 0\n", name);
+		return 0;
+	}
+
 	n = mmc->block_dev.block_erase(dev, blk, cnt);
 
 	return (n == 0) ? 0 : 1;
 }
 
-static int amlmmc_erase_whole(int argc, char *const argv[])
+static int _amlmmc_erase_partition(int dev, struct mmc *mmc, char *exclude_name)
 {
-	char *name = NULL;
-	int dev;
+	int num = 0;
+	unsigned protect_mask = MMC_PARTITION_PROTECT_MASK;
+	unsigned protect_key;
 	u32 n = 0;
-	int blk_shift;
-	//u64 cnt = 0,
-	u64 blk = 0, start_blk = 0;
-	struct partitions *part_info;
-	struct mmc *mmc;
-	int map;
+	int ret = 0;
+	unsigned mask_flags;
+	char name[MAX_PART_NAME_LEN];
+	protect_key = emmckey_is_protected(mmc);
 
-	name = "logo";
-	dev = find_dev_num_by_partition_name(name);
-	if (dev < 0) {
-		printf("Cannot find dev.\n");
-		return 1;
+	if (!protect_key && !strcmp(exclude_name, "none")) {
+		n = mmc->block_dev.block_erase(dev, 0, 0);
+		return (n == 0) ? 0 : 1;
 	}
-	mmc = find_mmc_device(dev);
-	if (!mmc)
-		return 1;
-	mmc_init(mmc);
-	blk_shift = mmc->read_bl_len > 0 ? ffs(mmc->read_bl_len) - 1 : 0;
-	start_blk = 0;
 
-	if (emmckey_is_protected(mmc)) {
-		part_info = find_mmc_partition_by_name(MMC_RESERVED_NAME);
-		if (part_info == NULL) {
-			return 1;
+	while (get_part_tbl_from_ept(num, name) != -1) {
+		mask_flags = get_part_tbl_from_ept(num, name);
+		if ((mask_flags & protect_mask) && protect_key)
+			printf("%-10s partition is protected\n", name);
+		else if (!strcmp(name, exclude_name))
+			printf("%-10s partition is keeped\n", name);
+		else if (protect_key && !strcmp(name, MMC_RESERVED_NAME))
+			printf("%-10s partition is protected\n", name);
+		else {
+			printf("%-10s partition is erased: ", name);
+			ret |= _amlmmc_erase_single_part(dev, mmc, name);
 		}
-		blk = part_info->offset;
-		// it means: there should be other partitions before reserve-partition.
-		if (blk > 0)
-			blk -= PARTITION_RESERVED;
-		blk >>= blk_shift;
-		blk -= start_blk;
-		// (1) erase all the area before reserve-partition
-		if (blk > 0)
-			n = mmc->block_dev.block_erase(dev, start_blk, blk);
-		if (n == 0) { // not error
-			// (2) erase all the area after reserve-partition
-			start_blk = (part_info->offset + part_info->size + PARTITION_RESERVED)
-						 >> blk_shift;
-			u64 erase_cnt = (mmc->capacity >> blk_shift) - start_blk;
-			n = mmc->block_dev.block_erase(dev, start_blk, erase_cnt);
-		}
-	} else {
-		n = mmc->block_dev.block_erase(dev, start_blk, 0); // erase the whole card
+		num++;
 	}
-	map = AML_BL_BOOT;
-	if (n == 0)
-		n = amlmmc_erase_bootloader(dev, map);
-	if (n)
+
+	return ret;
+}
+
+static int amlmmc_erase_non_loader(int dev, struct mmc *mmc)
+{
+	return _amlmmc_erase_partition(dev, mmc, MMC_BOOT_NAME);
+}
+
+static int amlmmc_erase_single_part(int dev, struct mmc *mmc, char *name)
+{
+	return _amlmmc_erase_single_part(dev, mmc, name);
+}
+
+static int amlmmc_erase_whole(int dev, struct mmc *mmc)
+{
+	int ret = 0;
+
+	ret = _amlmmc_erase_partition(dev, mmc, "none");
+
+	if (ret == 0)
+		ret = amlmmc_erase_bootloader(dev, AML_BL_BOOT);
+	if (ret)
 		printf("erase bootloader in boot partition failed\n");
-	return (n == 0) ? 0 : 1;
+
+	return (ret == 0) ? 0 : 1;
 }
 
-static int amlmmc_erase_non_cache(int arc, char *const argv[])
+static int amlmmc_erase_non_cache(int dev, struct mmc *mmc)
 {
-	char *name = NULL;
-	int dev;
-	u32 n = 0;
-	int blk_shift;
-	u64 blk = 0, start_blk = 0;
-	struct partitions *part_info;
-	struct mmc *mmc;
-	int map;
+	u32 ret = 0;
 
-	name = "logo";
-	dev = find_dev_num_by_partition_name(name);
-	if (dev < 0) {
-		printf("Cannot find dev.\n");
-		return 1;
-	}
-	mmc = find_mmc_device(dev);
-	if (!mmc)
-		return 1;
-	mmc_init(mmc);
-	blk_shift = mmc->read_bl_len > 0 ? ffs(mmc->read_bl_len) - 1 : 0;
-	if (emmckey_is_protected(mmc)) {
-		part_info = find_mmc_partition_by_name(MMC_RESERVED_NAME);
-		if (part_info == NULL) {
-			return 1;
-		}
-		blk = part_info->offset;
-		// it means: there should be other partitions before reserve-partition.
-		if (blk > 0) {
-			blk -= PARTITION_RESERVED;
-		}
-		blk >>= blk_shift;
-		blk -= start_blk;
-		// (1) erase all the area before reserve-partition
-		if (blk > 0) {
-			n = mmc->block_dev.block_erase(dev, start_blk, blk);
-			// printf("(1) erase blk: 0 --> %llx %s\n", blk, (n == 0) ? "OK" : "ERROR");
-		}
-		if (n == 0) { // not error
-			// (2) erase all the area after reserve-partition
-			part_info = find_mmc_partition_by_name(MMC_CACHE_NAME);
-			if (part_info == NULL) {
-				return 1;
-			}
-			start_blk = (part_info->offset + part_info->size + PARTITION_RESERVED)
-				>> blk_shift;
-			u64 erase_cnt = (mmc->capacity >> blk_shift) - start_blk;
-			n = mmc->block_dev.block_erase(dev, start_blk, erase_cnt);
-		}
-	} else {
-		n = mmc->block_dev.block_erase(dev, start_blk, 0); // erase the whole card
-	}
-	map = AML_BL_BOOT;
-	if (n == 0) {
-		n = amlmmc_erase_bootloader(dev, map);
-		if (n)
-		printf("erase bootloader in boot partition failed\n");
-	}
-	return (n == 0) ? 0 : 1;
+	ret = _amlmmc_erase_partition(dev, mmc, MMC_CACHE_NAME);
+
+	if (ret == 0)
+		ret = amlmmc_erase_bootloader(dev, AML_BL_BOOT);
+	if (ret)
+			printf("erase bootloader in boot partition failed\n");
+
+	return (ret == 0) ? 0 : 1;
 }
 
-static int amlmmc_erase_dev(int argc, char *const argv[])
+static int amlmmc_erase_dev(int dev, struct mmc *mmc)
 {
-	return amlmmc_erase_whole(argc, argv);
+	return amlmmc_erase_whole(dev, mmc);
 }
 
-static int amlmmc_erase_allbootloader(int argc, char*const argv[])
+static int amlmmc_erase_allbootloader(int dev, struct mmc *mmc)
 {
-	int map;
-	int rc;
-	char *name = NULL;
-	int dev;
-	map = AML_BL_ALL;
-
-	name = "bootloader";
-	dev = find_dev_num_by_partition_name(name);
-
-	if (dev < 0) {
-		printf("Cannot find dev.\n");
-		return 1;
-	}
-
-	rc = amlmmc_erase_bootloader(dev, map);
-	return rc;
+	return amlmmc_erase_bootloader(dev, AML_BL_ALL);
 }
 
 static int amlmmc_erase_by_part(int argc, char *const argv[])
 {
 	int ret = CMD_RET_USAGE;
+	struct mmc *mmc;
+	int dev = CONFIG_SYS_MMC_BOOT_DEV;
 
 	if (argc != 3)
 		return ret;
 
+	mmc = find_mmc_device(dev);
+	if (!mmc)
+		return 1;
+	mmc_init(mmc);
+
 	if (isdigit(argv[2][0]))
-		ret = amlmmc_erase_dev(argc, argv);
+		ret = amlmmc_erase_dev(dev, mmc);
 	else if (strcmp(argv[2], "whole") == 0)
-		ret = amlmmc_erase_whole(argc, argv);
+		ret = amlmmc_erase_whole(dev, mmc);
 	else if (strcmp(argv[2], "non_cache") == 0)
-		ret = amlmmc_erase_non_cache(argc, argv);
+		ret = amlmmc_erase_non_cache(dev, mmc);
 	else if (strcmp(argv[2], "non_loader") == 0)
-		ret = amlmmc_erase_non_loader(argc, argv);
+		ret = amlmmc_erase_non_loader(dev, mmc);
 	else if (strcmp(argv[2], "allbootloader") == 0)
-		ret = amlmmc_erase_allbootloader(argc, argv);
+		ret = amlmmc_erase_allbootloader(dev, mmc);
 	else
-		ret = amlmmc_erase_single_part(argc, argv);
+		ret = amlmmc_erase_single_part(dev, mmc, argv[2]);
+
 	return ret;
 }
 
@@ -1304,21 +1185,43 @@ static int amlmmc_read_in_part(int argc, char *const argv[])
 	void *addr_tmp;
 	void *addr_byte;
 	ulong start_blk;
+#ifdef CONFIG_AML_GPT
+	block_dev_desc_t *dev_desc;
+	gpt_entry *gpt_pte = NULL;
+	char	str[128];
+	int ret;
+	bool switch_boot = false;
+#endif
 
 	name = argv[2];
-	dev = find_dev_num_by_partition_name (name);
+
+	if (strcmp(name, "bootloader") == 0)
+		dev = CONFIG_SYS_MMC_BOOT_DEV;
+	else
+		dev = find_dev_num_by_partition_name(name);
+
 	addr = (void *)simple_strtoul(argv[3], NULL, 16);
 	offset = simple_strtoull(argv[4], NULL, 16);
 	size = simple_strtoull(argv[5], NULL, 16);
 
-	if (dev < 0) {
-		printf("Cannot find dev.\n");
-		return 1;
-	}
-
-	mmc = find_mmc_device(dev);
+	mmc = find_mmc_device(1);
 	if (!mmc)
 		return 1;
+
+#ifdef CONFIG_AML_GPT
+	dev_desc = &mmc->block_dev;
+	ALLOC_CACHE_ALIGN_BUFFER_PAD(gpt_header, gpt_head, 1, dev_desc->blksz);
+
+	/* This function validates AND fills in the GPT header and PTE */
+	if (strcmp(name, "bootloader") == 0 && (is_gpt_valid(dev_desc,
+				GPT_PRIMARY_PARTITION_TABLE_LBA, gpt_head, &gpt_pte) == 1)) {
+		sprintf(str, "amlmmc switch 1 boot0");
+		ret = run_command(str, 0);
+		if (ret == -1)
+			return 1;
+		switch_boot = true;
+	}
+#endif
 
 	get_off_size(mmc, name, offset, size, &blk, &cnt, &sz_byte);
 	mmc_init(mmc);
@@ -1345,6 +1248,18 @@ static int amlmmc_read_in_part(int argc, char *const argv[])
 	   memcpy(addr_byte, addr_tmp, sz_byte);
 	   free(addr_tmp);
 	}
+
+#ifdef CONFIG_AML_GPT
+	if (switch_boot) {
+		sprintf(str, "amlmmc switch 1 user");
+		ret = run_command(str, 0);
+		if (ret != 0) {
+			printf("amlmmc cmd failed\n");
+			return 1;
+		}
+	}
+#endif
+
 	return (n == cnt) ? 0 : 1;
 }
 
@@ -1496,7 +1411,7 @@ static int do_amlmmc_switch(cmd_tbl_t *cmdtp, int flag, int argc, char *const ar
 	printf("mmc switch to ");
 
 	if (strcmp(argv[3], "boot0") == 0) {
-		rc = mmc_switch_part(dev, 1);
+		rc = mmc_select_hwpart(dev, 1);
 		if (rc == 0) {
 			emmc_cur_partition = 1;
 			printf("boot0 success\n");
@@ -1505,7 +1420,7 @@ static int do_amlmmc_switch(cmd_tbl_t *cmdtp, int flag, int argc, char *const ar
 		}
 	}
 	else if(strcmp(argv[3], "boot1") == 0) {
-		rc = mmc_switch_part(dev, 2);
+		rc = mmc_select_hwpart(dev, 2);
 		if (rc == 0) {
 			emmc_cur_partition = 2;
 			printf("boot1 success\n");
@@ -1514,7 +1429,7 @@ static int do_amlmmc_switch(cmd_tbl_t *cmdtp, int flag, int argc, char *const ar
 		}
 	}
 	else if(strcmp(argv[3], "user") == 0) {
-		rc = mmc_switch_part(dev, 0);
+		rc = mmc_select_hwpart(dev, 0);
 		if (rc == 0) {
 			emmc_cur_partition = 0;
 			printf("user success\n");
@@ -1524,7 +1439,7 @@ static int do_amlmmc_switch(cmd_tbl_t *cmdtp, int flag, int argc, char *const ar
 	}
 #ifdef CONFIG_SUPPORT_EMMC_RPMB
 	else if(strcmp(argv[3], "rpmb") == 0) {
-		rc = mmc_switch_part(dev, 3);
+		rc = mmc_select_hwpart(dev, 3);
 		if (rc == 0) {
 			emmc_cur_partition = 3;
 			printf("rpmb success\n");
@@ -1830,7 +1745,7 @@ static int set_register_to_pwr(struct mmc *mmc, u8 *ext_csd)
 
 	err = mmc_set_us_perm_wp_dis(mmc, ext_csd);
 	if (err) {
-		printf("Failed: set permanent protection diable failed\n");
+		printf("Failed: set permanent protection disable failed\n");
 		return 1;
 	}
 
@@ -1946,7 +1861,7 @@ static int compute_write_protect_range(struct mmc *mmc, char *name,
 	if (partition_end != *end) {
 		printf("Caution! The boundary of partition isn't aligned with write "
 				"protected group,\n"
-				"so the write protected boundry of the "
+				"so the write protected boundary of the "
 				"partition is 0x%llx, rather than 0x%llx\n",
 				*end, partition_end);
 	}
@@ -2289,6 +2204,7 @@ static int do_amlmmc_write_protect(cmd_tbl_t *cmdtp, int flag, int argc, char *c
 
 	if (argc > 5 || argc < 4)
 		return ret;
+
 	if (argc == 4) {
 		name = argv[2];
 		wp_type_str = argv[3];
@@ -2321,7 +2237,7 @@ static int do_amlmmc_write_protect(cmd_tbl_t *cmdtp, int flag, int argc, char *c
 
 	if (strcmp(wp_type_str, "temporary") == 0)
 		write_protect_type = WP_TEMPORARY_TYPE;
-	else if (strcmp(wp_type_str, "power_on") == 0 )
+	else if (strcmp(wp_type_str, "power_on") == 0)
 		write_protect_type = WP_POWER_ON_TYPE;
 	else if (strcmp(wp_type_str, "permanent") == 0)
 		write_protect_type = WP_PERMANENT_TYPE;
@@ -2332,6 +2248,134 @@ static int do_amlmmc_write_protect(cmd_tbl_t *cmdtp, int flag, int argc, char *c
 		ret = set_part_write_protect(mmc, write_protect_type, name);
 	else
 		ret = set_add_write_protect(mmc, write_protect_type, start, cnt);
+
+	return ret;
+}
+
+static int do_amlmmc_boot_wp(cmd_tbl_t *cmdtp, int flag, int argc, char *const argv[])
+{
+	int ret = CMD_RET_USAGE;
+	u8 ext_csd[512] = {0};
+	char *name = NULL;
+	char *type = NULL;
+	struct mmc *mmc;
+	int dev = 1;
+	u8 boot_wp = 0;
+	u8 boot_wp_status = 0;
+	u8 perm_dis = 0;
+	u8 perm_en = 0;
+
+	if (argc != 4)
+		return ret;
+
+	name = argv[2];
+	type = argv[3];
+	mmc = find_mmc_device(dev);
+	if (!mmc)
+		return 1;
+
+	if (IS_SD(mmc)) {
+		mmc = find_mmc_device(~dev);
+		if (!mmc)
+			return 1;
+		if (IS_SD(mmc)) {
+			printf("SD card can not be write protect\n");
+			return 1;
+		}
+	}
+
+	mmc_init(mmc);
+
+	ret = mmc_get_ext_csd(mmc, ext_csd);
+	if (ret)
+		printf("get ext_csd failed\n");
+
+	boot_wp = ext_csd[EXT_CSD_BOOT_WP];
+	boot_wp_status = ext_csd[EXT_CSD_BOOT_WP_STATUS];
+
+	perm_dis = boot_wp & 0x10;
+	perm_en = boot_wp & 0x4;
+
+	if (!strcmp(type, "permanent") && perm_dis == 0) {
+		if (!strcmp(name, "both"))
+			boot_wp = 0x4;
+		else if (!strcmp(name, "boot0"))
+			boot_wp = 0x84;
+		else if (!strcmp(name, "boot1"))
+			boot_wp = 0x8c;
+		else
+			return -1;
+	}
+
+	if (!strcmp(type, "poweron")) {
+		if (!strcmp(name, "both") && perm_en == 0) {
+			boot_wp |= 0x1;
+		} else if (!strcmp(name, "boot0")) {
+			boot_wp |= 0x81;
+			boot_wp |= boot_wp_status & 0x8;
+		} else if (!strcmp(name, "boot1")) {
+			boot_wp |= 0x83;
+		} else {
+			return -1;
+		}
+	}
+
+	printf("boot_wp is 0x%x\n", boot_wp);
+
+	ret = mmc_set_ext_csd(mmc, EXT_CSD_BOOT_WP, boot_wp);
+	if (ret) {
+		printf("set ext_csd boot_wp field failed\n");
+		return ret;
+	}
+
+	return ret;
+}
+
+static int do_amlmmc_boot_wp_status(cmd_tbl_t *cmdtp,
+		int flag, int argc, char *const argv[])
+{
+	int ret = CMD_RET_USAGE;
+	u8 ext_csd[512] = {0};
+	u8 boot_wp_status;
+	struct mmc *mmc;
+	int dev = 1;
+
+	if (argc != 2)
+		return ret;
+
+	mmc = find_mmc_device(dev);
+	if (!mmc)
+		return ret;
+
+	if (IS_SD(mmc)) {
+		mmc = find_mmc_device(~dev);
+		if (!mmc)
+			return ret;
+		if (IS_SD(mmc)) {
+			printf("SD card can not be write protect\n");
+			return 1;
+		}
+	}
+
+	mmc_init(mmc);
+	ret = mmc_get_ext_csd(mmc, ext_csd);
+	if (ret)
+		printf("get ext_csd failed\n");
+	boot_wp_status =  ext_csd[EXT_CSD_BOOT_WP_STATUS];
+
+	if ((boot_wp_status & 0x3) == 0)
+		printf("boot0 is not protected\n");
+	else if ((boot_wp_status & 0x3) == 1)
+		printf("boot0 is power on protected\n");
+	else if ((boot_wp_status & 0x3) == 2)
+		printf("boot0 is permanently protected\n");
+
+	if ((boot_wp_status & 0xc) == 0)
+		printf("boot1 is not protected\n");
+	else if ((boot_wp_status & 0xc) == 4)
+		printf("boot1 is power on protected\n");
+	else if ((boot_wp_status & 0xc) == 8)
+		printf("boot1 is permanently protected\n");
 
 	return ret;
 }
@@ -2765,7 +2809,7 @@ static int do_amlmmc_send_wp_type(cmd_tbl_t *cmdtp,
 		ret = send_add_wp_type(mmc, start, cnt);
 
 	if (ret) {
-		printf("Failed: send parittion write protect type failed\n");
+		printf("Failed: send partition write protect type failed\n");
 	}
 
 	return ret;
@@ -2906,7 +2950,7 @@ static int do_amlmmc_driver_strength(cmd_tbl_t *cmdtp,
 	return ret;
 }
 
-#ifdef MMC_HS200_MODE
+#ifdef MMC_HS400_MODE
 static int do_amlmmc_reset_delay(cmd_tbl_t *cmdtp, int flag,
 		int argc, char * const argv[])
 {
@@ -3367,15 +3411,17 @@ static cmd_tbl_t cmd_amlmmc[] = {
 	U_BOOT_CMD_MKENT(controller,    3, 0, do_amlmmc_controller,    "", ""),
 	U_BOOT_CMD_MKENT(size,          4, 0, do_amlmmc_size,          "", ""),
 	U_BOOT_CMD_MKENT(env,           2, 0, do_amlmmc_env,           "", ""),
-	U_BOOT_CMD_MKENT(write_protect, 5, 0, do_amlmmc_write_protect,  "", ""),
+	U_BOOT_CMD_MKENT(write_protect, 5, 0, do_amlmmc_write_protect,   "", ""),
 	U_BOOT_CMD_MKENT(send_wp_status, 4, 0, do_amlmmc_send_wp_status, "", ""),
-	U_BOOT_CMD_MKENT(send_wp_type,   4, 0, do_amlmmc_send_wp_type, "", ""),
-	U_BOOT_CMD_MKENT(clear_wp,      4, 0, do_amlmmc_clear_wp,      "", ""),
+	U_BOOT_CMD_MKENT(send_wp_type,   4, 0, do_amlmmc_send_wp_type,   "", ""),
+	U_BOOT_CMD_MKENT(clear_wp,       4, 0, do_amlmmc_clear_wp,       "", ""),
+	U_BOOT_CMD_MKENT(boot_wp,        4, 0, do_amlmmc_boot_wp,        "", ""),
+	U_BOOT_CMD_MKENT(boot_wp_status, 2, 0, do_amlmmc_boot_wp_status, "", ""),
 	U_BOOT_CMD_MKENT(ds,            4, 0, do_amlmmc_driver_strength, "", ""),
 #ifdef CONFIG_SECURITYKEY
 	U_BOOT_CMD_MKENT(key,           2, 0, do_amlmmc_key,           "", ""),
 #endif
-#ifdef MMC_HS200_MODE
+#ifdef MMC_HS400_MODE
 	U_BOOT_CMD_MKENT(clktest,    3, 0, do_amlmmc_clktest,    "", ""),
 	U_BOOT_CMD_MKENT(refix,    3, 0, do_amlmmc_refix,    "", ""),
 	U_BOOT_CMD_MKENT(move_all, 4, 0, do_amlmmc_move_all_delay, "", ""),
@@ -3412,7 +3458,7 @@ U_BOOT_CMD(
 	"amlmmc erase <partition_name> addr_byte# cnt_byte\n"
 	"amlmmc erase <partition_name>/<device num>\n"
 	"amlmmc rescan <device_num>\n"
-	"amlmmc part <device_num> - show partition infomation of mmc\n"
+	"amlmmc part <device_num> - show partition information of mmc\n"
 	"amlmmc list - lists available devices\n"
 	"amlmmc env -  display env partition offset\n"
 	"amlmmc switch <device_num> <part name> - part name : boot0, boot1, user\n"
@@ -3430,12 +3476,14 @@ U_BOOT_CMD(
 	"amlmmc send_wp_type <partition_name> send protect type of partition\n"
 	"amlmmc send_wp_type <addr_base16> <cnt_base10> send protect type on specified address\n"
 	"amlmmc clear_wp <partition_name> clear write protect of partition\n"
-	"amlmmc clear_wp <addr_base16> <cnt_base10> clear write protect on specified addresst\n"
+	"amlmmc clear_wp <addr_base16> <cnt_base10> clear write protect on specified address\n"
+	"amlmmc boot_wp <boot number> <write protect type> boot0/boot1/both, /poweron/permanent\n"
+	"amlmmc boot_wp_status send boot write protect status\n"
 	"amlmmc ds <dev_num> <val> set driver strength\n"
 #ifdef CONFIG_SECURITYKEY
 	"amlmmc key - disprotect key partition\n"
 #endif
-#ifdef MMC_HS200_MODE
+#ifdef MMC_HS400_MODE
 	"amlmmc clktest <dev> - display info of delaycell and count\n"
 	"amlmmc reset_dly <dev> - reset all delay register\n"
 	"amlmmc set_rxdly <dev> <0xdelay1> <0xdelay2> - manually set rx delay value\n"
@@ -3705,7 +3753,7 @@ int dtb_read(void *addr)
 			update_old_dtb(mmc, addr);
 		break;
 		default:
-			dtb_err("impossble valid values.\n");
+			dtb_err("impossible valid values.\n");
 			BUG();
 		break;
 	}
@@ -3767,7 +3815,7 @@ int dtb_write(void *addr)
 	return ret;
 }
 
-extern int check_valid_dts(unsigned char *buffer);
+extern int check_valid_dts(unsigned char *buffer, unsigned char **dts);
 int renew_partition_tbl(unsigned char *buffer)
 {
 	int ret = 0;
@@ -3780,7 +3828,7 @@ int renew_partition_tbl(unsigned char *buffer)
 		return 1;
 	memcpy(temp, buffer, AML_DTB_IMG_MAX_SZ);
 	/* todo, check new dts imcoming.... */
-	ret = check_valid_dts(temp);
+	ret = check_valid_dts(temp, NULL);
 	free(temp);
 
 	/* only the dts new is valid */
@@ -3921,7 +3969,7 @@ __weak int emmc_update_mbr(unsigned char *buffer)
 #endif
 	ret = get_partition_from_dts(buffer);
 	if (ret) {
-		printf("Fail to get partition talbe from dts\n");
+		printf("Fail to get partition table from dts\n");
 		goto _out;
 	}
 	ret = mmc_device_init(_dtb_init());
@@ -4139,6 +4187,42 @@ int do_emmc_fb_write(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 	return ret;
 }
 
+int do_emmc_key_read(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
+{
+	int ret = 0;
+	void *addr = NULL;
+	u64 size;
+	u32 actual_length = 0;
+	char *endp;
+
+	if (argc != 4)
+		return CMD_RET_USAGE;
+
+	addr = (void *)ustrtoull(argv[2], &endp, 16);
+	size = ustrtoull(argv[3], &endp, 16);
+	printf("enter emmc key read !!\n");
+	printf("addr:%p   size:%llx\n", addr, size);
+	ret = mmc_key_read(addr, size, &actual_length);
+	printf("ret:%d\n", ret);
+	return ret;
+}
+
+int do_emmc_key_write(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
+{
+	int ret = 0;
+	void *addr = NULL;
+	u64 size;
+	u32 actual_length = 0;
+	char *endp;
+
+	if (argc != 4)
+		return CMD_RET_USAGE;
+
+	addr = (void *)ustrtoull(argv[2], &endp, 16);
+	size = ustrtoull(argv[3], &endp, 16);
+	ret = mmc_key_write(addr, size, &actual_length);
+	return ret;
+}
 
 static cmd_tbl_t cmd_emmc[] = {
 	U_BOOT_CMD_MKENT(dtb_read,  4, 0, do_emmc_dtb_read,  "", ""),
@@ -4146,6 +4230,8 @@ static cmd_tbl_t cmd_emmc[] = {
 	U_BOOT_CMD_MKENT(erase,     3, 0, do_emmc_erase,     "", ""),
 	U_BOOT_CMD_MKENT(fastboot_read, 4, 0, do_emmc_fb_read, "", ""),
 	U_BOOT_CMD_MKENT(fastboot_write, 4, 0, do_emmc_fb_write, "", ""),
+	U_BOOT_CMD_MKENT(key_read, 4, 0, do_emmc_key_read, "", ""),
+	U_BOOT_CMD_MKENT(key_write, 4, 0, do_emmc_key_write, "", ""),
 };
 
 static int do_emmc_dtb_key(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
@@ -4170,5 +4256,8 @@ U_BOOT_CMD(
 	"emmc erase dtb\n"
 	"emmc erase key\n"
 	"emmc fastboot_read addr size\n"
-	"emmc fastboot_write addr size\n");
+	"emmc fastboot_write addr size\n"
+	"emmc key_read addr size\n"
+	"emmc key_write addr size\n"
+);
 

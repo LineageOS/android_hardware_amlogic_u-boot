@@ -1,23 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * board/amlogic/txl_skt_v1/firmware/scp_task/dvfs_board.c
+ * board/amlogic/axg_s400_v1_sbr/firmware/scp_task/dvfs_board.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #include "pwm_ctrl.h"
 
@@ -31,7 +18,7 @@ struct scpi_opp_entry cpu_dvfs_tbl[] = {
 	DVFS(1000000000,  910+CHIP_ADJUST+RIPPLE_ADJUST),
 	DVFS(1200000000,  940+CHIP_ADJUST+RIPPLE_ADJUST),
 	DVFS(1296000000,  980+CHIP_ADJUST+RIPPLE_ADJUST),
-	DVFS(1416000000, 1050+CHIP_ADJUST+RIPPLE_ADJUST),
+	DVFS(1416000000, 1080 + CHIP_ADJUST + RIPPLE_ADJUST),
 };
 
 void pwm_init(void)

@@ -39,6 +39,9 @@
 #define CONFIG_PLATFORM_POWER_INIT
 #define CONFIG_VCCK_INIT_VOLTAGE	1120
 #define CONFIG_VDDEE_INIT_VOLTAGE	1000		// voltage for power up
+
+/*smc*/
+#define CONFIG_ARM_SMCCC       1
 #define CONFIG_VDDEE_SLEEP_VOLTAGE	 850		// voltage for suspend
 
 /* config for khadas kbi */
@@ -57,6 +60,7 @@
 
 
 /* configs for CEC */
+#undef CONFIG_CEC_OSD_NAME
 #define CONFIG_CEC_OSD_NAME		"KVIM"
 #define CONFIG_CEC_WAKEUP
 #define CONFIG_BT_WAKEUP

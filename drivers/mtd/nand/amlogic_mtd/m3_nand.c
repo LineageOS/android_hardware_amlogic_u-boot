@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * drivers/mtd/nand/amlogic_mtd/m3_nand.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include <common.h>
 #include <nand.h>
@@ -212,7 +200,9 @@ void pinmux_select_chip_mtd(unsigned ce_enable, unsigned rb_enable)
 			AMLNF_SET_REG_MASK(P_PERIPHS_PIN_MUX_1, 2);
 	} else if ((cpu_id.family_id == MESON_CPU_MAJOR_ID_TXHD)
 		|| (cpu_id.family_id == MESON_CPU_MAJOR_ID_TL1) ||
-		(cpu_id.family_id == MESON_CPU_MAJOR_ID_TM2)) {
+		(cpu_id.family_id == MESON_CPU_MAJOR_ID_TM2) ||
+		(cpu_id.family_id == MESON_CPU_MAJOR_ID_T5D) ||
+		(cpu_id.family_id == MESON_CPU_MAJOR_ID_T5W)) {
 		if (!((ce_enable >> 10) & 1))
 			AMLNF_SET_REG_MASK(P_PERIPHS_PIN_MUX_1, (2 << 16));
 	} else if ((cpu_id.family_id == MESON_CPU_MAJOR_ID_GXBB) ||
@@ -403,7 +393,6 @@ static void m3_nand_adjust_timing(struct aml_nand_chip *aml_chip)
 
 	NFC_SET_CFG(controller , 0);
 	NFC_SET_TIMING_ASYC(controller, bus_timing, (bus_cycle - 1));
-
 	NFC_SEND_CMD(controller, 1<<31);
 }
 
@@ -476,7 +465,9 @@ static int m3_nand_options_confirm(struct aml_nand_chip *aml_chip)
 	    (cpu_id.family_id == MESON_CPU_MAJOR_ID_AXG) ||
 	    (cpu_id.family_id == MESON_CPU_MAJOR_ID_TXHD) ||
 		(cpu_id.family_id == MESON_CPU_MAJOR_ID_TL1) ||
-		(cpu_id.family_id == MESON_CPU_MAJOR_ID_TM2))
+		(cpu_id.family_id == MESON_CPU_MAJOR_ID_TM2) ||
+		(cpu_id.family_id == MESON_CPU_MAJOR_ID_T5D) ||
+		(cpu_id.family_id == MESON_CPU_MAJOR_ID_T5W))
 		options_support = NAND_ECC_BCH8_MODE;
 
 	switch (options_support) {
@@ -577,7 +568,7 @@ static int m3_nand_options_confirm(struct aml_nand_chip *aml_chip)
 			aml_chip->ecc_max = 16;
 			break;
 		default :
-			printk("unknow ecc mode, error!");
+			printf("unknown ecc mode, error!");
 			error = -ENXIO;
 			break;
 	}
@@ -586,7 +577,7 @@ static int m3_nand_options_confirm(struct aml_nand_chip *aml_chip)
 	plat->platform_nand_data.chip.options & NAND_INTERLEAVING_OPTIONS_MASK;
 	options_define = (aml_chip->options & NAND_INTERLEAVING_OPTIONS_MASK);
 	if (options_selected > options_define) {
-		printk("INTERLEAV change! \n");
+		printk("INTERLEAVE change! \n");
 		options_selected = options_define;
 	}
 	switch (options_selected) {
@@ -905,8 +896,6 @@ static int m3_nand_probe(struct aml_nand_platform *plat, unsigned dev_num)
 exit_error:
 	if (aml_chip)
 		free(aml_chip);
-	if (mtd)
-		mtd->name = NULL;
 	return err;
 }
 
@@ -1003,12 +992,12 @@ void nand_init(void)
 		return;
 	}
 
-	controller = kzalloc(sizeof(struct hw_controller), GFP_KERNEL);
+	controller = malloc(sizeof(struct hw_controller));
 	if (controller == NULL) {
 		printk("%s kzalloc controller failed\n", __func__);
 		return;
 	}
-
+	memset(controller, 0, sizeof(struct hw_controller));
 	controller->chip_num = 1; /* assume chip num is 1 */
 	for (i = 0; i < MAX_CHIP_NUM; i++) {
 		controller->ce_enable[i] =
@@ -1038,7 +1027,7 @@ void nand_init(void)
 
 	nand_curr_device = 1; //fixit
 	amlmtd_init = 1;
-	if (ret)
+	if (ret && controller)
 		free(controller);
 
 	return;

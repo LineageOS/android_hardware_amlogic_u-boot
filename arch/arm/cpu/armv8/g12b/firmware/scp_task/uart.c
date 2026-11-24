@@ -1,23 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * arch/arm/cpu/armv8/txl/firmware/scp_task/uart.c
+ * arch/arm/cpu/armv8/g12b/firmware/scp_task/uart.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #include "registers.h"
 #include <stdint.h>
@@ -61,6 +48,14 @@
 #define P_UART_CTRL(uart_base)		P_UART(uart_base, UART_CTRL)
 #define P_UART_STATUS(uart_base)	P_UART(uart_base, UART_STATUS)
 
+#define ADDR_IS_FEAT_DISABLE_PRINT 	EFUSE_LIC0
+#define FEAT_DISABLE_PRINT    22
+
+int IS_FEAT_DIS_PRINT(void)
+{
+	return ((readl(ADDR_IS_FEAT_DISABLE_PRINT) >> FEAT_DISABLE_PRINT) & 1);
+}
+
 static int uart_tx_isfull(void)
 {
 	return readl(P_UART_STATUS(UART_PORT_CONS)) &
@@ -74,6 +69,10 @@ void wait_uart_empty(void)
 		;
 #else
 	unsigned int count=0;
+
+	if (IS_FEAT_DIS_PRINT())
+		return;
+
 	do {
 		if ((readl(P_UART_STATUS(UART_PORT_CONS)) & (1 << 22)) == 0)
 			_udelay(4);
@@ -86,6 +85,9 @@ void wait_uart_empty(void)
 
 void uart_tx_flush(void)
 {
+	if (IS_FEAT_DIS_PRINT())
+		return;
+
 	while (!(readl(P_UART_STATUS(UART_PORT_CONS)) &
 		UART_STAT_MASK_TFIFO_EMPTY))
 		;
@@ -93,6 +95,9 @@ void uart_tx_flush(void)
 
 int uart_putc(int c)
 {
+	if (IS_FEAT_DIS_PRINT())
+		return 0;
+
 	if (c == '\n')
 		uart_putc('\r');
 
@@ -108,6 +113,9 @@ int uart_putc(int c)
 
 int uart_puts(const char *s)
 {
+	if (IS_FEAT_DIS_PRINT())
+		return 0;
+
 	while (*s)
 		uart_putc(*s++);
 	return 1;
@@ -117,6 +125,10 @@ void uart_put_hex(unsigned int data, unsigned bitlen)
 {
 	int i;
 	unsigned char s;
+
+	if (IS_FEAT_DIS_PRINT())
+		return;
+
 	for (i = bitlen - 4; i >= 0; i -= 4) {
 		if ((data >> i) == 0) {
 			uart_putc(0x30);

@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * include/rtk_fw.h
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #ifndef __RTLFW_H__
 #define __RTLFW_H__
@@ -26,8 +14,8 @@ Description:
 #define	ENODEV		19	/* No such device */
 #define HCI_CMD_READ_BD_ADDR 0x1009
 #define HCI_VENDOR_CHANGE_BDRATE 0xfc17
-#define HCI_VENDOR_READ_RTK_ROM_VERISION 0xfc6d
-#define HCI_VENDOR_READ_LMP_VERISION 0x1001
+#define HCI_VENDOR_READ_RTK_ROM_VERSION 0xfc6d
+#define HCI_VENDOR_READ_LMP_VERSION 0x1001
 #define HCI_VENDOR_SET_WAKE_UP_DEVICE 0xfc7b
 #define HCI_VENDOR_FORCE_RESET_AND_PATCHABLE    0xFC66
 /*******************************

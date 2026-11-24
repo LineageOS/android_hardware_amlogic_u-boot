@@ -1,23 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * board/amlogic/txl_skt_v1/txl_skt_v1.c
+ * board/amlogic/txl_p320_v1/txl_p320_v1.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #include <common.h>
 #include <malloc.h>
@@ -365,12 +352,10 @@ static void hdmi_tx_set_hdmi_5v(void)
 
 static int send_adc_channel_power_key(void)
 {
-	char *env;
+	char *env, *buf, *s;
 	unsigned int send_val;
-	unsigned int channel;
-	unsigned int keycode;
-	char *endp;
-	char *s;
+	unsigned long channel;
+	unsigned long keycode;
 
 	env = getenv("adc_ch_power_key");
 	if (!env) {
@@ -378,14 +363,16 @@ static int send_adc_channel_power_key(void)
 		return -1;
 	}
 	printf("adc env =%s\n", env);
-
-	s = strdup(env);
-	channel = ustrtoul(strsep(&s, ","), &endp, 0);
-	keycode = ustrtoul(strsep(&s, ","), &endp, 0);
-	printf("adc parse channel =%d\n",channel);
-	printf("adc parse keycode = %d\n",keycode);
+	buf = malloc(strlen(env) + 2);
+	s   = buf;
+	strcpy(buf, env);
+	channel = simple_strtoul(strsep(&s, ","), NULL, 16);
+	keycode = simple_strtoul(strsep(&s, ","), NULL, 10);
+	printf("adc parse channel =%ld\n",channel);
+	printf("adc parse keycode = %ld\n",keycode);
 
 	send_val = channel << 16 | keycode;
+	free(buf);
 
 	if (send_usr_data(SCPI_CL_ADC_POWER_KEY, (unsigned int *)&send_val,sizeof(send_val))) {
 		printf("send adc_power_key send error!...\n");
@@ -398,7 +385,6 @@ static int send_adc_channel_power_key(void)
 static int send_ir_power_key(void)
 {
 	char *env;
-	char *endp;
 	unsigned int env_val;
 
 	env = getenv("ir_power_key");
@@ -406,8 +392,8 @@ static int send_ir_power_key(void)
 		printf("not set ir env,or try env default -a\n");
 		return -1;
 	}
-	env_val = ustrtoul(env, &endp, 0);
-	printf("env ir_power_key = %u\n", env_val);
+	env_val = getenv_hex("ir_power_key", 0);
+	printf("env ir_power_key = %ud\n", env_val);
 
 	if (send_usr_data(SCPI_CL_IR_POWER_KEY, (unsigned int *)&env_val,sizeof(env_val))) {
 		printf("send ir_power_key send error!...\n");
@@ -437,16 +423,23 @@ int board_init(void)
 #ifdef CONFIG_BOARD_LATE_INIT
 int board_late_init(void){
 	int ret = 0;
-	char outputModePre[30];
-	char outputModeCur[30];
-	strcpy(outputModePre,getenv("outputmode"));
+	char outputModePre[30] = {0};
+	char outputModeCur[30] = {0};
+
+	if (getenv("default_env")) {
+		printf("factory reset, need default all uboot env\n");
+		run_command("defenv_reserv;setenv upgrade_step 2; saveenv;", 0);
+	}
 
 	//update env before anyone using it
-	run_command("get_rebootmode; echo reboot_mode=${reboot_mode}; "\
-			"if test ${reboot_mode} = factory_reset; then "\
-			"defenv_reserv;save; fi;", 0);
+	run_command("get_rebootmode; echo reboot_mode=${reboot_mode};", 0);
 	run_command("if itest ${upgrade_step} == 1; then "\
 				"defenv_reserv; setenv upgrade_step 2; saveenv; fi;", 0);
+
+	if (getenv("outputmode")) {
+		strncpy(outputModePre, getenv("outputmode"), 29);
+	}
+
 	/*add board late init function here*/
 	ret = run_command("store dtb read $dtb_mem_addr", 1);
 	if (ret) {
@@ -505,7 +498,7 @@ int board_late_init(void){
 	if (ret != 0) {
 		printf("send ir_power_key failed\n");
 	}
-	strcpy(outputModeCur,getenv("outputmode"));
+	strncpy(outputModeCur, getenv("outputmode"), 29);
 	if (strcmp(outputModeCur,outputModePre)) {
 		printf("uboot outputMode change saveenv old:%s - new:%s\n",outputModePre,outputModeCur);
 		run_command("saveenv", 0);

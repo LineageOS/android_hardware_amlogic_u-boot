@@ -1,25 +1,16 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * include/amlogic/hdmi.h
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #ifndef __HDMI_H__
 #define __HDMI_H__
+
+/* the default max_tmds_clk is 165MHz/5 in H14b Table 8-16 */
+#define DEFAULT_MAX_TMDS_CLK    33
 
 /* Little-Endian format */
 enum scdc_addr {
@@ -54,7 +45,7 @@ enum scdc_addr {
 /* HDMI VIC definitions */
 enum hdmi_vic {
 	/* Refer to CEA 861-D */
-	HDMI_unkown = 0,
+	HDMI_unknown = 0,
 	HDMI_640x480p60_4x3 = 1,
 	HDMI_720x480p60_4x3 = 2,
 	HDMI_720x480p60_16x9 = 3,
@@ -114,7 +105,7 @@ enum hdmi_vic {
 	HDMI_720x480p240_16x9 = 57,
 	HDMI_720x480i240_4x3 = 58,
 	HDMI_720x480i240_16x9 = 59,
-	/* Refet to CEA 861-F */
+	/* Refer to CEA 861-F */
 	HDMI_1280x720p24_16x9 = 60,
 	HDMI_1280x720p25_16x9 = 61,
 	HDMI_1280x720p30_16x9 = 62,
@@ -182,10 +173,8 @@ enum hdmi_vic {
 		HDMITX_VIC420_OFFSET + HDMI_3840x2160p50_64x27,
 	HDMI_3840x2160p60_64x27_Y420 =
 		HDMITX_VIC420_OFFSET + HDMI_3840x2160p60_64x27,
-	HDMIV_480x320p60hz,
 	HDMIV_640x480p60hz = HDMITX_VESA_OFFSET,
 	HDMIV_800x480p60hz,
-	HDMIV_1280x480p60hz,
 	HDMIV_800x600p60hz,
 	HDMIV_852x480p60hz,
 	HDMIV_854x480p60hz,
@@ -207,13 +196,50 @@ enum hdmi_vic {
 	HDMIV_1600x1200p60hz,
 	HDMIV_1680x1050p60hz,
 	HDMIV_1920x1200p60hz,
+	HDMIV_2048x1080p24hz,
 	HDMIV_2160x1200p90hz,
 	HDMIV_2560x1080p60hz,
 	HDMIV_2560x1440p60hz,
 	HDMIV_2560x1600p60hz,
 	HDMIV_3440x1440p60hz,
 	HDMIV_2400x1200p90hz,
+	HDMIV_3840x1080p60hz,
 };
+
+/* Compliance with old definitions */
+#define HDMI_640x480p60         HDMI_640x480p60_4x3
+#define HDMI_480p60             HDMI_720x480p60_4x3
+#define HDMI_480p60_16x9        HDMI_720x480p60_16x9
+#define HDMI_720p60             HDMI_1280x720p60_16x9
+#define HDMI_1080i60            HDMI_1920x1080i60_16x9
+#define HDMI_480i60             HDMI_720x480i60_4x3
+#define HDMI_480i60_16x9        HDMI_720x480i60_16x9
+#define HDMI_480i60_16x9_rpt    HDMI_2880x480i60_16x9
+#define HDMI_1440x480p60        HDMI_1440x480p60_4x3
+#define HDMI_1440x480p60_16x9   HDMI_1440x480p60_16x9
+#define HDMI_1080p60            HDMI_1920x1080p60_16x9
+#define HDMI_576p50             HDMI_720x576p50_4x3
+#define HDMI_576p50_16x9        HDMI_720x576p50_16x9
+#define HDMI_720p50             HDMI_1280x720p50_16x9
+#define HDMI_1080i50            HDMI_1920x1080i50_16x9
+#define HDMI_576i50             HDMI_720x576i50_4x3
+#define HDMI_576i50_16x9        HDMI_720x576i50_16x9
+#define HDMI_576i50_16x9_rpt    HDMI_2880x576i50_16x9
+#define HDMI_1080p50            HDMI_1920x1080p50_16x9
+#define HDMI_1080p24            HDMI_1920x1080p24_16x9
+#define HDMI_1080p25            HDMI_1920x1080p25_16x9
+#define HDMI_1080p30            HDMI_1920x1080p30_16x9
+#define HDMI_1080p120           HDMI_1920x1080p120_16x9
+#define HDMI_480p60_16x9_rpt    HDMI_2880x480p60_16x9
+#define HDMI_576p50_16x9_rpt    HDMI_2880x576p50_16x9
+#define HDMI_4k2k_24            HDMI_3840x2160p24_16x9
+#define HDMI_4k2k_25            HDMI_3840x2160p25_16x9
+#define HDMI_4k2k_30            HDMI_3840x2160p30_16x9
+#define HDMI_4k2k_50            HDMI_3840x2160p50_16x9
+#define HDMI_4k2k_60            HDMI_3840x2160p60_16x9
+#define HDMI_4k2k_smpte_24      HDMI_4096x2160p24_256x135
+#define HDMI_4k2k_smpte_50      HDMI_4096x2160p50_256x135
+#define HDMI_4k2k_smpte_60      HDMI_4096x2160p60_256x135
 
 /* CEA TIMING STRUCT DEFINITION */
 struct hdmi_cea_timing {
@@ -262,6 +288,7 @@ enum block_type {
 	ERROR_NULL = 0,
 	ERROR_LENGTH,
 	ERROR_OUI,
+	ERROR_VER,
 	CORRECT,
 };
 
@@ -288,6 +315,12 @@ enum block_type {
 	#define YCC_RANGE_LIM           0
 	#define YCC_RANGE_FUL           1
 	#define YCC_RANGE_RSVD          2
+
+#define CONFIG_CSC (CMD_CONF_OFFSET + 0x1000 + 0x05)
+#define CSC_Y444_8BIT 0x1
+#define CSC_Y422_12BIT 0x2
+#define CSC_RGB_8BIT 0x3
+#define CSC_UPDATE_AVI_CS 0x10
 
 struct hdr_info {
 	unsigned int hdr_sup_eotf_sdr:1;
@@ -399,6 +432,10 @@ struct dv_info {
 	uint8_t backlt_min_luma;/*only ver2*/
 	uint8_t Interface;/*only ver2*/
 	uint8_t sup_10b_12b_444;/*only ver2*/
+	uint8_t support_DV_RGB_444_8BIT;
+	uint8_t support_LL_YCbCr_422_12BIT;
+	uint8_t support_LL_RGB_444_10BIT;
+	uint8_t support_LL_RGB_444_12BIT;
 };
 
 enum eotf_type {
@@ -438,11 +475,14 @@ struct dv_vsif_para {
 
 #define Y420CMDB_MAX 32
 #define VIC_MAX_NUM  256
+#define SVD_VIC_MAX_NUM  128
 struct rx_cap {
 	unsigned int native_Mode;
 	/*video*/
 	unsigned int VIC[VIC_MAX_NUM];
+	unsigned int SVD_VIC[SVD_VIC_MAX_NUM]; /* used to store SVD in VDB */
 	unsigned int VIC_count;
+	unsigned int SVD_VIC_count;
 	unsigned int native_VIC;
 	/*vendor*/
 	unsigned int IEEEOUI;
@@ -486,7 +526,7 @@ struct rx_cap {
 	/*blk0 check sum*/
 	unsigned char chksum;
 	/*blk0-3 check sum*/
-	unsigned char checksum[10];
+	char checksum[10];
 	unsigned char edid_changed;
 	/* for total = 32*8 = 256 VICs */
 	/* for Y420CMDB bitmap */
@@ -517,6 +557,14 @@ struct color_attr_to_string {
 	const char *color_attr_string;
 };
 
+#define DOLBY_VISION_LL_RGB             3
+#define DOLBY_VISION_LL_YUV             2
+#define DOLBY_VISION_STD_ENABLE         1
+#define DOLBY_VISION_DISABLE            0
+#define DOLBY_VISION_ENABLE	1
+
+#define HDMI_IEEEOUI 0x000C03
+
 enum hdmi_color_depth {
 	HDMI_COLOR_DEPTH_24B = 4,
 	HDMI_COLOR_DEPTH_30B = 5,
@@ -543,6 +591,16 @@ enum hdmi_audio_packet {
 	HDMI_AUDIO_PACKET_HBR = 0x09,
 };
 
+enum hdmi_phy_para {
+	HDMI_PHYPARA_6G = 1, /* 2160p60hz 444 8bit */
+	HDMI_PHYPARA_4p5G, /* 2160p50hz 420 12bit */
+	HDMI_PHYPARA_3p7G, /* 2160p30hz 444 10bit */
+	HDMI_PHYPARA_3G, /* 2160p24hz 444 8bit */
+	HDMI_PHYPARA_LT3G, /* 1080p60hz 444 12bit */
+	HDMI_PHYPARA_DEF = HDMI_PHYPARA_LT3G,
+	HDMI_PHYPARA_270M, /* 480p60hz 444 8bit */
+};
+
 /* get hdmi cea timing
  * t: struct hdmi_cea_timing *
  */
@@ -563,7 +621,7 @@ struct parse_cr {
 	const char *name;
 };
 
-#define EDID_BLK_NO	4
+#define EDID_BLK_NO	8
 #define EDID_BLK_SIZE	128
 struct hdmi_format_para {
 	enum hdmi_vic vic;
@@ -610,13 +668,101 @@ struct hdmitx_dev {
 	enum mode_type hdmi_current_tunnel_mode;
 	/* Add dongle_mode, clock, phy may be different from mbox */
 	unsigned int dongle_mode;
+	bool config_csc_en;
+	bool hpd_state;
+};
+
+#define MODE_LEN	32
+#define VESA_MAX_TIMING 64
+#define DEFAULT_OUTPUTMODE_ENV		"1080p60hz"
+#define DEFAULT_HDMIMODE_ENV		"1080p60hz"
+#define DEFAULT_COLORATTRIBUTE_ENV	"444,8bit"
+
+#define DEFAULT_COLOR_FORMAT_4K         "420,8bit"
+#define DEFAULT_COLOR_FORMAT            "rgb,8bit"
+#define DEFAULT_HDMI_MODE               "720p60hz"
+
+typedef enum {
+	DOLBY_VISION_PRIORITY = 0,
+	HDR10_PRIORITY        = 1,
+	SDR_PRIORITY          = 2,
+} hdr_priority_e;
+
+typedef enum {
+	HDR_POLICY_SINK   = 0,
+	HDR_POLICY_SOURCE = 1,
+} hdr_policy_e;
+
+enum {
+	RESOLUTION_PRIORITY = 0,
+	FRAMERATE_PRIORITY  = 1,
+};
+
+typedef struct input_hdmi_data {
+	char ubootenv_hdmimode[MODE_LEN];
+	char ubootenv_colorattribute[MODE_LEN];
+	int ubootenv_dv_type;
+	/* dynamic range fromat preference,0:dolby vision,1:hdr,2:sdr */
+	hdr_priority_e hdr_priority;
+	/* dynamic range policy,0 :follow sink, 1: match content */
+	hdr_policy_e hdr_policy;
+	#if 0
+	bool isbestpolicy;
+	bool isSupport4K30Hz;
+	bool isSupport4K;
+	bool isDeepColor;
+	bool isframeratepriority;
+	bool isLowPowerMode;
+	#endif
+	struct rx_cap *pRXCap;
+} hdmi_data_t;
+
+typedef struct scene_output_info {
+	char final_displaymode[MODE_LEN];
+	char final_deepcolor[MODE_LEN];
+	int final_dv_type;
+} scene_output_info_t;
+
+struct dispmode_vic {
+	const char *disp_mode;
+	enum hdmi_vic VIC;
 };
 
 struct hdmi_format_para *hdmi_get_fmt_paras(enum hdmi_vic vic);
 enum hdmi_vic hdmi_get_fmt_vic(char const *name);
 void hdmi_parse_attr(struct hdmi_format_para *para, char const *name);
+int hdmitx_edid_VIC_support(enum hdmi_vic vic);
+enum hdmi_vic hdmitx_edid_vic_tab_map_vic(const char *disp_mode);
+const char *hdmitx_edid_vic_tab_map_string(enum hdmi_vic vic);
+const char *hdmitx_edid_vic_to_string(enum hdmi_vic vic);
+bool hdmitx_edid_check_valid_mode(struct hdmitx_dev *hdev,
+	struct hdmi_format_para *para);
+enum hdmi_vic hdmitx_edid_get_VIC(struct hdmitx_dev *hdev,
+	const char *disp_mode, char force_flag);
+bool edid_parsing_ok(struct hdmitx_dev *hdev);
+bool is_dolby_enabled(void);
+bool is_tv_support_dv(struct hdmitx_dev *hdev);
+bool is_dv_preference(struct hdmitx_dev *hdev);
+bool is_hdr_preference(struct hdmitx_dev *hdev);
+
+void dolbyvision_scene_process(hdmi_data_t *hdmi_data,
+	scene_output_info_t *output_info);
+void sdr_scene_process(hdmi_data_t *hdmi_data,
+	scene_output_info_t *output_info);
+void hdr_scene_process(struct input_hdmi_data *hdmi_data,
+	scene_output_info_t *output_info);
+
+void get_hdmi_data(struct hdmitx_dev *hdev, hdmi_data_t *data);
+bool pre_process_str(char *name);
+struct hdmi_format_para *hdmi_tst_fmt_name(char const *name, char const *attr);
+bool is_support_4k(void);
+bool is_supported_mode_attr(hdmi_data_t *hdmi_data, char *mode_attr);
+bool hdmitx_chk_mode_attr_sup(hdmi_data_t *hdmi_data, char *mode, char *attr);
+int get_ubootenv_dv_type(void);
+
 void hdmi_tx_set(struct hdmitx_dev *hdev);
-int hdmi_outputmode_check(char *mode);
+int hdmitx_likely_frac_rate_mode(char *mode);
+int hdmi_outputmode_check(char *mode, unsigned int frac);
 /* Parsing RAW EDID data from edid to pRXCap */
 unsigned int hdmi_edid_parsing(unsigned char *edid, struct rx_cap *pRXCap);
 struct hdmi_format_para *hdmi_match_dtd_paras(struct dtd *t);
@@ -632,6 +778,7 @@ void hdmitx_set_vsif_pkt(enum eotf_type type, enum mode_type tunnel_mode,
 	struct dv_vsif_para *data);
 void hdmitx_set_hdr10plus_pkt(unsigned int flag,
 	struct hdr10plus_para *data);
+bool hdmitx_get_hpd_state_ext(void);
 
 /*
  * Must be called at uboot
@@ -639,6 +786,10 @@ void hdmitx_set_hdr10plus_pkt(unsigned int flag,
 void hdmi_tx_init(void);
 
 extern struct hdmitx_dev hdmitx_device;
+bool hdmitx_find_vendor(struct hdmitx_dev *hdev);
+bool hdmitx_find_vendor_null_pkt(struct hdmitx_dev *hdev);
+/* the hdmitx output limits to 1080p */
+bool is_hdmitx_limited_1080p(void);
 
 #ifndef printk
 #define printk printf

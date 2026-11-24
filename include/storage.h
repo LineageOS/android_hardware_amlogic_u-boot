@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * include/storage.h
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 /***********************************************
 *****Storage config of board, for ACS use.*****
@@ -31,7 +19,7 @@ Description:
 
 //Partition table defines
 #define NAND_PART_SIZE_FULL		-1
-#define MAX_PART_NUM			32
+#define MAX_PART_NUM			128
 #define	 MAX_PART_NAME_LEN		16
 //#define 	SZ_1M 					0x100000
 
@@ -72,6 +60,7 @@ struct partitions {
 	uint64_t size;			/* partition size */
 	uint64_t offset;		/* offset within the master space */
 	unsigned mask_flags;		/* master flags to mask out for this partition */
+	unsigned protect_flags; /*protect partition*/
 };
 
 struct config_nand {

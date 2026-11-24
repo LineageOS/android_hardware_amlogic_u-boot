@@ -1,20 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
  * drivers/display/osd/osd_io.h
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
-*/
-
+ */
 
 #ifndef _OSD_IO_H_
 #define _OSD_IO_H_
@@ -22,13 +12,70 @@
 #include <asm/arch/io.h>
 #include <asm/arch/secure_apb.h>
 
+#define REG_INDEX_VCBUS(reg)  (u32)((reg) & REG_BASE_VCBUS ? ((reg - REG_BASE_VCBUS) >> 2) : reg)
 
-#define REG_OFFSET_CBUS(reg)            ((reg << 2))
-#define REG_OFFSET_VCBUS(reg)           ((reg << 2))
+#define REG_OFFSET_CBUS(reg)  ((reg) << 2)
+#define REG_OFFSET_VCBUS(reg) ((reg) << 2)
 
-#define REG_ADDR_CBUS(reg)              (REG_BASE_CBUS + REG_OFFSET_CBUS(reg))
-#define REG_ADDR_VCBUS(reg)             (REG_BASE_VCBUS + REG_OFFSET_VCBUS(reg))
-#define REG_ADDR_HIU(reg)               (reg + 0L)
+#define REG_ADDR_CBUS(reg)    ((reg) & REG_BASE_CBUS ? reg + 0L : REG_BASE_CBUS + REG_OFFSET_CBUS(reg))
+#define REG_ADDR_VCBUS(reg)   ((reg) & REG_BASE_VCBUS ? reg + 0L : REG_BASE_VCBUS + REG_OFFSET_VCBUS(reg))
+#define REG_ADDR_HIU(reg)     (reg + 0L)
+
+#ifndef VIU_OSD3_BLK1_CFG_W4
+#define VIU_OSD3_BLK1_CFG_W4                       0x3d99
+#endif
+
+#ifndef VIU_OSD3_BLK2_CFG_W4
+#define VIU_OSD3_BLK2_CFG_W4                       0x3d9a
+#endif
+
+#ifndef VIU_OSD3_CTRL_STAT
+#define VIU_OSD3_CTRL_STAT                         0x3d80
+#endif
+
+#ifndef VIU_VD1_PATH_CTRL
+#define VIU_VD1_PATH_CTRL                          0x1a73
+#endif
+
+#ifndef VIU_VD2_PATH_CTRL
+#define VIU_VD2_PATH_CTRL                          0x1a74
+#endif
+
+#ifndef VIU_OSD1_PATH_CTRL
+#define VIU_OSD1_PATH_CTRL                         0x1a76
+#endif
+
+#ifndef VIU_OSD2_PATH_CTRL
+#define VIU_OSD2_PATH_CTRL                         0x1a77
+#endif
+
+#ifndef VIU_OSD3_PATH_CTRL
+#define VIU_OSD3_PATH_CTRL                         0x1a78
+#endif
+
+#ifndef VPP1_BLD_CTRL
+#define VPP1_BLD_CTRL                              0x5985
+#endif
+
+#ifndef VPP2_BLD_CTRL
+#define VPP2_BLD_CTRL                              0x59c5
+#endif
+
+#ifndef VPP1_BLEND_BLEND_DUMMY_DATA
+#define VPP1_BLEND_BLEND_DUMMY_DATA                0x59a9
+#endif
+
+#ifndef VPP1_BLEND_DUMMY_ALPHA
+#define VPP1_BLEND_DUMMY_ALPHA                     0x59aa
+#endif
+
+#ifndef VPP2_BLEND_BLEND_DUMMY_DATA
+#define VPP2_BLEND_BLEND_DUMMY_DATA                0x59e9
+#endif
+
+#ifndef VPP2_BLEND_DUMMY_ALPHA
+#define VPP2_BLEND_DUMMY_ALPHA                     0x59ea
+#endif
 
 static inline unsigned int osd_hiu_read(unsigned int _reg)
 {

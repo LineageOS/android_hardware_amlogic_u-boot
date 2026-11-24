@@ -24,6 +24,9 @@ ifdef CONFIG_BOOT_RETRY_TIME
 obj-y += bootretry.o
 endif
 
+UASAN_SANITIZE_board_f.o := n
+UASAN_SANITIZE_dlmalloc.o := n
+
 # boards
 obj-$(CONFIG_SYS_GENERIC_BOARD) += board_f.o
 obj-$(CONFIG_SYS_GENERIC_BOARD) += board_r.o
@@ -33,6 +36,7 @@ obj-y += cmd_boot.o
 obj-$(CONFIG_CMD_BOOTM) += cmd_bootm.o bootm.o bootm_os.o
 obj-y += cmd_help.o
 obj-y += cmd_version.o
+obj-y += aml_rollback.o
 
 #partitions
 obj-y += partitions.o
@@ -94,6 +98,7 @@ obj-$(CONFIG_CMD_DATE) += cmd_date.o
 obj-$(CONFIG_CMD_DEMO) += cmd_demo.o
 obj-$(CONFIG_CMD_SOUND) += cmd_sound.o
 obj-$(CONFIG_CMD_IRBLASTER) += cmd_irblaster.o
+obj-$(CONFIG_CMD_KEYPAD) += cmd_keypad.o
 ifdef CONFIG_4xx
 obj-$(CONFIG_CMD_SETGETDCR) += cmd_dcr.o
 endif
@@ -131,7 +136,16 @@ obj-$(CONFIG_CMD_IDE) += cmd_ide.o
 obj-$(CONFIG_CMD_IMMAP) += cmd_immap.o
 
 ifdef CONFIG_CMD_INI
-obj-y += ini/model.o ini/ini_proxy.o ini/UnifyKey.o ini/ini_platform.o ini/ini_io.o ini/ini_handler.o ini/ini_core.o ini/ini_log.o
+obj-y += ini/model.o
+obj-y += ini/model_lcd_cus_ctrl.o
+obj-y += ini/model_data_check.o
+obj-y += ini/ini_proxy.o
+obj-y += ini/UnifyKey.o
+obj-y += ini/ini_platform.o
+obj-y += ini/ini_io.o
+obj-y += ini/ini_handler.o
+obj-y += ini/ini_core.o
+obj-y += ini/ini_log.o
 endif
 obj-$(CONFIG_CMD_INI) += cmd_ini.o
 
@@ -146,7 +160,11 @@ ifdef CONFIG_BOOTLOADER_CONTROL_BLOCK
 obj-y += cmd_bcb.o
 obj-y += cmd_dynamic.o
 ifdef CONFIG_CMD_BOOTCTOL_AVB
+ifdef CONFIG_CMD_BOOTCTOL_VAB
+obj-y += cmd_bootctl_vab.o
+else
 obj-y += cmd_bootctl_avb.o
+endif
 else
 obj-y += cmd_bootctl.o
 endif
@@ -305,6 +323,7 @@ obj-y += malloc_simple.o
 endif
 obj-y += image.o
 obj-$(CONFIG_ANDROID_BOOT_IMAGE) += image-android.o
+obj-$(CONFIG_ZIRCON_BOOT_IMAGE) += image-zircon.o
 obj-$(CONFIG_OF_LIBFDT) += image-fdt.o
 obj-$(CONFIG_FIT) += image-fit.o
 obj-$(CONFIG_FIT_SIGNATURE) += image-sig.o
@@ -341,7 +360,7 @@ obj-y += cmd_vpp.o
 # amlogic commands
 obj-$(CONFIG_CMD_REBOOT) += cmd_reboot.o
 obj-y += cmd_scp.o
-obj-$(CONFIG_AML_HDMITX20) += hdmi_parameters.o hdmi_edid_parsing.o cmd_hdmitx.o
+obj-$(CONFIG_AML_HDMITX20) += hdmi_parameters.o hdmi_edid_parsing.o cmd_hdmitx.o hdmitx_policy.o
 obj-$(CONFIG_CMD_JTAG) += cmd_jtag.o
 obj-$(CONFIG_AML_OSD) += cmd_osd.o cmd_img_osd.o
 obj-$(CONFIG_AML_MINUI) += cmd_ui.o
@@ -349,6 +368,7 @@ obj-$(CONFIG_AML_DOLBY) += cmd_dolbyvision.o
 obj-$(CONFIG_AML_CVBS) += cmd_cvbs.o
 obj-$(CONFIG_AML_VOUT) += cmd_vout.o
 obj-$(CONFIG_AML_LCD) += cmd_lcd.o
+obj-$(CONFIG_MESON_LEDS_STATE_CONTROL) += cmd_leds_state.o
 obj-$(CONFIG_CMD_RSVMEM) += cmd_rsvmem.o
 obj-$(CONFIG_CMD_CHIPID) += cmd_chipid.o
 obj-$(CONFIG_CMD_WATCHDOG) += cmd_watchdog.o
@@ -361,6 +381,13 @@ obj-$(CONFIG_AML_ANTIROLLBACK) += anti-rollback.o
 obj-$(CONFIG_AML_SUPPORT_TLV) += aml_tlv.o
 obj-y += cmd_tee_log_level.o
 obj-y += cmd_avb.o
+obj-$(CONFIG_AML_FACTORY_PROVISION) += cmd_factory_provision.o
+obj-$(CONFIG_AML_WATERMARK) += cmd_watermark.o
+obj-$(CONFIG_AML_POWER_DOMAIN_SEC) += cmd_power.o
+obj-$(CONFIG_NOVERBOSE_BUILD) += cmd_bl30_print_set.o
+
+# zircon commands
+obj-$(CONFIG_ZIRCON_BOOT_IMAGE) += cmd_zircon_bootconfig.o
 
 # khadas commands
 obj-$(CONFIG_KHADAS_KBI) += cmd_kbi.o

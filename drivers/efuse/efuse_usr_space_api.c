@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * drivers/efuse/efuse_usr_space_api.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include <config.h>
 #include <common.h>
@@ -39,7 +27,7 @@ struct efusekey_info{
 };
 
 static struct _efuseCfgInf{
-    unsigned                initMaigc;//magic to indicate whether inited
+	unsigned int                initMagic;//magic to indicate whether inited
     unsigned                totalCfgKeyNums;
     struct efusekey_info *  pKeyInf;
 }
@@ -60,7 +48,7 @@ int efuse_usr_api_init_dtb(const char*  dt_addr)
 		EFUSE_ERR("fdt check failed [%s]\n", fdt_strerror(ret));
         return __LINE__;
     }
-    _efuseKeyInfos.initMaigc = 0;
+	_efuseKeyInfos.initMagic = 0;
 
 	nodeoffset = fdt_path_offset(dt_addr, "/efusekey");
 	if (nodeoffset < 0) {
@@ -69,6 +57,10 @@ int efuse_usr_api_init_dtb(const char*  dt_addr)
     }
 
 	phandle = fdt_getprop(dt_addr, nodeoffset, "keynum", NULL);
+	if (phandle == NULL) {
+		EFUSE_ERR("keynum handle is NULL\n");
+		return __LINE__;
+	}
 	efusekeynum = be32_to_cpup((u32 *)phandle);
 	EFUSE_MSG("keynum is %x\n", efusekeynum);
 
@@ -131,7 +123,7 @@ int efuse_usr_api_init_dtb(const char*  dt_addr)
     _efuseKeyInfos.totalCfgKeyNums = efusekeynum;
     _efuseKeyInfos.pKeyInf         = efusekey_infos;
     EFUSE_DBG("%s success!\n", __func__);
-    _efuseKeyInfos.initMaigc = 0xee;
+	_efuseKeyInfos.initMagic = 0xee;
 	return 0;
 
 err:
@@ -146,7 +138,7 @@ static int _get_cfg_key_inf_byname(const char* keyname, const struct efusekey_in
     struct efusekey_info* theKeyInf = _efuseKeyInfos.pKeyInf;
     int ret = 0;
 
-    if (0xee != _efuseKeyInfos.initMaigc) {
+	if (_efuseKeyInfos.initMagic != 0xee) {
         EFUSE_ERR("Pls init first.\n");
         return __LINE__;
     }
@@ -302,9 +294,9 @@ static int do_usr_efuse_api(cmd_tbl_t *cmdtp, int flag, int argc, char * const a
         {
             dtbLoadAddr = getenv("dtb_mem_addr");
             if (!dtbLoadAddr) {
-                setenv("dtb_mem_addr", simple_itoa(CONFIG_SYS_SDRAM_BASE + (16U<<20)));
+                setenv_hex("dtb_mem_addr", CONFIG_SYS_SDRAM_BASE + (16U<<20));
             }
-            dtbLoadAddr = (char*)simple_strtoul(dtbLoadAddr, NULL, 0);
+            dtbLoadAddr = (char *)getenv_hex("dtb_mem_addr", 0);
         }
         ret = efuse_usr_api_init_dtb(dtbLoadAddr);
     }

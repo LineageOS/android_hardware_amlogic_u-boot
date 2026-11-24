@@ -1,21 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
  * drivers/display/osd/osd.h
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * Author: Platform-BJ @platform.bj@amlogic.com
- *
-*/
+ */
 
 #ifndef _OSD_H_
 #define _OSD_H_
@@ -157,8 +146,10 @@ enum osd_dev_e {
 };
 
 enum reverse_info_e {
-	REVERSE_FALSE = 0,
-	REVERSE_TRUE,
+	REVERSE_NONE = 0,  /* no rotaion */
+	REVERSE_XY,        /* x+y rotation */
+	REVERSE_X,         /* x rotation */
+	REVERSE_Y,         /* y rotaion */
 	REVERSE_MAX
 };
 
@@ -267,6 +258,8 @@ struct hw_para_s {
 	u32 bot_type;
 	u32 osd_ver;
 	u32 shift_line;
+	u32 path_ctrl_independ;
+	u32 mif_linear;
 };
 
 #endif /* _OSD_H_ */

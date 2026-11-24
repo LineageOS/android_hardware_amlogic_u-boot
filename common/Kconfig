@@ -55,7 +55,7 @@ config CMD_BOOTM
 
 config CMD_GO
 	bool "go"
-	default y
+	default n
 	help
 	  Start an application at a given address.
 
@@ -78,12 +78,6 @@ config CMD_XIMG
 	bool "imxtract"
 	help
 	  Extract a part of a multi-image.
-
-config SEI_FASTBOOT
-        bool "fastboot"
-        default n
-        help
-          press RESET to enter recovery in fastboot.
 
 endmenu
 

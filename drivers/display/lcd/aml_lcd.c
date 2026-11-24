@@ -39,16 +39,9 @@ unsigned int lcd_debug_print_flag;
 unsigned int lcd_debug_test;
 static struct aml_lcd_drv_s aml_lcd_driver;
 static struct lcd_boot_ctrl_s boot_ctrl;
-struct lcd_boot_ctrl_s {
-	unsigned char lcd_type;
-	unsigned char lcd_bits;
-	unsigned char lcd_init_level;
-	unsigned char lcd_advanced_flag;
-	unsigned char lcd_debug_print;
-	unsigned char lcd_debug_test;
-	unsigned char lcd_debug_para;
-	unsigned char lcd_debug_mode;
-};
+static struct lcd_debug_ctrl_s debug_ctrl;
+
+static void lcd_update_boot_ctrl_bootargs(void);
 
 static void lcd_chip_detect(void)
 {
@@ -97,21 +90,35 @@ static void lcd_chip_detect(void)
 		aml_lcd_driver.chip_type = LCD_CHIP_TM2;
 		aml_lcd_driver.rev_type = rev_type;
 		break;
+	case MESON_CPU_MAJOR_ID_T5:
+		aml_lcd_driver.chip_type = LCD_CHIP_T5;
+		aml_lcd_driver.rev_type = rev_type;
+		break;
+	case MESON_CPU_MAJOR_ID_T5D:
+		aml_lcd_driver.chip_type = LCD_CHIP_T5D;
+		aml_lcd_driver.rev_type = rev_type;
+		break;
+	case MESON_CPU_MAJOR_ID_T5W:
+		aml_lcd_driver.chip_type = LCD_CHIP_T5W;
+		aml_lcd_driver.rev_type = rev_type;
+		break;
 	default:
-		aml_lcd_driver.chip_type = LCD_CHIP_MAX;
-		//aml_lcd_driver.chip_type = LCD_CHIP_TL1;
+		aml_lcd_driver.chip_type = LCD_CHIP_T5W;
+		//aml_lcd_driver.chip_type = LCD_CHIP_MAX;
 		break;
 	}
 #else
 	aml_lcd_driver.chip_type = LCD_CHIP_TM2;
 #endif
+
+	lcd_pinmux_probe(aml_lcd_driver.chip_type);
 	if (lcd_debug_print_flag)
 		LCDPR("check chip: %d\n", aml_lcd_driver.chip_type);
 }
 
 static int lcd_check_valid(void)
 {
-	if (aml_lcd_driver.config_check == NULL) {
+	if (aml_lcd_driver.probe_done == 0) {
 		LCDERR("invalid lcd config\n");
 		return -1;
 	}
@@ -123,13 +130,12 @@ static void lcd_power_ctrl(int status)
 	struct aml_lcd_drv_s *lcd_drv = aml_lcd_get_driver();
 	struct lcd_power_ctrl_s *lcd_power;
 	struct lcd_power_step_s *power_step;
-#ifdef CONFIG_AML_LCD_EXTERN
-	struct aml_lcd_extern_driver_s *ext_drv;
-#endif
 	char *str;
 	unsigned int i, wait, gpio;
 	int value = LCD_PMU_GPIO_NUM_MAX;
-
+#ifdef CONFIG_AML_LCD_EXTERN
+	struct aml_lcd_extern_driver_s *ext_drv;
+#endif
 	i = 0;
 	lcd_power = lcd_drv->lcd_config->lcd_power;
 	if (status) {
@@ -176,7 +182,7 @@ static void lcd_power_ctrl(int status)
 			break;
 #ifdef CONFIG_AML_LCD_EXTERN
 		case LCD_POWER_TYPE_EXTERN:
-			ext_drv = aml_lcd_extern_get_driver();
+			ext_drv = aml_lcd_extern_get_driver(power_step->index);
 			if (ext_drv) {
 				if (status) {
 					if (ext_drv->power_on)
@@ -218,6 +224,12 @@ static void lcd_power_ctrl(int status)
 			break;
 		case LCD_POWER_TYPE_CLK_SS:
 			break;
+#ifdef CONFIG_AML_LCD_TCON
+		case LCD_POWER_TYPE_TCON_SPI_DATA_LOAD:
+			if (lcd_drv->lcd_tcon_spi_data_load)
+				lcd_drv->lcd_tcon_spi_data_load();
+			break;
+#endif
 #ifdef CONFIG_KHADAS_LCD
 		case LCD_POWER_TYPE_EXPANDER_IO:
 			if (power_step->index < LCD_EXPANDER_GPIO_NUM_MAX) {
@@ -257,6 +269,18 @@ static void lcd_gamma_init(void)
 static void lcd_encl_on(void)
 {
 	struct aml_lcd_drv_s *lcd_drv = aml_lcd_get_driver();
+	int ret;
+
+	if (lcd_drv->config_check_en == 0) {
+		if (lcd_debug_print_flag)
+			LCDPR("config_check disabled\n");
+	} else {
+		ret = lcd_config_timing_check(&lcd_drv->lcd_config->lcd_timing.act_timing);
+		if (ret & 0x55) {
+			LCDERR("%s: config timing check fatal error!\n", __func__);
+			return;
+		}
+	}
 
 	lcd_drv->driver_init_pre();
 	if (lcd_debug_test)
@@ -295,39 +319,48 @@ static void lcd_backlight_enable(void)
 	aml_bl_power_ctrl(1, 1);
 }
 
-static void lcd_module_enable(char *mode)
+static void lcd_module_enable(char *mode, unsigned int frac)
 {
 	unsigned int sync_duration;
 	struct aml_lcd_drv_s *lcd_drv = aml_lcd_get_driver();
 	struct lcd_config_s *pconf = lcd_drv->lcd_config;
 	int ret;
 
-	ret = lcd_drv->config_check(mode);
+	if (!mode)
+		return;
+
+	ret = lcd_drv->config_valid(mode);
 	if (ret) {
 		LCDERR("init exit\n");
 		return;
 	}
 
-	sync_duration = pconf->lcd_timing.sync_duration_num;
-	sync_duration = (sync_duration * 10 /
-			 pconf->lcd_timing.sync_duration_den);
-	LCDPR("enable: %s, %s, %ux%u@%u.%uHz\n", pconf->lcd_basic.model_name,
+	sync_duration = pconf->lcd_timing.act_timing.sync_duration_num;
+	sync_duration = (sync_duration * 100 /
+			 pconf->lcd_timing.act_timing.sync_duration_den);
+	LCDPR("enable: %s, %s, %ux%u@%u.%2uHz\n", pconf->lcd_basic.model_name,
 	      lcd_type_type_to_str(pconf->lcd_basic.lcd_type),
-	      pconf->lcd_basic.h_active, pconf->lcd_basic.v_active,
-	      (sync_duration / 10), (sync_duration % 10));
+	      pconf->lcd_timing.act_timing.h_active,
+	      pconf->lcd_timing.act_timing.v_active,
+	      (sync_duration / 100), (sync_duration % 100));
 
 	if ((lcd_drv->lcd_status & LCD_STATUS_ENCL_ON) == 0)
 		lcd_encl_on();
+	if ((lcd_drv->lcd_status & LCD_STATUS_ENCL_ON) == 0) {
+		LCDERR("%s: encl_on failed!\n", __func__);
+		return;
+	}
 	if ((lcd_drv->lcd_status & LCD_STATUS_IF_ON) == 0) {
-		if (!boot_ctrl.lcd_init_level) {
+		if (boot_ctrl.init_level == LCD_INIT_LEVEL_NORMAL) {
 			lcd_interface_on();
 			lcd_backlight_enable();
 		} else {
-			lcd_tcon_data_probe();
+			LCDPR("bypass interface for init_level %d\n",
+			      boot_ctrl.init_level);
 		}
 	}
-	if (!lcd_debug_test)
-		aml_lcd_mute_setting(0);
+
+	lcd_update_boot_ctrl_bootargs();
 }
 
 static void lcd_module_disable(void)
@@ -336,7 +369,6 @@ static void lcd_module_disable(void)
 
 	LCDPR("disable: %s\n", lcd_drv->lcd_config->lcd_basic.model_name);
 
-	aml_lcd_mute_setting(1);
 	if (lcd_drv->lcd_status & LCD_STATUS_IF_ON) {
 		aml_bl_power_ctrl(0, 1);
 		lcd_power_ctrl(0);
@@ -347,12 +379,15 @@ static void lcd_module_disable(void)
 	lcd_drv->lcd_status = 0;
 }
 
-static void lcd_module_prepare(char *mode)
+static void lcd_module_prepare(char *mode, unsigned int frac)
 {
 	struct aml_lcd_drv_s *lcd_drv = aml_lcd_get_driver();
 	int ret;
 
-	ret = lcd_drv->config_check(mode);
+	if (!mode)
+		return;
+
+	ret = lcd_drv->config_valid(mode);
 	if (ret) {
 		LCDERR("prepare exit\n");
 		return;
@@ -360,6 +395,8 @@ static void lcd_module_prepare(char *mode)
 
 	if ((lcd_drv->lcd_status & LCD_STATUS_ENCL_ON) == 0)
 		lcd_encl_on();
+
+	lcd_update_boot_ctrl_bootargs();
 }
 
 static void lcd_vbyone_filter_flag_print(struct lcd_config_s *pconf)
@@ -452,7 +489,9 @@ static void lcd_vbyone_filter_env_init(struct lcd_config_s *pconf)
 static int lcd_extern_load_config(char *dt_addr, struct lcd_config_s *pconf)
 {
 	struct lcd_power_step_s *power_step;
-	int index, i;
+	int index, i = 0;
+
+	aml_lcd_extern_init();
 
 	/* mipi extern_init is special */
 	if (pconf->lcd_basic.lcd_type == LCD_MIPI) {
@@ -461,7 +500,6 @@ static int lcd_extern_load_config(char *dt_addr, struct lcd_config_s *pconf)
 			aml_lcd_extern_probe(dt_addr, index);
 	}
 
-	i = 0;
 	while (i < LCD_PWR_STEP_MAX) {
 		power_step = &pconf->lcd_power->power_on_step[i];
 		if (power_step->type >= LCD_POWER_TYPE_MAX)
@@ -491,6 +529,10 @@ static int lcd_init_load_from_dts(char *dt_addr)
 	const char *str;
 	int i, j, temp;
 
+	if (!dt_addr) {
+		LCDERR("%s: dt_addr is null\n", __func__);
+		return -1;
+	}
 	/* check bl_key_valid */
 	parent_offset = fdt_path_offset(dt_addr, "/backlight");
 	if (parent_offset < 0) {
@@ -571,6 +613,41 @@ static int lcd_init_load_from_dts(char *dt_addr)
 	for (j = i; j < LCD_CPU_GPIO_NUM_MAX; j++)
 		strcpy(pconf->lcd_power->cpu_gpio[j], "invalid");
 
+	propdata = (char *)fdt_getprop(dt_addr, parent_offset, "config_check_glb", NULL);
+	if (!propdata) {
+		aml_lcd_driver.config_check_glb = 0;
+	} else {
+		aml_lcd_driver.config_check_glb = be32_to_cpup((u32 *)propdata);
+		if (lcd_debug_print_flag) {
+			LCDPR("find config_check_glb: %d\n",
+				aml_lcd_driver.config_check_glb);
+		}
+	}
+
+	propdata = (char *)fdt_getprop(dt_addr, parent_offset, "display_timing_req_min", NULL);
+	if (!propdata) {
+		aml_lcd_driver.disp_req.alert_level = 0;
+		aml_lcd_driver.disp_req.hswbp_vid = 0;
+		aml_lcd_driver.disp_req.hfp_vid = 0;
+		aml_lcd_driver.disp_req.vswbp_vid = 0;
+		aml_lcd_driver.disp_req.vfp_vid = 0;
+	} else {
+		aml_lcd_driver.disp_req.alert_level = be32_to_cpup((u32 *)propdata);
+		aml_lcd_driver.disp_req.hswbp_vid   = be32_to_cpup((((u32 *)propdata) + 1));
+		aml_lcd_driver.disp_req.hfp_vid     = be32_to_cpup((((u32 *)propdata) + 2));
+		aml_lcd_driver.disp_req.vswbp_vid   = be32_to_cpup((((u32 *)propdata) + 3));
+		aml_lcd_driver.disp_req.vfp_vid     = be32_to_cpup((((u32 *)propdata) + 4));
+		if (lcd_debug_print_flag) {
+			LCDPR("find display_timing_req_min: alert_level:%d\n"
+				"hswbp:%d, hfp:%d, vswbp:%d, vfp:%d\n",
+				aml_lcd_driver.disp_req.alert_level,
+				aml_lcd_driver.disp_req.hswbp_vid,
+				aml_lcd_driver.disp_req.hfp_vid,
+				aml_lcd_driver.disp_req.vswbp_vid,
+				aml_lcd_driver.disp_req.vfp_vid);
+		}
+	}
+
 #ifdef CONFIG_KHADAS_LCD
 	i = 0;
 	propdata = (char *)fdt_getprop(dt_addr, parent_offset, "lcd_expander_gpio_names", NULL);
@@ -603,7 +680,6 @@ static int lcd_init_load_from_bsp(void)
 {
 	struct lcd_config_s *pconf = aml_lcd_driver.lcd_config;
 	int i, j, temp;
-	char *str;
 
 	/*pconf->lcd_key_valid = 0;
 	aml_lcd_driver.bl_config->bl_key_valid = 0;*/
@@ -620,42 +696,42 @@ static int lcd_init_load_from_bsp(void)
 		strcpy(pconf->lcd_power->cpu_gpio[j], "invalid");
 	}
 
-	str = getenv("lcd_clk_path");
-	if (str) {
-		temp = simple_strtoul(str, NULL, 10);
-		if (temp)
-			pconf->lcd_clk_path = 1;
-		else
-			pconf->lcd_clk_path = 0;
-		LCDPR("lcd_clk_path flag set clk_path: %d\n", pconf->lcd_clk_path);
-	}
+	temp = getenv_ulong("lcd_clk_path", 10, 0);
+	if (temp)
+		pconf->lcd_clk_path = 1;
+	else
+		pconf->lcd_clk_path = 0;
+	LCDPR("lcd_clk_path flag set clk_path: %d\n", pconf->lcd_clk_path);
 
 	return 0;
 }
-static int lcd_config_load_id_check(char *dt_addr, int load_id)
+static int lcd_config_load_id_check(char *dt_addr)
 {
-	int ret;
+	int load_id = 0, ret;
 
 #ifdef CONFIG_OF_LIBFDT
 	int parent_offset;
-	if (fdt_check_header(dt_addr) < 0) {
-		LCDERR(
-		"check dts: %s, load default lcd parameters\n",
-		fdt_strerror(fdt_check_header(dt_addr)));
-	} else {
-		parent_offset = fdt_path_offset(dt_addr, "/lcd");
-		if (parent_offset < 0) {
-			LCDERR(
-				"not find /lcd node: %s\n",
-				fdt_strerror(parent_offset));
-			load_id = 0x0;
+
+	if (dt_addr) {
+		if (fdt_check_header(dt_addr) < 0) {
+			LCDERR("check dts: %s, load default lcd parameters\n",
+			       fdt_strerror(fdt_check_header(dt_addr)));
 		} else {
-			load_id = 0x1;
+			parent_offset = fdt_path_offset(dt_addr, "/lcd");
+			if (parent_offset < 0) {
+				LCDERR("not find /lcd node: %s\n",
+				       fdt_strerror(parent_offset));
+				load_id = 0x0;
+			} else {
+				load_id = 0x1;
+			}
 		}
+	} else {
+		load_id = 0x0;
 	}
 #endif
 
-	switch (boot_ctrl.lcd_debug_para) {
+	switch (debug_ctrl.debug_para_source) {
 	case 1:
 		LCDPR("lcd_debug_para: 1,dts\n");
 		load_id = 0x1;
@@ -683,10 +759,10 @@ static int lcd_config_load_id_check(char *dt_addr, int load_id)
 			return -1;
 	}
 
-	if (boot_ctrl.lcd_debug_para == 1) {
+	if (debug_ctrl.debug_para_source == 1) {
 		aml_lcd_driver.bl_config->bl_key_valid = 0;
 		aml_lcd_driver.lcd_config->lcd_key_valid = 0;
-	} else if (boot_ctrl.lcd_debug_para == 2) {
+	} else if (debug_ctrl.debug_para_source == 2) {
 		aml_lcd_driver.bl_config->bl_key_valid = 1;
 		aml_lcd_driver.lcd_config->lcd_key_valid = 1;
 	}
@@ -716,9 +792,9 @@ static int lcd_config_load_id_check(char *dt_addr, int load_id)
 
 static int lcd_mode_probe(char *dt_addr, int load_id)
 {
-	int ret = 0;
+	int dbg_chk, ret = 0;
 
-	switch (boot_ctrl.lcd_debug_mode) {
+	switch (debug_ctrl.debug_lcd_mode) {
 	case 1:
 		LCDPR("lcd_debug_mode: 1,tv\n");
 		aml_lcd_driver.lcd_config->lcd_mode = LCD_MODE_TV;
@@ -733,33 +809,45 @@ static int lcd_mode_probe(char *dt_addr, int load_id)
 
 	/* load lcd config */
 	switch (aml_lcd_driver.lcd_config->lcd_mode) {
-#ifdef CONFIG_AML_LCD_TV
 	case LCD_MODE_TV:
+#ifdef CONFIG_AML_LCD_TV
 		ret = get_lcd_tv_config(dt_addr, load_id);
-		break;
 #endif
-#ifdef CONFIG_AML_LCD_TABLET
+		break;
 	case LCD_MODE_TABLET:
+#ifdef CONFIG_AML_LCD_TABLET
 		ret = get_lcd_tablet_config(dt_addr, load_id);
-		break;
 #endif
+		break;
 	default:
+		ret = -1;
 		LCDERR("invalid lcd mode: %d\n", aml_lcd_driver.lcd_config->lcd_mode);
 		break;
 	}
-
 	if (ret) {
-		aml_lcd_driver.config_check = NULL;
+		aml_lcd_driver.probe_done = 0;
 		LCDERR("invalid lcd config\n");
 		return -1;
 	}
 
 	if (aml_lcd_driver.lcd_config->lcd_basic.lcd_type == LCD_VBYONE)
 		lcd_vbyone_filter_env_init(aml_lcd_driver.lcd_config);
-	if ((aml_lcd_driver.chip_type == LCD_CHIP_TXHD) ||
-		(aml_lcd_driver.chip_type == LCD_CHIP_TL1) ||
-		(aml_lcd_driver.chip_type == LCD_CHIP_TM2))
-		lcd_tcon_probe(dt_addr, &aml_lcd_driver, load_id);
+#ifdef CONFIG_AML_LCD_TCON
+	lcd_tcon_probe(dt_addr, &aml_lcd_driver, load_id);
+#endif
+
+	dbg_chk = getenv_ulong("lcd_debug_check", 10, 0xff);
+	if (dbg_chk == 0xff) {
+		if (aml_lcd_driver.lcd_config->lcd_basic.config_check & 0x2) {
+			aml_lcd_driver.config_check_en =
+				aml_lcd_driver.lcd_config->lcd_basic.config_check & 0x1;
+		} else {
+			aml_lcd_driver.config_check_en = aml_lcd_driver.config_check_glb;
+		}
+	} else {
+		LCDPR("lcd_debug_check: %d\n", dbg_chk);
+		aml_lcd_driver.config_check_en = dbg_chk;
+	}
 
 #ifdef CONFIG_AML_LCD_EXTERN
 	lcd_extern_load_config(dt_addr, aml_lcd_driver.lcd_config);
@@ -791,16 +879,19 @@ static int lcd_config_probe(void)
 {
 	int load_id = 0;
 	char *dt_addr;
-	dt_addr = NULL;
-#ifdef CONFIG_OF_LIBFDT
-	#ifdef CONFIG_DTB_MEM_ADDR
-		dt_addr = (char *)CONFIG_DTB_MEM_ADDR;
-	#else
-		dt_addr = (char *)0x01000000;
-	#endif
-#endif
+	unsigned long dtb_mem;
 
-	load_id = lcd_config_load_id_check(dt_addr, load_id);
+	dtb_mem = getenv_ulong("dtb_mem_addr", 16, 0);
+	if (dtb_mem) {
+		dt_addr = (char *)dtb_mem;
+	} else {
+		LCDPR("no dtb_mem_addr\n");
+#ifdef CONFIG_DTB_MEM_ADDR
+		dt_addr = (char *)CONFIG_DTB_MEM_ADDR;
+#endif
+	}
+
+	load_id = lcd_config_load_id_check(dt_addr);
 	/* default setting */
 	aml_lcd_driver.lcd_config->retry_enable_flag = 0;
 	aml_lcd_driver.lcd_config->retry_enable_cnt = 0;
@@ -815,29 +906,32 @@ static int lcd_config_probe(void)
 
 static void lcd_update_boot_ctrl_bootargs(void)
 {
+	struct lcd_config_s *pconf = aml_lcd_driver.lcd_config;
 	unsigned int value = 0;
-	char lcd_boot_ctrl[20];
+	char ctrl_str[20];
 
-	value |= aml_lcd_driver.lcd_config->lcd_basic.lcd_type;
-	switch (aml_lcd_driver.lcd_config->lcd_basic.lcd_type) {
+	boot_ctrl.lcd_type = pconf->lcd_basic.lcd_type;
+	boot_ctrl.lcd_bits = pconf->lcd_basic.lcd_bits;
+	boot_ctrl.base_frame_rate = pconf->lcd_timing.base_timing.frame_rate;
+	switch (pconf->lcd_basic.lcd_type) {
 	case LCD_TTL:
-		value |=
-(aml_lcd_driver.lcd_config->lcd_control.ttl_config->sync_valid & 0xff) << 8;
+		boot_ctrl.advanced_flag = pconf->lcd_control.ttl_config->sync_valid;
 		break;
 	case LCD_P2P:
-		value |=
-(aml_lcd_driver.lcd_config->lcd_control.p2p_config->p2p_type & 0xff) << 8;
+		boot_ctrl.advanced_flag = pconf->lcd_control.p2p_config->p2p_type;
 		break;
 	default:
 		break;
 	}
+	boot_ctrl.custom_pinmux = pconf->customer_pinmux ? 1 : 0;
 
 	/*create new env "lcd_ctrl", define as below:
 	 *bit[3:0]: lcd_type
 	 *bit[7:4]: lcd bits
 	 *bit[15:8]: advanced flag(p2p_type when lcd_type=p2p)
-	 *bit[18:16]: reserved
-	 *bit[19]: lcd_init_level
+	 *bit[17]: reserved
+	 *bit[16]: custom pinmux flag
+	 *bit[19:18]: lcd_init_level
 	 *high 12bit for debug flag
 	 *bit[23:20]:  lcd debug print flag
 	 *bit[27:24]: lcd test pattern
@@ -845,15 +939,60 @@ static void lcd_update_boot_ctrl_bootargs(void)
 	 *3=bsp for uboot)
 	 *bit[31:30]: lcd mode(0=normal, 1=tv; 2=tablet, 3=TBD)
 	*/
-	value |= (aml_lcd_driver.lcd_config->lcd_basic.lcd_bits & 0xf) << 4;
-	value |= (boot_ctrl.lcd_init_level & 0x1) << 19;
+	value |= (boot_ctrl.lcd_type & 0xf);
+	value |= (boot_ctrl.lcd_bits & 0xf) << 4;
+	value |= (boot_ctrl.advanced_flag & 0xff) << 8;
+	value |= (boot_ctrl.custom_pinmux & 0x1) << 16;
+	value |= (boot_ctrl.init_level & 0x3) << 18;
+	value |= (boot_ctrl.base_frame_rate & 0xff) << 24;
+
+	if (lcd_debug_print_flag) {
+		LCDPR("%s: base_fr=%d, bootctrl val=0x%x\n",
+			__func__, pconf->lcd_timing.base_timing.frame_rate, value);
+	}
+	sprintf(ctrl_str, "0x%08x", value);
+	setenv("lcd_ctrl", ctrl_str);
+
 	value |= (lcd_debug_print_flag & 0xf) << 20;
 	value |= (lcd_debug_test & 0xf) << 24;
-	value |= (boot_ctrl.lcd_debug_para & 0x3) << 28;
-	value |= (boot_ctrl.lcd_debug_mode & 0x3) << 30;
-	sprintf(lcd_boot_ctrl, "0x%08x", value);
-	setenv("lcd_ctrl", lcd_boot_ctrl);
+	value |= (debug_ctrl.debug_para_source & 0x3) << 28;
+	value |= (debug_ctrl.debug_lcd_mode & 0x3) << 30;
+
+	if (strlen(pconf->lcd_basic.model_name) > 0)
+		setenv("panel_name", pconf->lcd_basic.model_name);
+
+	//================================
+	//debug bootargs
+	//================================
+	value = 0;
+	memset(ctrl_str, 0, 20);
+	debug_ctrl.debug_print_flag = lcd_debug_print_flag;
+	debug_ctrl.debug_test_pattern = lcd_debug_test;
+
+	/*
+	 *bit[31:30]: lcd mode(0=normal, 1=tv; 2=tablet, 3=TBD)
+	 *bit[29:28]: lcd debug para source(0=normal, 1=dts, 2=unifykey,
+	 *                                  3=bsp for uboot)
+	 *bit[27:20]: reserved
+	 *bit[19:16]: lcd test pattern
+	 *bit[15:0]:  lcd debug print flag
+	 */
+	value |= (debug_ctrl.debug_print_flag & 0xffff);
+	value |= (debug_ctrl.debug_test_pattern & 0xff) << 16;
+	value |= (debug_ctrl.debug_para_source & 0x3) << 28;
+	value |= (debug_ctrl.debug_lcd_mode & 0x3) << 30;
+	sprintf(ctrl_str, "0x%08x", value);
+	setenv("lcd_debug", ctrl_str);
 }
+
+static struct phy_config_s lcd_phy_cfg = {
+	.vswing = 0,
+	.vcm = 0,
+	.ref_bias = 0,
+	.odt = 0,
+	.mode = 0,
+	.flag = 0,
+};
 
 int lcd_probe(void)
 {
@@ -864,14 +1003,14 @@ int lcd_probe(void)
 
 	lcd_debug_test = getenv_ulong("lcd_debug_test", 10, 0);
 
-	boot_ctrl.lcd_debug_para = getenv_ulong("lcd_debug_para", 10, 0);
+	debug_ctrl.debug_para_source = getenv_ulong("lcd_debug_para", 10, 0);
+	debug_ctrl.debug_lcd_mode = getenv_ulong("lcd_debug_mode", 10, 0);
 
-	boot_ctrl.lcd_debug_mode = getenv_ulong("lcd_debug_mode", 10, 0);
-
-	boot_ctrl.lcd_init_level = getenv_ulong("lcd_init_level", 10, 0);
+	boot_ctrl.init_level = getenv_ulong("lcd_init_level", 10, 0);
 
 	lcd_chip_detect();
 	lcd_config_bsp_init();
+	aml_lcd_driver.lcd_config->lcd_control.phy_cfg = &lcd_phy_cfg;
 	ret = lcd_config_probe();
 	if (ret)
 		return 0;
@@ -895,13 +1034,19 @@ int lcd_remove(void)
 #define LCD_WAIT_VSYNC_TIMEOUT    50000
 void lcd_wait_vsync(void)
 {
-	int line_cnt, line_cnt_previous;
+	struct aml_lcd_drv_s *lcd_drv = aml_lcd_get_driver();
+	int reg, line_cnt, line_cnt_previous;
 	int i = 0;
 
+	if (lcd_drv->chip_type == LCD_CHIP_T5W)
+		reg = VPU_VENCP_STAT;
+	else
+		reg = ENCL_INFO_READ;
+
 	line_cnt = 0x1fff;
-	line_cnt_previous = lcd_vcbus_getb(ENCL_INFO_READ, 16, 13);
+	line_cnt_previous = lcd_vcbus_getb(reg, 16, 13);
 	while (i++ < LCD_WAIT_VSYNC_TIMEOUT) {
-		line_cnt = lcd_vcbus_getb(ENCL_INFO_READ, 16, 13);
+		line_cnt = lcd_vcbus_getb(reg, 16, 13);
 		if (line_cnt < line_cnt_previous)
 			break;
 		line_cnt_previous = line_cnt;
@@ -915,7 +1060,7 @@ void lcd_wait_vsync(void)
 /* ********************************************** *
   lcd driver API
  * ********************************************** */
-static int lcd_outputmode_check(char *mode)
+static int lcd_outputmode_check(char *mode, unsigned int frac)
 {
 	if (aml_lcd_driver.outputmode_check)
 		return aml_lcd_driver.outputmode_check(mode);
@@ -924,24 +1069,24 @@ static int lcd_outputmode_check(char *mode)
 	return -1;
 }
 
-static void lcd_prepare(char *mode)
+static void lcd_prepare(char *mode, unsigned int frac)
 {
 	if (lcd_check_valid())
 		return;
 	if (aml_lcd_driver.lcd_status & LCD_STATUS_ENCL_ON)
 		LCDPR("already enabled\n");
 	else
-		lcd_module_prepare(mode);
+		lcd_module_prepare(mode, frac);
 }
 
-static void lcd_enable(char *mode)
+static void lcd_enable(char *mode, unsigned int frac)
 {
 	if (lcd_check_valid())
 		return;
 	if (aml_lcd_driver.lcd_status & LCD_STATUS_IF_ON)
 		LCDPR("already enabled\n");
 	else
-		lcd_module_enable(mode);
+		lcd_module_enable(mode, frac);
 }
 
 static void lcd_disable(void)
@@ -957,30 +1102,19 @@ static void lcd_disable(void)
 static void aml_lcd_set_ss(unsigned int level, unsigned int freq, unsigned int mode)
 {
 	struct aml_lcd_drv_s *lcd_drv = aml_lcd_get_driver();
-	unsigned int temp;
 	int ret;
 
 	if (lcd_check_valid())
 		return;
 	if (aml_lcd_driver.lcd_status) {
-		temp = lcd_drv->lcd_config->lcd_timing.ss_level;
 		ret = lcd_set_ss(level, freq, mode);
 		if (ret == 0) {
-			if (level < 0xff) {
-				temp &= ~(0xff);
-				temp |= level;
-				lcd_drv->lcd_config->lcd_timing.ss_level = temp;
-			}
-			if (freq < 0xff) {
-				temp &= ~((0xf << LCD_CLK_SS_BIT_FREQ) << 8);
-				temp |= ((freq << LCD_CLK_SS_BIT_FREQ) << 8);
-				lcd_drv->lcd_config->lcd_timing.ss_level = temp;
-			}
-			if (mode < 0xff) {
-				temp &= ~((0xf << LCD_CLK_SS_BIT_MODE) << 8);
-				temp |= ((mode << LCD_CLK_SS_BIT_MODE) << 8);
-				lcd_drv->lcd_config->lcd_timing.ss_level = temp;
-			}
+			if (level < 0xff)
+				lcd_drv->lcd_config->lcd_timing.ss_level = level;
+			if (freq < 0xff)
+				lcd_drv->lcd_config->lcd_timing.ss_freq = freq;
+			if (mode < 0xff)
+				lcd_drv->lcd_config->lcd_timing.ss_mode = mode;
 		}
 	} else {
 		LCDPR("already disabled\n");
@@ -1007,6 +1141,37 @@ static void aml_lcd_test(int num)
 		LCDPR("already disabled\n");
 }
 
+static void aml_lcd_config_check(void)
+{
+	int ret;
+
+	if (lcd_check_valid())
+		return;
+
+	ret = lcd_config_timing_check(&aml_lcd_driver.lcd_config->lcd_timing.act_timing);
+	if (ret == 0)
+		printf("lcd_config_check: PASS\n");
+	printf("disp_tmg_min_req:\n"
+		"  alert_lvl  %d\n"
+		"  hswbp  %d\n"
+		"  hfp    %d\n"
+		"  vswbp  %d\n"
+		"  vfp    %d\n\n",
+		aml_lcd_driver.disp_req.alert_level,
+		aml_lcd_driver.disp_req.hswbp_vid, aml_lcd_driver.disp_req.hfp_vid,
+		aml_lcd_driver.disp_req.vswbp_vid, aml_lcd_driver.disp_req.vfp_vid);
+#ifdef CONFIG_AML_LCD_TCON
+	if (aml_lcd_driver.lcd_config->lcd_basic.lcd_type == LCD_MLVDS ||
+	    aml_lcd_driver.lcd_config->lcd_basic.lcd_type == LCD_P2P) {
+		lcd_tcon_dbg_check(&aml_lcd_driver.lcd_config->lcd_timing.act_timing);
+	}
+#endif
+	printf("config_check_glb: %d, config_check: 0x%x, config_check_en: %d\n\n",
+		aml_lcd_driver.config_check_glb,
+		aml_lcd_driver.lcd_config->lcd_basic.config_check,
+		aml_lcd_driver.config_check_en);
+}
+
 static void aml_lcd_clk(void)
 {
 	if (lcd_check_valid())
@@ -1026,6 +1191,27 @@ static void aml_lcd_reg(void)
 	if (lcd_check_valid())
 		return;
 	aml_lcd_reg_print();
+}
+
+static void lcd_vbyone_rst(void)
+{
+	if (lcd_check_valid())
+		return;
+	aml_lcd_vbyone_rst();
+}
+
+int lcd_vbyone_cdr(void)
+{
+	if (lcd_check_valid())
+		return -1;
+	return aml_lcd_vbyone_cdr();
+}
+
+int lcd_vbyone_lock(void)
+{
+	if (lcd_check_valid())
+		return -1;
+	return aml_lcd_vbyone_lock();
 }
 
 static void aml_set_backlight_level(int level)
@@ -1048,58 +1234,46 @@ static void aml_backlight_power_off(void)
 	aml_bl_power_ctrl(0, 1);
 }
 
-static void aml_lcd_key_test(void)
+static void aml_lcd_key_dump(unsigned int flag)
 {
-	if (aml_lcd_driver.unifykey_test_flag) {
-		aml_lcd_unifykey_test();
-		lcd_config_probe();
-	} else {
-		printf("lcd unifykey test disabled\n");
-	}
-}
+	unsigned int key_flag = LCD_UKEY_DEBUG_NORMAL;
 
-static void aml_lcd_key_tcon_test(void)
-{
-	if (aml_lcd_driver.unifykey_test_flag) {
-		aml_lcd_unifykey_tcon_test(1080);
-		lcd_config_probe();
-	} else {
-		printf("lcd unifykey test disabled\n");
-	}
-}
-
-static void aml_lcd_key_dump(void)
-{
-	int flag = LCD_UKEY_DEBUG_NORMAL;
-
-	switch (aml_lcd_driver.chip_type) {
-	case LCD_CHIP_TXHD:
-		flag |= LCD_UKEY_DEBUG_TCON;
-		break;
-	default:
-		break;
-	}
-	aml_lcd_unifykey_dump(flag);
-}
-
-static void aml_lcd_extern_info(void)
-{
-#ifdef CONFIG_AML_LCD_EXTERN
-	struct aml_lcd_extern_driver_s *ext_drv;
-
-	ext_drv = aml_lcd_extern_get_driver();
-	if (ext_drv)
-		ext_drv->info_print();
-#else
-	printf("lcd_extern is not support\n");
+	if (flag & (1 << 0)) {
+		key_flag = LCD_UKEY_DEBUG_NORMAL;
+	} else if (flag & (1 << 1)) {
+#ifdef CONFIG_AML_LCD_TCON
+		switch (aml_lcd_driver.chip_type) {
+		case LCD_CHIP_TXHD:
+			key_flag = (LCD_UKEY_DEBUG_TCON | LCD_UKEY_TCON_SIZE);
+			break;
+		case LCD_CHIP_TL1:
+		case LCD_CHIP_TM2:
+			key_flag = (LCD_UKEY_DEBUG_TCON | LCD_UKEY_TCON_SIZE_NEW);
+			break;
+		default:
+			break;
+		}
 #endif
+	}
+	aml_lcd_unifykey_dump(key_flag);
+}
+
+static void aml_lcd_debug_print_set(unsigned int flag)
+{
+	char str[5];
+
+	lcd_debug_print_flag = flag;
+	sprintf(str, "%d", flag);
+	setenv("lcd_debug_print", str);
+	LCDPR("set debug_print_flag: %d\n", flag);
 }
 
 static struct aml_lcd_drv_s aml_lcd_driver = {
+	.probe_done = 0,
 	.lcd_status = 0,
 	.lcd_config = &lcd_config_dft,
 	.bl_config = &bl_config_dft,
-	.config_check = NULL,
+	.config_valid = NULL,
 	.lcd_probe = lcd_probe,
 	.lcd_outputmode_check = lcd_outputmode_check,
 	.lcd_prepare = lcd_prepare,
@@ -1108,24 +1282,34 @@ static struct aml_lcd_drv_s aml_lcd_driver = {
 	.lcd_set_ss = aml_lcd_set_ss,
 	.lcd_get_ss = aml_lcd_get_ss,
 	.lcd_test = aml_lcd_test,
+	.lcd_config_check = aml_lcd_config_check,
 	.lcd_prbs = aml_lcd_prbs_test,
 	.lcd_clk = aml_lcd_clk,
 	.lcd_info = aml_lcd_info,
 	.lcd_reg = aml_lcd_reg,
+#ifdef CONFIG_AML_LCD_TCON
 	.lcd_tcon_reg_print = NULL,
 	.lcd_tcon_table_print = NULL,
+	.lcd_tcon_vac_print = NULL,
+	.lcd_tcon_demura_print = NULL,
+	.lcd_tcon_acc_print = NULL,
+	.lcd_tcon_data_print = NULL,
+	.lcd_tcon_spi_print = NULL,
+	.lcd_tcon_spi_data_load = NULL,
 	.lcd_tcon_reg_read = NULL,
 	.lcd_tcon_reg_write = NULL,
+#endif
+	.lcd_vbyone_rst = lcd_vbyone_rst,
+	.lcd_vbyone_cdr = lcd_vbyone_cdr,
+	.lcd_vbyone_lock = lcd_vbyone_lock,
 	.bl_on = aml_backlight_power_on,
 	.bl_off = aml_backlight_power_off,
 	.set_bl_level = aml_set_backlight_level,
 	.get_bl_level = aml_get_backlight_level,
 	.bl_config_print = aml_bl_config_print,
 	.unifykey_test_flag = 0, /* default disable unifykey test */
-	.unifykey_test = aml_lcd_key_test,
-	.unifykey_tcon_test = aml_lcd_key_tcon_test,
 	.unifykey_dump = aml_lcd_key_dump,
-	.lcd_extern_info = aml_lcd_extern_info,
+	.debug_print_set = aml_lcd_debug_print_set,
 
 	/* for factory test */
 	.factory_lcd_power_on_step = NULL,

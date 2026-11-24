@@ -1,23 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
-
+ * common/ini/ini_handler.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include "ini_config.h"
 
@@ -51,16 +38,9 @@ int bin_file_read(const char* filename, unsigned char *file_buf) {
     int tmp_ret = -1, rd_cnt = 0, file_size = 0;
     unsigned char *tmp_buf = NULL;
 
-    if (!iniIsFileExist(filename)) {
-        ALOGE("%s, file \"%s\" is not exist!\n", __FUNCTION__, filename);
-        return -1;
-    }
-
-    file_size = iniGetFileSize(filename);
-    if (file_size <= 0) {
-        ALOGE("%s, file \"%s\" size error!\n", __FUNCTION__, filename);
-        return -1;
-    }
+	file_size = iniGetFileSize(filename);
+	if (file_size <= 0)
+		return -1;
 
     tmp_buf = (unsigned char *) malloc(file_size * 2);
     if (tmp_buf != NULL) {
@@ -86,21 +66,15 @@ int ini_file_parse(const char* filename, INI_HANDLER_DATA *pHandlerData) {
     int tmp_ret = -1, rd_cnt = 0, file_size = 0;
     unsigned char *tmp_buf = NULL;
 
-    if (!iniIsFileExist(filename)) {
-        ALOGE("%s, file \"%s\" is not exist!\n", __FUNCTION__, filename);
-        return -1;
-    }
-
-    file_size = iniGetFileSize(filename);
-    if (file_size <= 0) {
-        ALOGE("%s, file \"%s\" size error!\n", __FUNCTION__, filename);
-        return -1;
-    }
+	file_size = iniGetFileSize(filename);
+	if (file_size <= 0)
+		return -1;
 
     tmp_buf = (unsigned char *) malloc(file_size * 2);
     if (tmp_buf != NULL) {
         strncpy(pHandlerData->mpFileName, filename, CC_MAX_INI_FILE_NAME_LEN - 1);
 
+        memset((void *)tmp_buf, '\0', (file_size * 2) * sizeof(char));
         rd_cnt = iniReadFileToBuffer(filename, 0, file_size, tmp_buf);
         if (rd_cnt > 0) {
             tmp_ret = ini_mem_parse(tmp_buf, pHandlerData);
@@ -244,9 +218,8 @@ void ini_list_section(INI_HANDLER_DATA *pHandlerData) {
 static INI_SECTION* getSection(const char* section, INI_HANDLER_DATA *pHandlerData) {
     INI_SECTION* pSec = NULL;
     for (pSec = pHandlerData->mpFirstSection; pSec != NULL; pSec = pSec->pNext) {
-        if (strncmp(pSec->Name, section, strlen(section)) == 0) {
+        if (strcmp(pSec->Name, section) == 0)
             return pSec;
-        }
     }
 
     return NULL;
@@ -255,9 +228,8 @@ static INI_SECTION* getSection(const char* section, INI_HANDLER_DATA *pHandlerDa
 static INI_LINE* getKeyLineAtSec(INI_SECTION* pSec, const char* key) {
     INI_LINE* pLine = NULL;
     for (pLine = pSec->pLine; pLine != NULL; pLine = pLine->pNext) {
-        if (strncmp(pLine->Name, key, strlen(key)) == 0) {
+        if (strcmp(pLine->Name, key) == 0)
             return pLine;
-        }
     }
     return NULL;
 }
@@ -332,8 +304,10 @@ static INI_LINE* newLine(const char* name, const char* value) {
     pLine = (INI_LINE*) malloc(sizeof(INI_LINE));
     if (pLine != NULL) {
         pLine->pNext = NULL;
-        strcpy(pLine->Name, name);
-        strcpy(pLine->Value, value);
+	strncpy(pLine->Name, name, sizeof(pLine->Name) - 1);
+	pLine->Name[sizeof(pLine->Name) - 1] = '\0';
+	strncpy(pLine->Value, value, sizeof(pLine->Value) - 1);
+	pLine->Value[sizeof(pLine->Value) - 1] = '\0';
 
 #if CC_MEMORY_ALLOC_FREE_TRACE == 1
         alloc_mem(__FUNCTION__, "pLine", pLine);
@@ -350,7 +324,8 @@ static INI_SECTION* newSection(const char* section, INI_LINE* pLine) {
     if (pSec != NULL) {
         pSec->pLine = pLine;
         pSec->pNext = NULL;
-        strcpy(pSec->Name, section);
+	strncpy(pSec->Name, section, sizeof(pSec->Name) - 1);
+	pSec->Name[sizeof(pSec->Name) - 1] = '\0';
 
 #if CC_MEMORY_ALLOC_FREE_TRACE == 1
         alloc_mem(__FUNCTION__, "pSec", pSec);
@@ -445,19 +420,32 @@ static memnd gMemFreeItems[CC_MEM_RECORD_CNT];
 static int gMemFreeInd = 0;
 
 static void alloc_mem(const char *fun_name, const char *var_name, void *ptr) {
-    strcpy(gMemAllocItems[gMemAllocInd].fun_name, fun_name);
-    strcpy(gMemAllocItems[gMemAllocInd].var_name, var_name);
-    gMemAllocItems[gMemAllocInd].ptr = ptr;
+	strncpy(gMemAllocItems[gMemAllocInd].fun_name, fun_name,
+		sizeof(gMemAllocItems[gMemAllocInd].fun_name) - 1);
+	gMemAllocItems[gMemAllocInd].fun_name[sizeof(gMemAllocItems[gMemAllocInd].fun_name) - 1]
+		= '\0';
+	strncpy(gMemAllocItems[gMemAllocInd].var_name, var_name,
+	       sizeof(gMemAllocItems[gMemAllocInd].var_name) - 1);
+	gMemAllocItems[gMemAllocInd].var_name[sizeof(gMemAllocItems[gMemAllocInd].var_name) - 1]
+		= '\0';
+	gMemAllocItems[gMemAllocInd].ptr = ptr;
 
-    gMemAllocInd += 1;
+	gMemAllocInd += 1;
 }
 
 static void free_mem(const char *fun_name, const char *var_name, void *ptr) {
-    strcpy(gMemFreeItems[gMemFreeInd].fun_name, fun_name);
-    strcpy(gMemFreeItems[gMemFreeInd].var_name, var_name);
-    gMemFreeItems[gMemFreeInd].ptr = ptr;
+	strncpy(gMemFreeItems[gMemFreeInd].fun_name, fun_name,
+		sizeof(gMemFreeItems[gMemFreeInd].fun_name) - 1);
+	gMemFreeItems[gMemFreeInd].fun_name[sizeof(gMemFreeItems[gMemFreeInd].fun_name) - 1]
+		= '\0';
+	strncpy(gMemFreeItems[gMemFreeInd].var_name, var_name,
+		sizeof(gMemFreeItems[gMemFreeInd].var_name) - 1);
+	gMemFreeItems[gMemFreeInd].var_name[sizeof(gMemFreeItems[gMemFreeInd].var_name) - 1]
+		= '\0';
 
-    gMemFreeInd += 1;
+	gMemFreeItems[gMemFreeInd].ptr = ptr;
+
+	gMemFreeInd += 1;
 }
 
 static void printMemND(const char *fun_name, memnd *tmp_nd, int tmp_cnt) {

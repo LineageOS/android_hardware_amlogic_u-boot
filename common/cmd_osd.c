@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * common/cmd_osd.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include <common.h>
 #include <lcd.h>
@@ -36,13 +24,14 @@ int osd_enabled = 0;
 /* Graphic Device */
 static GraphicDevice *gdev = NULL;
 
-extern void osd_debug(void);
-extern void osd_set_log_level(int);
-extern void osd_test(void);
-extern void osd_enable_hw(u32 index, u32 enable);
-extern void osd_set_free_scale_enable_hw(u32 index, u32 enable);
-extern int osd_rma_test(u32 osd_index);
-extern int get_osd_layer(void);
+void osd_debug(void);
+void osd_set_log_level(int);
+void osd_test(void);
+void osd_enable_hw(u32 index, u32 enable);
+void osd_set_free_scale_enable_hw(u32 index, u32 enable);
+int osd_rma_test(u32 osd_index);
+int get_osd_layer(void);
+void osd_set_4k2k_fb_mode_hw(u32 fb_for_4k2k);
 
 #ifdef CONFIG_AML_HDMITX20
 extern struct hdmitx_dev hdmitx_device;
@@ -51,6 +40,13 @@ extern struct hdmitx_dev hdmitx_device;
 static int do_osd_open(cmd_tbl_t *cmdtp, int flag, int argc,
 		       char *const argv[])
 {
+	ulong fb_for_4k2k = 0;
+
+	fb_for_4k2k = getenv_ulong("fb_for_4k2k", 10, 0);
+	printf("[OSD]using fb_for_4k2k %ld\n", fb_for_4k2k);
+
+	osd_set_4k2k_fb_mode_hw(fb_for_4k2k);
+
 	gdev = video_hw_init(RECT_MODE);
 	if (gdev == NULL) {
 		printf("Initialize video device failed!\n");
@@ -257,7 +253,7 @@ static int do_osd_dual_logo(cmd_tbl_t *cmdtp, int flag, int argc,
 	int st = 0;
 
 	/* detect hdmi plugin or not */
-	st = hdmitx_device.HWOp.get_hpd_state();
+	st = hdmitx_get_hpd_state_ext();
 	printf("osd: hpd_state=%c\n", st ? '1' : '0');
 
 	if (st) {

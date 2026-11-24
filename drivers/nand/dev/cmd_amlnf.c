@@ -1,35 +1,11 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * drivers/nand/dev/cmd_amlnf.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
-/*****************************************************************
-**
-**  Copyright (C) 2012 Amlogic,Inc.  All rights reserved
-**
-**        Filename : driver_uboot.c
-**        Revision : 1.001
-**        Author: Benjamin Zhao
-**        Description:
-**			amlnand_init,  mainly init nand phy driver.
-**
-**
-*****************************************************************/
 #include <config.h>
 #include <common.h>
 #include <command.h>
@@ -60,8 +36,6 @@ extern int amlnf_dtb_erase(void);
 #endif
 
 #if (AML_CFG_KEY_RSV_EN)
-extern int amlnf_key_write(u8 *buf, int len, uint32_t *actual_lenth);
-extern int amlnf_key_read(u8 * buf, int len, uint32_t *actual_lenth);
 extern int amlnf_key_erase(void);
 #endif
 
@@ -115,9 +89,17 @@ static inline int str2longlong(char *p, u64 *num)
 	if (*endptr != '\0') {
 		switch (*endptr) {
 		case 'g':
+		/*
+		 * Falling through in this case.
+		 */
+		/* coverity[unterminated_case] */
 		case 'G':
 			*num <<= 10;
 		case 'm':
+		/*
+		 * Falling through in this case.
+		 */
+		/* coverity[unterminated_case] */
 		case 'M':
 			*num <<= 10;
 		case 'k':
@@ -232,7 +214,7 @@ int amlnand_write(struct amlnf_dev *nftl_dev,
 	u64 offset,
 	u64 size)
 {
-	u32 ret = 0;
+	int ret = 0;
 	u64 head_sector;
 	u64 head_start_bytes;
 	u64 head_bytes_num;
@@ -250,38 +232,46 @@ int amlnand_write(struct amlnf_dev *nftl_dev,
 	head_sector = offset >> AML_NFTL_ALIGN_SHIFT;
 	CMD_LINE
 	if (head_bytes_num >= size) {
-		ret |= nftl_dev->read_sector(nftl_dev,
+		ret = nftl_dev->read_sector(nftl_dev,
 			head_sector,
 			1,
 			local_buf);
-		memcpy(local_buf+head_start_bytes, buf, size);
-		ret |= nftl_dev->write_sector(nftl_dev,
-			head_sector,
-			1,
-			local_buf);
+		if (!ret) {
+			memcpy(local_buf + head_start_bytes, buf, size);
+			ret = nftl_dev->write_sector(nftl_dev,
+						     head_sector,
+						     1,
+						     local_buf);
+		}
 		goto flush;
 	}
 	CMD_LINE
 
-    if ((offset % AML_NFTL_ALIGN_SIZE) != 0) {                     //sectore alignment
-	    ret |= nftl_dev->read_sector(nftl_dev, head_sector, 1, local_buf);
-	    memcpy(local_buf+head_start_bytes, buf, head_bytes_num);
-	    ret |= nftl_dev->write_sector(nftl_dev, head_sector, 1, local_buf);
-
-
-	    buf += head_bytes_num;
-	    offset += head_bytes_num;
-	    size -= head_bytes_num;
+	if ((offset % AML_NFTL_ALIGN_SIZE) != 0) {
+		ret = nftl_dev->read_sector(nftl_dev, head_sector, 1, local_buf);
+		if (!ret) {
+			memcpy(local_buf + head_start_bytes, buf, head_bytes_num);
+			ret = nftl_dev->write_sector(nftl_dev, head_sector, 1, local_buf);
+			if (ret)
+				return ret;
+			buf += head_bytes_num;
+			offset += head_bytes_num;
+			size -= head_bytes_num;
+		} else {
+			return ret;
+		}
 	}
 
 	if (size > AML_NFTL_ALIGN_SIZE) {            //why 4
 		CMD_LINE
 		mid_len = size >> AML_NFTL_ALIGN_SHIFT;
 		mid_sector = offset >> AML_NFTL_ALIGN_SHIFT;
-		ret |= nftl_dev->write_sector(nftl_dev,
+		ret = nftl_dev->write_sector(nftl_dev,
 			mid_sector,
 			mid_len,
 			buf);
+		if (ret)
+			return ret;
 		buf += mid_len << AML_NFTL_ALIGN_SHIFT;
 		offset += mid_len << AML_NFTL_ALIGN_SHIFT;
 		size = size - (mid_len << AML_NFTL_ALIGN_SHIFT);
@@ -292,16 +282,19 @@ int amlnand_write(struct amlnf_dev *nftl_dev,
 	CMD_LINE
 	tail_sector = offset >> AML_NFTL_ALIGN_SHIFT;
 	tail_bytes_num = size;
-	ret |= nftl_dev->read_sector(nftl_dev, tail_sector, 1, local_buf);
+	ret = nftl_dev->read_sector(nftl_dev, tail_sector, 1, local_buf);
+	if (ret)
+		return ret;
 	memcpy(local_buf, buf, tail_bytes_num);
-	ret |= nftl_dev->write_sector(nftl_dev, tail_sector, 1, local_buf);
-
+	ret = nftl_dev->write_sector(nftl_dev, tail_sector, 1, local_buf);
 flush:
 	CMD_LINE
-	ret = nftl_dev->flush((struct amlnf_dev *)nftl_dev);
-	if (ret < 0) {
-		aml_nand_msg("nftl flush cache failed");
-		ret = -1;
+	if (!ret) {
+		ret = nftl_dev->flush((struct amlnf_dev *)nftl_dev);
+		if (ret < 0) {
+			aml_nand_msg("nftl flush cache failed");
+			ret = -1;
+		}
 	}
 	CMD_LINE
 	return ret;
@@ -351,7 +344,7 @@ static int do_amlnfphy(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[]
 			show_phydev_list();
 			return 0;
 		}
-		phydev = aml_phy_get_dev(dev_name);
+		phydev = aml_phy_get_dev(NULL);
 		if (!phydev) {
 		   aml_nand_msg("phydev be NULL, can't get it!");
 		   return -1;
@@ -360,7 +353,8 @@ static int do_amlnfphy(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[]
 	}
 
 	if (strcmp(cmd, "env") == 0) {
-		aml_nand_dbg("env relocate");		env_relocate();
+		aml_nand_dbg("env relocate");
+		env_relocate();
 		return 0;
 	}
 
@@ -675,7 +669,7 @@ static int do_amlnfphy(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[]
 #endif
 	/* need full environments */
 #if (AML_CFG_KEY_RSV_EN)
-	uint32_t actual_lenth;
+	uint32_t actual_length;
 	if ((strcmp(cmd, "key_write") == 0)
 		|| (strcmp(cmd, "key_read") == 0)) {
 		nfread_flag = 0;
@@ -693,11 +687,11 @@ static int do_amlnfphy(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[]
 		//memset(devops, 0x0, sizeof(struct phydev_ops));
 
 		if (nfread_flag) {
-			ret = amlnf_key_read((u8 *)addr, (int)size, &actual_lenth);
+			ret = amlnf_key_read((u8 *)addr, (int)size, &actual_length);
 			if (ret < 0)
 				aml_nand_msg("nand read key failed");
 		} else {
-			ret = amlnf_key_write((u8 *)addr, (int)size, &actual_lenth);
+			ret = amlnf_key_write((u8 *)addr, (int)size, &actual_length);
 			if (ret < 0)
 				aml_nand_msg("nand write key failed");
 		}
@@ -820,8 +814,6 @@ static int do_amlnfphy(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[]
 			erase_len = size;
 			printf("whole dev.\n");
 		} else {
-			if ((strcmp(cmd, "deverase") == 0) && (argc < 3))
-				goto usage;
 			if ((arg_off_size(argc - 3,
 					(char **)(argv + 3),
 					phydev->size,
@@ -972,8 +964,6 @@ static int do_amlnfphy(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[]
 			off = 0;
 			/* ((u64)flash->chipsize << 20); */
 			size = chipsize;
-			erase_addr = erase_off = off;
-			erase_len = size;
 			printf("whole dev.\n");
 		} else {
 			if ((arg_off_size(argc - 2,
@@ -982,8 +972,6 @@ static int do_amlnfphy(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[]
 				&off,
 				&size) != 0))
 				goto usage;
-			erase_addr = erase_off = off;
-			erase_len = size;
 		}
 
 		erase_addr = erase_off = off;

@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * drivers/usb/gadget/v2_burning/v2_common/optimus_simg2img.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include "../v2_burning_i.h"
 #include <partition_table.h>
@@ -45,7 +33,7 @@ static struct
     u32      notWrBackSz4LongChunk;
     u32      nextFlashAddr4LastLongChunk; //flash start Addr not write back chunk data , in sector
 
-    //back up infomation for verify
+    //back up information for verify
     u32      chunkInfoBackAddr;//file header and chunk info back address
     u32      backChunkNum;      //chunk number backed
     u64      chunkOffset;
@@ -240,8 +228,8 @@ int optimus_simg_to_media(char* simgPktHead, const u32 pktLen, u32* unParsedData
                                     _NeedFillAsNotErasedYet = 1;
                                     break;
                     }
-                    //for, emmc, if fillVal is 0, then _NeedFillAsNotErasedYet = false if "disk_inital > 0"
-                    if (!_NeedFillAsNotErasedYet)_NeedFillAsNotErasedYet = (is_optimus_storage_inited()>>16) == 0;// == 0 means 'disk_inital 0'
+                    //for, emmc, if fillVal is 0, then _NeedFillAsNotErasedYet = false if "disk_initial > 0"
+                    if (!_NeedFillAsNotErasedYet)_NeedFillAsNotErasedYet = (is_optimus_storage_inited()>>16) == 0;// == 0 means 'disk_initial 0'
 
                     if (_NeedFillAsNotErasedYet)
                     {
@@ -438,7 +426,7 @@ U_BOOT_CMD(
    1,               //repeatable
    do_timestamp,   //command function
    "Burning a partition from sdmmc ",           //description
-   "Usage: sdc_update partiton image_file_path fileFmt(sparse or normal)\n"   //usage
+	"Usage: sdc_update partition image_file_path fileFmt(sparse or normal)\n"   //usage
 );
 #endif//#if 0
 

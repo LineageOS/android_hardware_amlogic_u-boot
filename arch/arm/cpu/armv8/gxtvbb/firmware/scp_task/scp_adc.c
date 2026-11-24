@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * arch/arm/cpu/armv8/gxtvbb/firmware/scp_task/scp_adc.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #define MESON_CPU_MAJOR_ID_GXBB	0x1F
 #define MESON_CPU_MAJOR_ID_GXTVBB	0x20
@@ -68,7 +56,7 @@ static int get_cpu_family_id(void)
  */
 static void saradc_clock_switch(int onoff)
 {
-/* if the famiy id of the cpu greater than or equal to MESON_CPU_MAJOR_ID_GXBB,
+/* if the family id of the cpu greater than or equal to MESON_CPU_MAJOR_ID_GXBB,
  * the clock switch from the clock tree register, otherwise from
  * the adc module register.
  */
@@ -105,7 +93,7 @@ static inline void saradc_power_control(int on)
  */
 static void saradc_clock_set(unsigned char val)
 {
-/* if the famiy id of the cpu greater than or equal to MESON_CPU_MAJOR_ID_GXBB,
+/* if the family id of the cpu greater than or equal to MESON_CPU_MAJOR_ID_GXBB,
  * the clock switch from the clock tree register, otherwise from
  * the adc module register.
  */
@@ -128,7 +116,7 @@ void saradc_enable(void)
 
 	aml_write_reg32(P_AO_SAR_ADC_REG0, 0x84004040);
 	aml_write_reg32(P_AO_SAR_ADC_CHAN_LIST, 0);
-	/* REG2: all chanel set to 8-samples & median averaging mode */
+	/* REG2: all channel set to 8-samples & median averaging mode */
 	aml_write_reg32(P_AO_SAR_ADC_AVG_CNTL, 0);
 	aml_write_reg32(P_AO_SAR_ADC_REG3, 0x9388000a);
 

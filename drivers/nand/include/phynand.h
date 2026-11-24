@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * drivers/nand/include/phynand.h
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #ifndef PHYNAND_H_INCLUDED
 #define PHYNAND_H_INCLUDED
@@ -30,6 +18,7 @@ Description:
 #include <linux/io.h>
 #endif /*AML_NAND_UBOOT*/
 /* #define CONFIG_OF */
+#define BIT(x) (1 << (x))
 
 #define NAND_COMPATIBLE_REGION	1
 #define NAND_RESERVED_REGION	1
@@ -183,7 +172,7 @@ union nand_core_clk_t {
 #define	MAX_BLK_NUM			        8192
 #define	RESERVED_BLOCK_CNT		    48
 
-/* nand parameter for read retry, or fulture */
+/* nand parameter for read retry, or future */
 #define	NANS_PARA_BLOCK_CNT		1
 
 /* for shipped bbt block, short mode, full block, never update */
@@ -202,44 +191,44 @@ union nand_core_clk_t {
 #define	MAX_CYCLE_NUM		20
 
 /***nand chip options***/
-#define	NAND_CTRL_FORCE_WP		(1<<0)
+#define	NAND_CTRL_FORCE_WP		BIT(0)
 
 /***nand controller options***/
-#define	NAND_CTRL_NONE_RB		(1<<1)
-#define	NAND_CTRL_INTERLEAVING_MODE	(1<<2)
-#define	NAND_MULTI_PLANE_MODE		(1<<3)
-#define	NAND_USE_SHAREPAGE_MODE		(1<<4)
+#define	NAND_CTRL_NONE_RB		BIT(1)
+#define	NAND_CTRL_INTERLEAVING_MODE	BIT(2)
+#define	NAND_MULTI_PLANE_MODE		BIT(3)
+#define	NAND_USE_SHAREPAGE_MODE		BIT(4)
 
 
 /***nand controller ECC options***/
 #define	MAX_ECC_MODE_NUM		16
-#define	NAND_ECC_TYPE_MASK		(0xf<<4)
+#define	NAND_ECC_TYPE_MASK		(0xf << 4)
 
-#define	NAND_ECC_SOFT_MODE		(0x0<<4)
-#define	NAND_ECC_SHORT_MODE		(0x1<<4)
-#define	NAND_ECC_BCH9_MODE		(0x2<<4)
-#define	NAND_ECC_BCH8_MODE		(0x3<<4)
-#define	NAND_ECC_BCH12_MODE		(0x4<<4)
-#define	NAND_ECC_BCH16_MODE		(0x5<<4)
-#define	NAND_ECC_BCH8_1K_MODE		(0x6<<4)
-#define	NAND_ECC_BCH16_1K_MODE		(0x7<<4)
-#define	NAND_ECC_BCH24_1K_MODE		(0x8<<4)
-#define	NAND_ECC_BCH30_1K_MODE		(0x9<<4)
-#define	NAND_ECC_BCH40_1K_MODE		(0xa<<4)
-#define	NAND_ECC_BCH50_1K_MODE		(0xb<<4)
-#define	NAND_ECC_BCH60_1K_MODE		(0xc<<4)
+#define	NAND_ECC_SOFT_MODE		(0x0 << 4)
+#define	NAND_ECC_SHORT_MODE		(0x1 << 4)
+#define	NAND_ECC_BCH9_MODE		(0x2 << 4)
+#define	NAND_ECC_BCH8_MODE		(0x3 << 4)
+#define	NAND_ECC_BCH12_MODE		(0x4 << 4)
+#define	NAND_ECC_BCH16_MODE		(0x5 << 4)
+#define	NAND_ECC_BCH8_1K_MODE		(0x6 << 4)
+#define	NAND_ECC_BCH16_1K_MODE		(0x7 << 4)
+#define	NAND_ECC_BCH24_1K_MODE		(0x8 << 4)
+#define	NAND_ECC_BCH30_1K_MODE		(0x9 << 4)
+#define	NAND_ECC_BCH40_1K_MODE		(0xa << 4)
+#define	NAND_ECC_BCH50_1K_MODE		(0xb << 4)
+#define	NAND_ECC_BCH60_1K_MODE		(0xc << 4)
 
 
 	/***FOR NAND CHIP TYPES ***/
-#define	NAND_CHIP_TYPE_MASK		(0x3<<9)
+#define	NAND_CHIP_TYPE_MASK		(0x3 << 9)
 
-#define	NAND_CHIP_TYPE_MLC		(0x0<<9)
-#define	NAND_CHIP_TYPE_SLC		(0x1<<9)
-#define	NAND_CHIP_TYPE_TLC		(0x2<<9)
+#define	NAND_CHIP_TYPE_MLC		(0x0 << 9)
+#define	NAND_CHIP_TYPE_SLC		(0x1 << 9)
+#define	NAND_CHIP_TYPE_TLC		(0x2 << 9)
 
-#define	NAND_CHIP_AYSNC_MODE		(0x0<<12)
-#define	NAND_CHIP_TOGGLE_MODE		(0x1<<12)
-#define	NAND_CHIP_SLC_MODE		(0x1<<13)
+#define	NAND_CHIP_ASYNC_MODE		(0x0 << 12)
+#define	NAND_CHIP_TOGGLE_MODE		(0x1 << 12)
+#define	NAND_CHIP_SLC_MODE		(0x1 << 13)
 
 
 	/***FOR TIMMING MODE ***/
@@ -403,7 +392,7 @@ union nand_core_clk_t {
 
 #define	EN_SLC_REG_NUM		8
 
-#define	READ_RETRY_ZERO		((char)-1)
+#define	READ_RETRY_ZERO		(0xff)
 
 #define	NAND_CMD_HYNIX_GET_VALUE		0x37
 #define	NAND_CMD_HYNIX_SET_VALUE_START		0x36
@@ -714,7 +703,7 @@ struct nand_flash {
 *mulit-chip 0
 *serial-chip available
 *multi-plane
-*sigle-plane
+*single-plane
 */
 struct chip_ops_para {
 	u32 page_addr;
@@ -952,7 +941,7 @@ extern void nand_release_chip(void *aml_chip);
 extern int aml_key_init(struct amlnand_chip *aml_chip);
 extern int aml_ddr_parameter_init(struct amlnand_chip *aml_chip);
 extern int aml_secure_init(struct amlnand_chip *aml_chip);
-extern unsigned int aml_info_checksum(unsigned char *data, int lenth);
+unsigned int aml_info_checksum(unsigned char *data, int length);
 extern int amlnand_info_init(struct amlnand_chip *aml_chip,
 	u8 *info,
 	u8 *buf,

@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * drivers/keymanage/km_secure_key.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include "key_manage_i.h"
 #include <amlogic/amlkey_if.h>
@@ -40,17 +28,30 @@ int keymanage_secukey_write(const char *keyname, const void* keydata, unsigned i
     int ret = 0;
     uint8_t origSum[SHA256_SUM_LEN];
     const int isSecure =  ( KEY_M_SECURE_KEY == keymanage_dts_get_key_device(keyname) ) ? 1 : 0;
-    const int isEncrypt= strlen(keymanage_dts_get_enc_type(keyname)) ? 1 : 0;
-    const unsigned int keyAttr = ( isSecure << 0 ) | ( isEncrypt << 8 );
+    //const int isEncrypt= strlen(keymanage_dts_get_enc_type(keyname)) ? 1 : 0;
+    //const unsigned int keyAttr = ( isSecure << 0 ) | ( isEncrypt << 8 );
     ssize_t writenLen = 0;
+	int isEncrypt;
+	unsigned int keyAttr;
+	const char *penc_type;
 
-    if (isSecure)
-    {
-        sha256_context ctx;
-        sha256_starts(&ctx);
-        sha256_update(&ctx, keydata, datalen);
-        sha256_finish(&ctx, origSum);
-    }
+	penc_type = keymanage_dts_get_enc_type(keyname);
+	if (!penc_type) {
+		//isEncrypt = strlen(penc_type) ? 1 : 0;
+		isEncrypt = 0;
+	} else {
+		isEncrypt = strlen(penc_type) ? 1 : 0;
+		//
+	}
+	keyAttr = (isSecure << 0) | (isEncrypt << 8);
+
+	if (isSecure) {
+		sha256_context ctx;
+
+		sha256_starts(&ctx);
+		sha256_update(&ctx, keydata, datalen);
+		sha256_finish(&ctx, origSum);
+	}
 
     KM_MSG("isEncrypt=%s\n", keymanage_dts_get_enc_type(keyname));
     KM_DBG("%s, keyname=%s, keydata=%p, datalen=%d, isSecure=%d\n", __func__, keyname, keydata, datalen, isSecure);
@@ -63,7 +64,7 @@ int keymanage_secukey_write(const char *keyname, const void* keydata, unsigned i
 
     if (isSecure)
     {
-        uint8_t genSum[SHA256_SUM_LEN];
+	uint8_t genSum[SHA256_SUM_LEN] = {0,};
 
         ret = amlkey_hash_4_secure((uint8_t*)keyname, genSum);
         if (ret) {
@@ -77,12 +78,15 @@ int keymanage_secukey_write(const char *keyname, const void* keydata, unsigned i
             int index = 0;
             char origSum_str[SHA256_SUM_LEN * 2 + 2];
             char genSum_str[SHA256_SUM_LEN * 2 + 2];
+            int org_n = 0, gen_n = 0;
 
             origSum_str[0] = genSum_str[0] = '\0';
             for (index = 0; index < SHA256_SUM_LEN; ++index) {
 
-                sprintf(origSum_str, "%s%02x", origSum_str, origSum[index]);
-                sprintf(genSum_str, "%s%02x", genSum_str, genSum[index]);
+                //sprintf(origSum_str, "%s%02x", origSum_str, origSum[index]);  //coverity error
+                //sprintf(genSum_str, "%s%02x", genSum_str, genSum[index]);     //coverity error
+                org_n += sprintf(&origSum_str[org_n], "%02x", origSum[index]);
+                gen_n += sprintf(&genSum_str[gen_n], "%02x", genSum[index]);
             }
 
             KM_ERR("Failed in check hash, origSum[%s] != genSum[%s]\n", origSum_str, genSum_str);
@@ -96,7 +100,7 @@ int keymanage_secukey_write(const char *keyname, const void* keydata, unsigned i
 
 ssize_t keymanage_secukey_size(const char* keyname)
 {
-	return amlkey_size((uint8_t*)keyname);	//actully size
+	return amlkey_size((uint8_t*)keyname);	//actually size
 }
 
 int keymanage_secukey_exist(const char* keyname)
@@ -119,7 +123,7 @@ int keymanage_secukey_read(const char* keyname, void* databuf,  unsigned buflen)
         return __LINE__;
     }
 
-	const ssize_t readLen = amlkey_read((uint8_t*)keyname, (uint8_t*)databuf, buflen);
+    const ssize_t readLen = amlkey_read((uint8_t*)keyname, (uint8_t*)databuf, buflen);
     if (readLen != buflen) {
         KM_ERR("key[%s], want read %u Bytes, but %zd bytes\n", keyname, buflen, readLen);
         return __LINE__;

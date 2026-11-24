@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * common/cmd_testsmpcache.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include <common.h>
 #include <command.h>
@@ -24,7 +12,7 @@ Description:
 #include <asm/arch/cpu.h>
 #include <asm/arch/core.h>
 #include <asm/arch/timer.h>
-#define __asmeq(x, y)  ".ifnc " x "," y " ; .err ; .endif\n\t"
+#include <linux/arm-smccc.h>
 
 DECLARE_GLOBAL_DATA_PTR;
 
@@ -241,13 +229,9 @@ unsigned long get_core_entry_fn(unsigned cpuidx)
 
 void invoke_psci_fn(unsigned fn, unsigned targetcpu, unsigned entry_point, unsigned arg)
 {
-	asm volatile(
-		__asmeq("%0", "x0")
-		__asmeq("%1", "x1")
-		__asmeq("%2", "x2")
-		__asmeq("%3", "x3")
-		"smc #0\n"
-		::"r"(fn), "r"(targetcpu), "r"(entry_point), "r"(arg));
+	struct arm_smccc_res res;
+
+	arm_smccc_smc(fn, targetcpu, entry_point, arg, 0, 0, 0, 0, &res);
 }
 
 void power_off_secondary_cpu(int cpuidx)

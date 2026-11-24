@@ -1,13 +1,10 @@
- /*
-  * arch/arm/cpu/armv8/tl1/hdmirx/hdmirx.c
-  *
-  * Copyright (C) 2012 AMLOGIC, INC. All Rights Reserved.
-  * Author: hongmin hua <hongmin hua@amlogic.com>
-  *
-  * This program is free software; you can redistribute it and/or modify
-  * it under the smems of the GNU General Public License as published by
-  * the Free Software Foundation; version 2 of the License.
-  */
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
+/*
+ * arch/arm/cpu/armv8/tm2/hdmirx/hdmirx.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include <config.h>
 #include <common.h>
@@ -51,12 +48,18 @@ static unsigned first_bit_set(uint32_t data)
 
 uint32_t get(uint32_t data, uint32_t mask)
 {
-	return (data & mask) >> first_bit_set(mask);
+	if (first_bit_set(mask) < 32)
+		return (data & mask) >> first_bit_set(mask);
+	printf("Bad bit shift operation\n");
+	return 0;
 }
 
 uint32_t set(uint32_t data, uint32_t mask, uint32_t value)
 {
-	return ((value << first_bit_set(mask)) & mask) | (data & ~mask);
+	if (first_bit_set(mask) < 32)
+		return ((value << first_bit_set(mask)) & mask) | (data & ~mask);
+	printf("Bad bit shift operation\n");
+	return 0;
 }
 
 unsigned int rx_rd_reg(unsigned long reg_addr)
@@ -505,7 +508,7 @@ static int rx_top_init(void)
 	data32 |= (0 << 24); /* [25:24]      source_0 */
 	hdmirx_wr_top(TOP_CHAN_SWITCH_0, data32);
 
-	/* Configure TMDS algin */
+	/* Configure TMDS align */
 	data32	= 0;
 	hdmirx_wr_top(TOP_TMDS_ALIGN_CNTL0,	data32);
 	data32	= 0;

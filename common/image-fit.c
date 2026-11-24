@@ -20,6 +20,10 @@
 DECLARE_GLOBAL_DATA_PTR;
 #endif /* !USE_HOSTCC*/
 
+#ifdef CONFIG_MULTI_DTB
+#include <amlogic/aml_dt.h>
+#endif
+
 #include <bootstage.h>
 #include <u-boot/crc.h>
 #include <u-boot/md5.h>
@@ -236,7 +240,7 @@ static void fit_image_print_data(const void *fit, int noffset, const char *p,
 	uint8_t *value;
 	int value_len;
 	char *algo;
-	int required;
+	bool required = false;
 	int ret, i;
 
 	debug("%s  %s node:    '%s'\n", p, type,
@@ -247,8 +251,8 @@ static void fit_image_print_data(const void *fit, int noffset, const char *p,
 		return;
 	}
 	printf("%s", algo);
-	keyname = fdt_getprop(fit, noffset, "key-name-hint", NULL);
-	required = fdt_getprop(fit, noffset, "required", NULL) != NULL;
+	keyname = fdt_getprop(fit, noffset, FIT_KEY_HINT, NULL);
+	required = fdt_getprop(fit, noffset, FIT_KEY_REQUIRED, NULL) != (void *)NULL;
 	if (keyname)
 		printf(":%s", keyname);
 	if (required)
@@ -1114,7 +1118,7 @@ int fit_image_check_arch(const void *fit, int noffset, uint8_t arch)
 
 	if (fit_image_get_arch(fit, noffset, &image_arch))
 		return 0;
-	return (arch == image_arch) ||
+	return (arch == image_arch) || (image_arch == IH_ARCH_ARM) ||
 		(arch == IH_ARCH_I386 && image_arch == IH_ARCH_X86_64);
 }
 
@@ -1580,7 +1584,7 @@ int fit_image_load(bootm_headers_t *images, ulong addr,
 		fit_uname = fit_get_name(fit, noffset, NULL);
 	}
 	if (noffset < 0) {
-		puts("Could not find subimage node\n");
+		printf("Could not find subimage node type '%s'\n", prop_name);
 		bootstage_error(bootstage_id + BOOTSTAGE_SUB_SUBNODE);
 		return -ENOENT;
 	}
@@ -1631,6 +1635,15 @@ int fit_image_load(bootm_headers_t *images, ulong addr,
 	}
 	len = (ulong)size;
 
+#ifdef CONFIG_MULTI_DTB
+	/* handle amlogic type of multi-dtb
+	 * Note: if dtb is compressed, then you should care that dtb should
+	 * at end of fit image package, otherwise after decompress, memory
+	 * in itb package may corrupted
+	 */
+	if (image_type == IH_TYPE_FLATDT)
+		buf = (void *)get_multi_dt_entry((unsigned long)buf);
+#endif
 	/* verify that image data is a proper FDT blob */
 	if (image_type == IH_TYPE_FLATDT && fdt_check_header(buf)) {
 		puts("Subimage data is not a FDT");

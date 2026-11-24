@@ -1,23 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
  * arch/arm/cpu/armv8/gxl/hdmitx20/enc_clk_config.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #include <common.h>
 #include <amlogic/enc_clk_config.h>
@@ -97,9 +84,33 @@ static void set_hpll_clk_out(unsigned clk)
 		WAIT_FOR_PLL_LOCKED(P_HHI_HDMI_PLL_CNTL);
 		printk("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
 		break;
+	case 5850000:
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0x400002f3);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb300);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL2, 0x860f30c4);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL3, 0x0c8e0000);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL4, 0x001fa729);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL5, 0x01a31500);
+		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x1, 28, 1);
+		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x0, 28, 1);
+		WAIT_FOR_PLL_LOCKED(P_HHI_HDMI_PLL_CNTL);
+		pr_info("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
+		break;
 	case 5680000:
 		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0x400002ec);
 		hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb2ab);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL2, 0x860f30c4);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL3, 0x0c8e0000);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL4, 0x001fa729);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL5, 0x01a31500);
+		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x1, 28, 1);
+		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x0, 28, 1);
+		WAIT_FOR_PLL_LOCKED(P_HHI_HDMI_PLL_CNTL);
+		pr_info("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
+		break;
+	case 5600000:
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0x400002e9);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb155);
 		hd_write_reg(P_HHI_HDMI_PLL_CNTL2, 0x860f30c4);
 		hd_write_reg(P_HHI_HDMI_PLL_CNTL3, 0x0c8e0000);
 		hd_write_reg(P_HHI_HDMI_PLL_CNTL4, 0x001fa729);
@@ -148,9 +159,45 @@ static void set_hpll_clk_out(unsigned clk)
 		WAIT_FOR_PLL_LOCKED(P_HHI_HDMI_PLL_CNTL);
 		printk("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
 		break;
+	case 4897000:
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0x400002cc);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb02b);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL2, 0x860f30c4);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL3, 0x0c8e0000);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL4, 0x001fa729);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL5, 0x01a31500);
+		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x1, 28, 1);
+		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x0, 28, 1);
+		WAIT_FOR_PLL_LOCKED(P_HHI_HDMI_PLL_CNTL);
+		pr_info("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
+		break;
 	case 4870000:
 		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0x400002ca);
 		hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb3ab);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL2, 0x860f30c4);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL3, 0x0c8e0000);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL4, 0x001fa729);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL5, 0x01a31500);
+		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x1, 28, 1);
+		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x0, 28, 1);
+		WAIT_FOR_PLL_LOCKED(P_HHI_HDMI_PLL_CNTL);
+		pr_info("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
+		break;
+	case 4838400:
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0x400002c9);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb266);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL2, 0x860f30c4);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL3, 0x0c8e0000);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL4, 0x001fa729);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL5, 0x01a31500);
+		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x1, 28, 1);
+		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x0, 28, 1);
+		WAIT_FOR_PLL_LOCKED(P_HHI_HDMI_PLL_CNTL);
+		pr_info("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
+		break;
+	case 4761600:
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0x400002c6);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb19a);
 		hd_write_reg(P_HHI_HDMI_PLL_CNTL2, 0x860f30c4);
 		hd_write_reg(P_HHI_HDMI_PLL_CNTL3, 0x0c8e0000);
 		hd_write_reg(P_HHI_HDMI_PLL_CNTL4, 0x001fa729);
@@ -175,9 +222,84 @@ static void set_hpll_clk_out(unsigned clk)
 		WAIT_FOR_PLL_LOCKED(P_HHI_HDMI_PLL_CNTL);
 		printk("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
 		break;
+	case 4324320:
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0x400002b4);
+		if (frac_rate)
+			hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb000);
+		else
+			hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb0b8);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL2, 0x860f30c4);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL3, 0x0c8e0000);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL4, 0x001fa729);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL5, 0x01a31500);
+		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x1, 28, 1);
+		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x0, 28, 1);
+		WAIT_FOR_PLL_LOCKED(P_HHI_HDMI_PLL_CNTL);
+		pr_info("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
+		break;
+	case 4320000:
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0x400002b4);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb000);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL2, 0x860f30c4);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL3, 0x0c8e0000);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL4, 0x001fa729);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL5, 0x01a31500);
+		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x1, 28, 1);
+		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x0, 28, 1);
+		WAIT_FOR_PLL_LOCKED(P_HHI_HDMI_PLL_CNTL);
+		pr_info("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
+		break;
+	case 4260000:
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0x400002b1);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb200);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL2, 0x860f30c4);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL3, 0x0c8e0000);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL4, 0x001fa729);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL5, 0x01a31500);
+		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x1, 28, 1);
+		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x0, 28, 1);
+		WAIT_FOR_PLL_LOCKED(P_HHI_HDMI_PLL_CNTL);
+		pr_info("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
+		break;
 	case 4115866:
 		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0x400002ab);
 		hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb1fa);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL2, 0x860f30c4);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL3, 0x0c8e0000);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL4, 0x001fa729);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL5, 0x01a31500);
+		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x1, 28, 1);
+		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x0, 28, 1);
+		WAIT_FOR_PLL_LOCKED(P_HHI_HDMI_PLL_CNTL);
+		pr_info("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
+		break;
+	case 4032000:
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0x400002a8);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb000);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL2, 0x860f30c4);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL3, 0x0c8e0000);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL4, 0x001fa729);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL5, 0x01a31500);
+		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x1, 28, 1);
+		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x0, 28, 1);
+		WAIT_FOR_PLL_LOCKED(P_HHI_HDMI_PLL_CNTL);
+		pr_info("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
+		break;
+	case 4028000:
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0x400002a7);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb355);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL2, 0x860f30c4);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL3, 0x0c8e0000);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL4, 0x001fa729);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL5, 0x01a31500);
+		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x1, 28, 1);
+		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x0, 28, 1);
+		WAIT_FOR_PLL_LOCKED(P_HHI_HDMI_PLL_CNTL);
+		pr_info("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
+		break;
+	case 3865000:
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0x400002a1);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb02b);
 		hd_write_reg(P_HHI_HDMI_PLL_CNTL2, 0x860f30c4);
 		hd_write_reg(P_HHI_HDMI_PLL_CNTL3, 0x0c8e0000);
 		hd_write_reg(P_HHI_HDMI_PLL_CNTL4, 0x001fa729);
@@ -202,6 +324,18 @@ static void set_hpll_clk_out(unsigned clk)
 		WAIT_FOR_PLL_LOCKED(P_HHI_HDMI_PLL_CNTL);
 		printk("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
 		break;
+	case 3485000:
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0x40000291);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb0d5);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL2, 0x860f30c4);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL3, 0x0c8e0000);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL4, 0x001fa729);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL5, 0x01a31500);
+		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x1, 28, 1);
+		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x0, 28, 1);
+		WAIT_FOR_PLL_LOCKED(P_HHI_HDMI_PLL_CNTL);
+		pr_info("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
+		break;
 	case 3450000:
 		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0x4000028f);
 		hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb300);
@@ -212,7 +346,31 @@ static void set_hpll_clk_out(unsigned clk)
 		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x1, 28, 1);
 		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x0, 28, 1);
 		WAIT_FOR_PLL_LOCKED(P_HHI_HDMI_PLL_CNTL);
-		printk("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
+		pr_info("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
+		break;
+	case 3420000:
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0x4000028e);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb200);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL2, 0x860f30c4);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL3, 0x0c8e0000);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL4, 0x001fa729);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL5, 0x01a31500);
+		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x1, 28, 1);
+		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x0, 28, 1);
+		WAIT_FOR_PLL_LOCKED(P_HHI_HDMI_PLL_CNTL);
+		pr_info("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
+		break;
+	case 3340000:
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0x4000028b);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb0ab);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL2, 0x860f30c4);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL3, 0x0c8e0000);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL4, 0x001fa729);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL5, 0x01a31500);
+		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x1, 28, 1);
+		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x0, 28, 1);
+		WAIT_FOR_PLL_LOCKED(P_HHI_HDMI_PLL_CNTL);
+		pr_info("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
 		break;
 	case 3243240:
 		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0x40000287);
@@ -241,27 +399,9 @@ static void set_hpll_clk_out(unsigned clk)
 		WAIT_FOR_PLL_LOCKED(P_HHI_HDMI_PLL_CNTL);
 		printk("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
 		break;
-	case 2970000:
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0xc000027b);
-		if (frac_rate)
-			hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb281);
-		else
-			hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb300);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL2, 0x860730c4);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL3, 0x0c8e0000);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL4, 0x001fa729);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL5, 0x01a31500);
-		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x1, 28, 1);
-		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x0, 28, 1);
-		WAIT_FOR_PLL_LOCKED(P_HHI_HDMI_PLL_CNTL);
-		printk("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
-		break;
-	case 4324320:
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0x400002b4);
-		if (frac_rate)
-			hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb000);
-		else
-			hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb0b8);
+	case 3200000:
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0x40000285);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb155);
 		hd_write_reg(P_HHI_HDMI_PLL_CNTL2, 0x860f30c4);
 		hd_write_reg(P_HHI_HDMI_PLL_CNTL3, 0x0c8e0000);
 		hd_write_reg(P_HHI_HDMI_PLL_CNTL4, 0x001fa729);
@@ -269,19 +409,7 @@ static void set_hpll_clk_out(unsigned clk)
 		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x1, 28, 1);
 		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x0, 28, 1);
 		WAIT_FOR_PLL_LOCKED(P_HHI_HDMI_PLL_CNTL);
-		printk("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
-		break;
-	case 4320000:
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0x400002b4);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb000);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL2, 0x860f30c4);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL3, 0x0c8e0000);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL4, 0x001fa729);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL5, 0x01a31500);
-		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x1, 28, 1);
-		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x0, 28, 1);
-		WAIT_FOR_PLL_LOCKED(P_HHI_HDMI_PLL_CNTL);
-		printk("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
+		pr_info("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
 		break;
 	case 3180000:
 		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0x40000284);
@@ -293,156 +421,15 @@ static void set_hpll_clk_out(unsigned clk)
 		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x1, 28, 1);
 		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x0, 28, 1);
 		WAIT_FOR_PLL_LOCKED(P_HHI_HDMI_PLL_CNTL);
-		printk("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
+		pr_info("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
 		break;
-	case 3200000:
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0x40000285);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb155);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL2, 0x860f30c4);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL3, 0x0c8e0000);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL4, 0x001fa729);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL5, 0x01a31500);
-		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x1, 28, 1);
-		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x0, 28, 1);
-		WAIT_FOR_PLL_LOCKED(P_HHI_HDMI_PLL_CNTL);
-		printk("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
-		break;
-	case 3340000:
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0x4000028b);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb0ab);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL2, 0x860f30c4);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL3, 0x0c8e0000);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL4, 0x001fa729);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL5, 0x01a31500);
-		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x1, 28, 1);
-		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x0, 28, 1);
-		WAIT_FOR_PLL_LOCKED(P_HHI_HDMI_PLL_CNTL);
-		printk("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
-		break;
-	case 3420000:
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0x4000028e);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb200);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL2, 0x860f30c4);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL3, 0x0c8e0000);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL4, 0x001fa729);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL5, 0x01a31500);
-		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x1, 28, 1);
-		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x0, 28, 1);
-		WAIT_FOR_PLL_LOCKED(P_HHI_HDMI_PLL_CNTL);
-		printk("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
-		break;
-	case 3485000:
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0x40000291);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb0d5);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL2, 0x860f30c4);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL3, 0x0c8e0000);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL4, 0x001fa729);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL5, 0x01a31500);
-		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x1, 28, 1);
-		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x0, 28, 1);
-		WAIT_FOR_PLL_LOCKED(P_HHI_HDMI_PLL_CNTL);
-		printk("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
-		break;
-	case 3865000:
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0x400002a1);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb02b);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL2, 0x860f30c4);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL3, 0x0c8e0000);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL4, 0x001fa729);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL5, 0x01a31500);
-		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x1, 28, 1);
-		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x0, 28, 1);
-		WAIT_FOR_PLL_LOCKED(P_HHI_HDMI_PLL_CNTL);
-		printk("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
-		break;
-	case 4028000:
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0x400002a7);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb355);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL2, 0x860f30c4);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL3, 0x0c8e0000);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL4, 0x001fa729);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL5, 0x01a31500);
-		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x1, 28, 1);
-		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x0, 28, 1);
-		WAIT_FOR_PLL_LOCKED(P_HHI_HDMI_PLL_CNTL);
-		printk("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
-		break;
-	case 4032000:
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0x400002a8);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb000);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL2, 0x860f30c4);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL3, 0x0c8e0000);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL4, 0x001fa729);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL5, 0x01a31500);
-		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x1, 28, 1);
-		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x0, 28, 1);
-		WAIT_FOR_PLL_LOCKED(P_HHI_HDMI_PLL_CNTL);
-		printk("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
-		break;
-	case 4260000:
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0x400002b1);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb200);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL2, 0x860f30c4);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL3, 0x0c8e0000);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL4, 0x001fa729);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL5, 0x01a31500);
-		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x1, 28, 1);
-		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x0, 28, 1);
-		WAIT_FOR_PLL_LOCKED(P_HHI_HDMI_PLL_CNTL);
-		printk("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
-		break;
-	case 4761600:
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0x400002c6);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb19a);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL2, 0x860f30c4);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL3, 0x0c8e0000);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL4, 0x001fa729);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL5, 0x01a31500);
-		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x1, 28, 1);
-		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x0, 28, 1);
-		WAIT_FOR_PLL_LOCKED(P_HHI_HDMI_PLL_CNTL);
-		printk("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
-		break;
-	case 4838400:
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0x400002c9);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb266);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL2, 0x860f30c4);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL3, 0x0c8e0000);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL4, 0x001fa729);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL5, 0x01a31500);
-		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x1, 28, 1);
-		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x0, 28, 1);
-		WAIT_FOR_PLL_LOCKED(P_HHI_HDMI_PLL_CNTL);
-		printk("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
-		break;
-	case 4897000:
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0x400002cc);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb02b);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL2, 0x860f30c4);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL3, 0x0c8e0000);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL4, 0x001fa729);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL5, 0x01a31500);
-		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x1, 28, 1);
-		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x0, 28, 1);
-		WAIT_FOR_PLL_LOCKED(P_HHI_HDMI_PLL_CNTL);
-		printk("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
-		break;
-	case 5600000:
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0x400002e9);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb155);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL2, 0x860f30c4);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL3, 0x0c8e0000);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL4, 0x001fa729);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL5, 0x01a31500);
-		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x1, 28, 1);
-		hd_set_reg_bits(P_HHI_HDMI_PLL_CNTL, 0x0, 28, 1);
-		WAIT_FOR_PLL_LOCKED(P_HHI_HDMI_PLL_CNTL);
-		printk("HPLL: 0x%lx\n", hd_read_reg(P_HHI_HDMI_PLL_CNTL));
-		break;
-	case 5850000:
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0x400002f3);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb300);
-		hd_write_reg(P_HHI_HDMI_PLL_CNTL2, 0x860f30c4);
+	case 2970000:
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL, 0xc000027b);
+		if (frac_rate)
+			hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb281);
+		else
+			hd_write_reg(P_HHI_HDMI_PLL_CNTL1, 0x800cb300);
+		hd_write_reg(P_HHI_HDMI_PLL_CNTL2, 0x860730c4);
 		hd_write_reg(P_HHI_HDMI_PLL_CNTL3, 0x0c8e0000);
 		hd_write_reg(P_HHI_HDMI_PLL_CNTL4, 0x001fa729);
 		hd_write_reg(P_HHI_HDMI_PLL_CNTL5, 0x01a31500);
@@ -763,6 +750,9 @@ static struct hw_enc_clk_val_group setting_enc_clk_val_24[] = {
 	{{HDMIV_1920x1200p60hz,
 	  GROUP_END},
 		1, VIU_ENCP, 3865000, 2, 1, 1, VID_PLL_DIV_5, 2, 1, 1, -1},
+	{{HDMIV_2048x1080p24hz,
+	  GROUP_END},
+		1, VIU_ENCP, 5940000, 4, 2, 1, VID_PLL_DIV_5, 2, 1, 1, -1},
 	{{HDMIV_2560x1600p60hz,
 	  GROUP_END},
 		1, VIU_ENCP, 3485000, 1, 1, 1, VID_PLL_DIV_5, 2, 1, 1, -1},
@@ -948,7 +938,7 @@ next:
 	set_enci_div(p_enc[j].enci_div);
 }
 
-static int likely_frac_rate_mode(char *m)
+int hdmitx_likely_frac_rate_mode(char *m)
 {
 	if (strstr(m, "24hz") || strstr(m, "30hz") || strstr(m, "60hz")
 		|| strstr(m, "120hz") || strstr(m, "240hz"))
@@ -964,7 +954,7 @@ void set_hdmitx_clk(struct hdmitx_dev *hdev)
 	frac_rate_str = getenv("frac_rate_policy");
 	if (frac_rate_str && (frac_rate_str[0] == '0'))
 		frac_rate = 0;
-	else if (likely_frac_rate_mode(hdev->para->ext_name))
+	else if (hdmitx_likely_frac_rate_mode(hdev->para->ext_name))
 		frac_rate = 1;
 	hdev->frac_rate_policy = frac_rate;
 

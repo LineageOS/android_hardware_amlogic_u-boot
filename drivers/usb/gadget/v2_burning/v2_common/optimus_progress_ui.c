@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * drivers/usb/gadget/v2_burning/v2_common/optimus_progress_ui.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include "../v2_burning_i.h"
 #include <bmp_layout.h>
@@ -31,7 +19,7 @@ extern int lcd_drawchars (ushort x, ushort y, uchar *str, int count);
 #endif// #ifdef CONFIG_VIDEO_AMLLCD
 
 #ifdef CONFIG_AML_VOUT
-#define _VIDEO_DEV_OPEN "hdmitx hpd;osd open;osd clear;vout output ${outputmode};bmp scale;"
+#define _VIDEO_DEV_OPEN "hdmitx hpd;echo 1;osd open;echo 2; osd clear; echo 3;vout output ${outputmode};echo 4;bmp scale;"
 #else
 #define _VIDEO_DEV_OPEN "video dev bl_on;"
 #endif// #ifdef CONFIG_VIDEO_AMLTVOUT
@@ -109,7 +97,7 @@ int video_res_prepare_for_upgrade(HIMAGE hImg)
     memset((void*)UpgradeLogoAddr, 0, 16);//clear to force reload whole logo.img
     ret = optimus_prepare_upgrading_bmps(hImg);
     if (ret) {
-        DWN_ERR("Fail in loading bmps for upgradig\n");
+        DWN_ERR("Fail in loading bmps for upgrading\n");
         return __LINE__;
     }
 
@@ -122,8 +110,8 @@ int video_res_prepare_for_upgrade(HIMAGE hImg)
     }
 #endif// #ifdef CONFIG_VIDEO_AMLLCD
 
-    DWN_MSG("echo video prepare for upgrade\n");
     env_name = _VIDEO_DEV_OPEN;
+    DWN_MSG("echo video prepare for upgrade:%s\n", env_name);
     ret = run_command(env_name, 0);
     /*if (ret) goto _fail;*/
 
@@ -354,7 +342,7 @@ static int optimus_progress_ui_set_steps(__hdle hUiProgress, int steps)
     }
     else if(UPGRADE_STPES_AFTER_BURN_DATA_PARTS_OK == curPercent)
     {
-        lcd_printf("[OK]Burn Data Partitons\n");
+        lcd_printf("[OK]Burn Data Partitions\n");
     }
     else if(UPGRADE_STEPS_AFTER_BURN_BOOTLOADER_OK == curPercent)
     {
@@ -425,7 +413,7 @@ int optimus_progress_ui_update_by_bytes(__hdle hUiPrgress, const unsigned nBytes
     int         ret             = 0;
     int percentsToReport        = 0;
 
-    //bytes not enghout to update one percent
+    //bytes not enough to update one percent
     if (bytesNotReport < nDownBytesOnePercent_f)
     {
         pUiProgress->smartModeLeftBytes = bytesNotReport;
@@ -446,7 +434,7 @@ int optimus_progress_ui_release(__hdle hUiPrgress)
 {
     UiProgress_t* pUiProgress = (UiProgress_t*)hUiPrgress;
 
-    DWN_MSG("Release prgress bar res\n");
+    DWN_MSG("Release progress bar res\n");
     if (pUiProgress)
     {
         free(pUiProgress), pUiProgress = NULL;
@@ -528,7 +516,7 @@ int optimus_progress_ui_report_upgrade_stat(__hdle hUiProgress, const int isSucc
     }
     else if(UPGRADE_STEPS_AFTER_DISK_INIT_OK < curPercent && UPGRADE_STPES_AFTER_BURN_DATA_PARTS_OK > curPercent)
     {
-        lcd_printf("Burning Data Partitons[%d%%]\n", curPercent);
+        lcd_printf("Burning Data Partitions[%d%%]\n", curPercent);
     }
     else if(UPGRADE_STPES_AFTER_BURN_DATA_PARTS_OK == curPercent)
     {
@@ -651,7 +639,7 @@ U_BOOT_CMD(
    0,               //repeatable
    do_progress_bar_test,   //command function
    "Test dynamic upgrade progress bar",           //description
-   "argv: dir [percents]: show percents directlry\n"//usage
+   "argv: dir [percents]: show percents directly\n"//usage
    "argv: nb [bytes]: smart mode, show percents with bytes\n"//usage
 );
 #endif//#if PROGRESS_BAR_TEST

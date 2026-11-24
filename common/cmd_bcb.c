@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * common/cmd_bcb.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include <common.h>
 #include <command.h>
@@ -64,7 +52,7 @@ struct bootloader_message {
     char reserved[192];
 };
 
-
+#ifdef CONFIG_CMD_BCB
 static int clear_misc_partition(char *clearbuf, int size)
 {
     char *partition = "misc";
@@ -78,6 +66,7 @@ static int clear_misc_partition(char *clearbuf, int size)
 
     return 0;
 }
+#endif
 
 static int do_RunBcbCommand(
     cmd_tbl_t * cmdtp,
@@ -163,35 +152,40 @@ static int do_RunBcbCommand(
     memcpy(clearbuf, miscbuf, sizeof(clearbuf));
 
     printf("get bootloader message from misc partition:\n");
-    printf("[commannd:%s]\n[status:%s]\n[recovery:%s]\n",
+    printf("[command:%s]\n[status:%s]\n[recovery:%s]\n",
             command, status, recovery);
 
     run_command("get_rebootmode", 0);
     RebootMode = getenv("reboot_mode");
-    if (strstr(RebootMode, "quiescent") != NULL) {
+    if (RebootMode && (strstr(RebootMode, "quiescent") != NULL)) {
         printf("quiescent mode.\n");
         run_command("run storeargs", 0);
-        run_command("setenv bootargs ${bootargs} androidboot.quiescent=1;", 0);
+		run_command("setenv bootconfig ${bootconfig} androidboot.quiescent=1;", 0);
     }
 
-    run_command("get_valid_slot", 0);
-    if (getenv("active_slot")) {
-        ActiveSlot = getenv("active_slot");
-        if (strstr(ActiveSlot, "normal") == NULL) {
-            printf("ab update mode\n");
-            run_command("setenv bootargs ${bootargs} androidboot.slot_suffix=${active_slot};", 0);
-        }
-    }
+	ActiveSlot = getenv("active_slot");
+	if (!ActiveSlot) {
+		run_command("get_valid_slot", 0);
+		ActiveSlot = getenv("active_slot");
+	}
+	if (ActiveSlot && !strstr(ActiveSlot, "normal")) {
+		printf("ab update mode\n");
+		run_command("setenv bootconfig ${bootconfig} androidboot.slot_suffix=${active_slot};",
+			0);
+	}
 
-    if (!memcmp(command, CMD_RUN_RECOVERY, strlen(CMD_RUN_RECOVERY))) {
-        if (run_command("run recovery_from_flash", 0) < 0) {
-            printf("run_command for cmd:run recovery_from_flash failed.\n");
-            return -1;
-        }
-        printf("run command:run recovery_from_flash successful.\n");
-        return 0;
-    }
+	setenv("recovery_mode", "false");
+	if (!memcmp(command, CMD_RUN_RECOVERY, strlen(CMD_RUN_RECOVERY))) {
+		setenv("recovery_mode", "true");
+		if (run_command("run recovery_from_flash", 0) < 0) {
+			printf("run_command for cmd:run recovery_from_flash failed.\n");
+			return -1;
+		}
+		printf("run command:run recovery_from_flash successful.\n");
+		return 0;
+	}
 
+#ifdef CONFIG_CMD_BCB
     if (!memcmp(command_mark, command, strlen(command_mark))) {
         printf("%s\n", recovery);
         if (run_command((char *)recovery, 0) < 0) {
@@ -210,11 +204,81 @@ static int do_RunBcbCommand(
         printf("command mark(%s) not match %s,don't execute.\n",
             command_mark, command);
     }
+#endif
 
     return 0;
 
  ERR:
     return -1;
+}
+
+static int do_RunAmlBcbCommand(
+    cmd_tbl_t * cmdtp,
+    int flag,
+    int argc,
+    char * const argv[]) {
+    if (argc != 1) {
+        return cmd_usage(cmdtp);
+    }
+
+    static int status = 0;
+	static int f_init;
+    char *partition = "misc";
+    char recovery[RECOVERYBUF_SIZE] = {0};
+    char miscbuf[MISCBUF_SIZE] = {0};
+    unsigned long long cmdaddr;
+
+	if (f_init == 1) {
+		if (status == 1)
+			setenv("reboot_mode", "update");
+	return 0;
+	}
+
+    printf("Start read %s partition datas!\n", partition);
+    if (store_read_ops((unsigned char *)partition,
+        (unsigned char *)miscbuf, 0, sizeof(miscbuf)) < 0) {
+        printf("failed to store read %s.\n", partition);
+        return 0;
+    }
+
+    // judge misc partition whether has datas
+    char tmpbuf[MISCBUF_SIZE];
+    memset(tmpbuf, 0, sizeof(tmpbuf));
+    if (!memcmp(tmpbuf, miscbuf, strlen(miscbuf))) {
+        printf("BCB hasn't any datas,exit!\n");
+    } else {
+        memcpy(recovery, miscbuf+COMMANDBUF_SIZE+STATUSBUF_SIZE, sizeof(recovery));
+        if (strstr(recovery, CMD_WIPE_DATA)) {
+		f_init = 1;
+            return 0;
+        }
+    }
+
+    int ret = run_command("ext4load mmc 1:2 ${loadaddr} /recovery/command 100", 1);
+    if (ret != 0) {
+        ret = run_command("ext4load mmc 1:2 ${loadaddr} /recovery/command", 1);
+    }
+
+    if (ret == 0) {
+        const char *paddr =  getenv("loadaddr");
+        if (paddr != NULL) {
+		cmdaddr = getenv_hex("loadaddr", 0);
+            char *command = (char *)map_sysmem(cmdaddr, 0);
+            if (command && strstr(command, CMD_WIPE_DATA)) {
+                unmap_sysmem(command);
+			f_init = 1;
+                return 0;
+            }
+            unmap_sysmem(command);
+        }
+    }
+
+    printf("run recovery, but not factory reset.\n");
+    setenv("reboot_mode","update");
+	f_init = 1;
+    status = 1;
+    // Do-Nothing!
+    return 0;
 }
 #else
 static int do_RunBcbCommand(
@@ -223,6 +287,19 @@ static int do_RunBcbCommand(
     int argc,
     char * const argv[]) {
     if (argc != 2) {
+        return cmd_usage(cmdtp);
+    }
+
+    // Do-Nothing!
+    return 0;
+}
+
+static int do_RunAmlBcbCommand(
+    cmd_tbl_t * cmdtp,
+    int flag,
+    int argc,
+    char * const argv[]) {
+    if (argc != 1) {
         return cmd_usage(cmdtp);
     }
 
@@ -241,9 +318,16 @@ U_BOOT_CMD(
     "Command format:\n"
     "  bcb bcb_mark\n"
     "Example:\n"
-    "  /dev/block/misc partiton is saved some contents:\n"
+	"  /dev/block/misc partition is saved some contents:\n"
     "  uboot-command\n" // command mark
     "  N/A\n"
     "  setenv aa 11;setenv bb 22;setenv cc 33;saveenv;\n"   // command
     "So you can execute command: bcb uboot-command"
+);
+
+U_BOOT_CMD(
+    aml_bcb, 1, 0, do_RunAmlBcbCommand,
+    "aml_bcb",
+    "\nThis command will change reboot_mode from factory_reset\n"
+    "to update if not contain wipe_data !"
 );

@@ -1,19 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * drivers/osd/osd_fb.c
+ * drivers/display/osd/osd_fb.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
-*/
+ */
 
 /* System Headers */
 #include <common.h>
@@ -279,7 +270,7 @@ static int get_dts_node(char *dt_addr, char *dtb_node)
 
 unsigned long get_fb_addr(void)
 {
-	char *dt_addr = NULL;
+	void *dt_addr = NULL;
 	unsigned long fb_addr = 0;
 	static int initrd_set = 0;
 	char str_fb_addr[32];
@@ -291,11 +282,6 @@ unsigned long get_fb_addr(void)
 
 	fb_addr = env_strtoul("fb_addr", 16);
 #ifdef CONFIG_OF_LIBFDT
-#ifdef CONFIG_DTB_MEM_ADDR
-	dt_addr = (char *)CONFIG_DTB_MEM_ADDR;
-#else
-	dt_addr = (char *)0x01000000;
-#endif
 
 #if defined(CONFIG_AML_MINUI)
 	if (in_fastboot_mode == 1) {
@@ -303,6 +289,7 @@ unsigned long get_fb_addr(void)
 	} else
 #endif
 	{
+		dt_addr = (void*)env_strtoul("dtb_mem_addr", 10);
 		if (fdt_check_header(dt_addr) < 0) {
 			osd_logi("check dts: %s, load default fb_addr parameters\n",
 				fdt_strerror(fdt_check_header(dt_addr)));
@@ -377,6 +364,14 @@ static void get_osd_version(void)
 		osd_hw.osd_ver = OSD_HIGH_ONE;
 	else
 		osd_hw.osd_ver = OSD_NORMAL;
+}
+
+u32 osd_canvas_align(u32 x)
+{
+	if (osd_hw.osd_ver >= OSD_HIGH_ONE)
+		return (((x) + 63) & ~63);
+	else
+		return (((x) + 31) & ~31);
 }
 
 int get_osd_layer(void)
@@ -605,13 +600,14 @@ int video_display_bitmap(ulong bmp_image, int x, int y)
 	uchar *fb;
 	bmp_image_t *bmp = (bmp_image_t *)bmp_image;
 	uchar *bmap;
-	ushort padded_line;
 	unsigned long width, height;
 	unsigned long pheight;
 	unsigned long pwidth;
 	unsigned colors, bpix, bmp_bpix;
 	uint lcd_line_length;
 	int osd_index = -1;
+	int bmp_line_bytes;
+	int bmp_line_align_offset;
 
 	osd_index = get_osd_layer();
 	if (osd_index < 0) {
@@ -693,7 +689,11 @@ int video_display_bitmap(ulong bmp_image, int x, int y)
 	 * their own ways, so make the converting to be MCC200
 	 * specific.
 	 */
-	padded_line = (width & 0x3) ? ((width & ~0x3) + 4) : (width);
+	bmp_line_bytes = width * bmp_bpix / 8;
+	bmp_line_bytes = (bmp_line_bytes & 0x3) ?
+		((bmp_line_bytes & ~0x3) + 4) : (bmp_line_bytes);
+
+	bmp_line_align_offset = bmp_line_bytes - width * bmp_bpix / 8;
 
 	if ((x + width) > pwidth)
 		width = pwidth - x;
@@ -704,8 +704,9 @@ int video_display_bitmap(ulong bmp_image, int x, int y)
 	fb   = (uchar *)(osd_hw.fb_gem[osd_index].addr +
 			 (y + height - 1) * lcd_line_length + x * fb_gdev.gdfBytesPP);
 
-	osd_logd("fb=0x%p; bmap=0x%p, width=%ld, height= %ld, lcd_line_length=%d, padded_line=%d, fb_gdev.fb_width=%d, fb_gdev.fb_height=%d \n",
-		 fb, bmap, width, height, lcd_line_length, padded_line,fb_gdev.fb_width,fb_gdev.fb_height);
+	osd_logd("fb=0x%p; bmap=0x%p, width=%ld, height= %ld, lcd_line_length=%d, bmp_line_bytes=%d, fb_gdev.fb_width=%d, fb_gdev.fb_height=%d \n",
+		 fb, bmap, width, height, lcd_line_length, bmp_line_bytes,
+		 fb_gdev.fb_width, fb_gdev.fb_height);
 
 	if (bmp_bpix == 8) {
 		/* decode of RLE8 */
@@ -740,7 +741,7 @@ int video_display_bitmap(ulong bmp_image, int x, int y)
 				// 	fb += sizeof(uint16_t) / sizeof(*fb);
 				// }
 			}
-			buffer_rgb += (padded_line - width);
+			buffer_rgb += bmp_line_align_offset;
 			fb -= (byte_width * 4 + lcd_line_length);
 		}
 		buffer_rgb -= width*height*4;
@@ -753,7 +754,7 @@ int video_display_bitmap(ulong bmp_image, int x, int y)
 				*(fb++) = *(bmap++);
 				*(fb++) = *(bmap++);
 			}
-			bmap += (padded_line - width) * 2;
+			bmap += bmp_line_align_offset;
 			fb   -= (width * 2 + lcd_line_length);
 		}
 		break;
@@ -767,7 +768,7 @@ int video_display_bitmap(ulong bmp_image, int x, int y)
 					*(fb++) = *(bmap++);
 					*(fb++) = 0xff;
 				}
-				bmap += (padded_line - width);
+				bmap += bmp_line_align_offset;
 				fb   -= (width * 4 + lcd_line_length);
 			}
 		} else {
@@ -778,7 +779,7 @@ int video_display_bitmap(ulong bmp_image, int x, int y)
 					*(fb++) = *(bmap++);
 					*(fb++) = *(bmap++);
 				}
-				bmap += (padded_line - width);
+				bmap += bmp_line_align_offset;
 				fb   -= (width * 3 + lcd_line_length);
 			}
 		}
@@ -792,7 +793,7 @@ int video_display_bitmap(ulong bmp_image, int x, int y)
 				*(fb++) = *(bmap++);
 				*(fb++) = *(bmap++);
 			}
-			bmap += (padded_line - width);
+			bmap += bmp_line_align_offset;
 			fb   -= (width * 4 + lcd_line_length);
 		}
 		break;

@@ -134,7 +134,7 @@ static void fb_mmc_bootloader_ops(const char *cmd,
 		printf("........ %s  %s\n", (buffer? ops[1]: ops[0]), cmd);
 		fastboot_okay("");
 	} else
-		fastboot_fail("failed opearting from device");
+		fastboot_fail("failed operating from device");
 	return;
 }
 
@@ -162,7 +162,7 @@ void fb_mmc_flash_write(const char *cmd, void *download_buffer,
 			unsigned int download_bytes)
 {
 	block_dev_desc_t *dev_desc;
-	disk_partition_t info;
+	disk_partition_t info = {1, 1, 1};
 	int ret = 0;
 
 	dev_desc = get_dev("mmc", CONFIG_FASTBOOT_FLASH_MMC_DEV);
@@ -190,10 +190,14 @@ void fb_mmc_flash_write(const char *cmd, void *download_buffer,
 			printf("........ success\n");
 			fastboot_okay("");
 			return;
-		} else if (get_partition_info_efi_by_name(dev_desc, cmd, &info)) {
-			error("cannot find partition: '%s'\n", cmd);
-			fastboot_fail("cannot find partition");
-			return;
+		} else if (strncmp(cmd, "bootloader", 10)) {
+			if (strcmp(cmd, "dtb") != 0) {
+				if (get_partition_info_efi_by_name(dev_desc, cmd, &info)) {
+					error("cannot find partition: '%s'\n", cmd);
+					fastboot_fail("cannot find partition");
+					return;
+				}
+			}
 		}
 	}
 #endif
@@ -237,8 +241,8 @@ void fb_mmc_flash_write(const char *cmd, void *download_buffer,
 		return;
 	} else {
 		if (is_sparse_image(download_buffer)) {
-			struct fb_mmc_sparse sparse_priv;
-			struct sparse_storage sparse;
+			struct fb_mmc_sparse sparse_priv = {};
+			struct sparse_storage sparse = {};
 
 			sparse_priv.dev_desc = dev_desc;
 
@@ -263,7 +267,7 @@ void fb_mmc_erase_write(const char *cmd, void *download_buffer)
 {
 	int ret = 0;
 	block_dev_desc_t *dev_desc;
-	disk_partition_t info;
+	disk_partition_t info = {1, 1, 1};
 	lbaint_t blks, blks_start, blks_size, grp_size;
 	struct mmc *mmc = find_mmc_device(CONFIG_FASTBOOT_FLASH_MMC_DEV);
 
@@ -280,8 +284,17 @@ void fb_mmc_erase_write(const char *cmd, void *download_buffer)
 		return;
 	}
 #ifdef CONFIG_EFI_PARTITION
-	if (dev_desc->part_type == PART_TYPE_EFI)
-		ret = part_get_info_efi_by_name_or_alias(dev_desc, cmd, &info);
+	if (dev_desc->part_type == PART_TYPE_EFI) {
+		if (!strncmp(cmd, "bootloader", strlen("bootloader"))) {
+			ret = erase_gpt_part_table(dev_desc);
+			if (ret) {
+				printf("%s, failed erase gpt", __func__);
+				return;
+			}
+		} else {
+			ret = part_get_info_efi_by_name_or_alias(dev_desc, cmd, &info);
+		}
+	}
 #endif
 #ifdef CONFIG_AML_PARTITION
 	if ((dev_desc->part_type == PART_TYPE_AML)

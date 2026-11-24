@@ -1,23 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
  * arch/arm/cpu/armv8/txl/mailbox.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #include <config.h>
 #include <common.h>
@@ -66,6 +53,22 @@ static unsigned int *scp_mb_payload[] = {
 	(unsigned int *)(P_SHARE_SRAM_BASE + MHU_LOW_SCP_TO_AP_PAYLOAD),
 	(unsigned int *)(P_SHARE_SRAM_BASE + MHU_HIGH_SCP_TO_AP_PAYLOAD),
 };
+
+#define aml_writel32(value, reg)	writel(value, reg)
+#define aml_readl32(reg)		readl(reg)
+
+static inline void mbwrite(uintptr_t to, void *from, long count)
+{
+	int i = 0;
+	int len = count / 4 + (count % 4);
+	u32 *p = from;
+
+	while (len > 0) {
+		aml_writel32(p[i], to + (4 * i));
+		len--;
+		i++;
+	}
+}
 
 static void mb_message_start(unsigned int priority)
 {
@@ -127,7 +130,7 @@ static void scpi_send_block(unsigned int command,
 {
 	mb_init(priority);
 	mb_message_start(priority);
-	memcpy(ap_mb_payload[priority], message, message_size);
+	mbwrite((uintptr_t)ap_mb_payload[priority], message, message_size);
 	mb_message_send(command, priority);
 	mb_message_wait(priority);
 	mb_message_end(priority);
@@ -138,14 +141,14 @@ void open_scp_log(unsigned int channel)
 	scpi_send32(SCPI_CMD_OPEN_SCP_LOG, channel, LOW_PRIORITY);
 }
 
-int send_usr_data(unsigned int clinet_id, unsigned int *val, unsigned int size)
+int send_usr_data(unsigned int client_id, unsigned int *val, unsigned int size)
 {
 	unsigned long command;
 
 	if (size > 0x1fd)
 		return -1;
 
-	command = ((unsigned int)SCPI_CMD_SET_USR_DATA & 0xff) | ((clinet_id & 0xff) << 8) | ((size & 0x1ff) << 20);
+	command = ((unsigned int)SCPI_CMD_SET_USR_DATA & 0xff) | ((client_id & 0xff) << 8) | ((size & 0x1ff) << 20);
 	scpi_send_block(command,val,size,0);
 
 	return 0;
@@ -190,6 +193,25 @@ int thermal_get_value(unsigned int sensor_id, unsigned int *value)
 	mb_message_end(LOW_PRIORITY);
 
 	*value = *(response+1);
+	if (*response != SCPI_SUCCESS)
+		return -1;
+	else
+		return 0;
+}
+
+int wakeup_reason_get_value(unsigned int *reason)
+{
+	unsigned int *response;
+	unsigned int size;
+
+	mb_message_start(HIGH_PRIORITY);
+	writel(0, ap_mb_payload[HIGH_PRIORITY]);
+	mb_message_send(((0x4 << SIZE_SHIFT) | SCPI_CMD_WAKEUP_REASON_GET),
+			HIGH_PRIORITY);
+	mb_message_receive((void *)&response, &size, HIGH_PRIORITY);
+	mb_message_end(HIGH_PRIORITY);
+
+	*reason = *(response + 1);
 	if (*response != SCPI_SUCCESS)
 		return -1;
 	else

@@ -25,6 +25,7 @@
 #include <malloc.h>
 #include <part_efi.h>
 #include <linux/compiler.h>
+#include <emmc_partitions.h>
 
 DECLARE_GLOBAL_DATA_PTR;
 #define HAVE_BLOCK_DEVICE
@@ -87,10 +88,10 @@ static int validate_gpt_header(gpt_header *gpt_h, lbaint_t lba,
 
 	/* Check the GPT header signature */
 	if (le64_to_cpu(gpt_h->signature) != GPT_HEADER_SIGNATURE) {
-		printf("%s signature is wrong: 0x%llX != 0x%llX\n",
-		       "GUID Partition Table Header",
-		       le64_to_cpu(gpt_h->signature),
-		       GPT_HEADER_SIGNATURE);
+//		printf("%s signature is wrong: 0x%llX != 0x%llX\n",
+//		       "GUID Partition Table Header",
+//		       le64_to_cpu(gpt_h->signature),
+//		       GPT_HEADER_SIGNATURE);
 		return -1;
 	}
 
@@ -162,7 +163,7 @@ static int validate_gpt_entries(gpt_header *gpt_h, gpt_entry *gpt_e)
 	return 0;
 }
 
-static void prepare_backup_gpt_header(gpt_header *gpt_h)
+void prepare_backup_gpt_header(gpt_header *gpt_h)
 {
 	uint32_t calc_crc32;
 	uint64_t val;
@@ -171,8 +172,12 @@ static void prepare_backup_gpt_header(gpt_header *gpt_h)
 	val = le64_to_cpu(gpt_h->my_lba);
 	gpt_h->my_lba = gpt_h->alternate_lba;
 	gpt_h->alternate_lba = cpu_to_le64(val);
-	gpt_h->partition_entry_lba =
-			cpu_to_le64(le64_to_cpu(gpt_h->last_usable_lba) + 1);
+	if (val == 1)
+		gpt_h->partition_entry_lba =
+			cpu_to_le64(le64_to_cpu(gpt_h->my_lba) - 33);
+	else
+		gpt_h->partition_entry_lba =
+			cpu_to_le64(le64_to_cpu(gpt_h->my_lba) + 1);
 	gpt_h->header_crc32 = 0;
 
 	calc_crc32 = efi_crc32((const unsigned char *)gpt_h,
@@ -218,7 +223,6 @@ int get_disk_guid(block_dev_desc_t *dev_desc, char *guid)
 
 void print_part_efi(block_dev_desc_t * dev_desc)
 {
-	ALLOC_CACHE_ALIGN_BUFFER_PAD(gpt_header, gpt_head, 1, dev_desc->blksz);
 	gpt_entry *gpt_pte = NULL;
 	int i = 0;
 	char uuid[37];
@@ -228,6 +232,8 @@ void print_part_efi(block_dev_desc_t * dev_desc)
 		printf("%s: Invalid Argument(s)\n", __func__);
 		return;
 	}
+
+	ALLOC_CACHE_ALIGN_BUFFER_PAD(gpt_header, gpt_head, 1, dev_desc->blksz);
 	/* This function validates AND fills in the GPT header and PTE */
 	if (is_gpt_valid(dev_desc, GPT_PRIMARY_PARTITION_TABLE_LBA,
 			 gpt_head, &gpt_pte) != 1) {
@@ -276,7 +282,6 @@ void print_part_efi(block_dev_desc_t * dev_desc)
 int get_partition_info_efi(block_dev_desc_t * dev_desc, int part,
 				disk_partition_t * info)
 {
-	ALLOC_CACHE_ALIGN_BUFFER_PAD(gpt_header, gpt_head, 1, dev_desc->blksz);
 	gpt_entry *gpt_pte = NULL;
 
 	/* "part" argument must be at least 1 */
@@ -285,6 +290,7 @@ int get_partition_info_efi(block_dev_desc_t * dev_desc, int part,
 		return -1;
 	}
 
+	ALLOC_CACHE_ALIGN_BUFFER_PAD(gpt_header, gpt_head, 1, dev_desc->blksz);
 	/* This function validates AND fills in the GPT header and PTE */
 	if (is_gpt_valid(dev_desc, GPT_PRIMARY_PARTITION_TABLE_LBA,
 			gpt_head, &gpt_pte) != 1) {
@@ -406,6 +412,8 @@ int write_gpt_table(block_dev_desc_t *dev_desc,
 	if (set_protective_mbr(dev_desc) < 0)
 		goto err;
 
+	gpt_h->partition_entry_array_crc32 = 0;
+	gpt_h->header_crc32 = 0;
 	/* Generate CRC for the Primary GPT Header */
 	calc_crc32 = efi_crc32((const unsigned char *)gpt_e,
 			      le32_to_cpu(gpt_h->num_partition_entries) *
@@ -427,8 +435,7 @@ int write_gpt_table(block_dev_desc_t *dev_desc,
 	prepare_backup_gpt_header(gpt_h);
 
 	if (dev_desc->block_write(dev_desc->dev,
-				  (lbaint_t)le64_to_cpu(gpt_h->last_usable_lba)
-				  + 1,
+				  (lbaint_t)le64_to_cpu(gpt_h->partition_entry_lba),
 				  pte_blk_cnt, gpt_e) != pte_blk_cnt)
 		goto err;
 
@@ -511,16 +518,9 @@ int gpt_fill_pte(block_dev_desc_t *dev_desc,
 		if (strlen(str_type_guid)) {
 			if (uuid_str_to_bin(str_type_guid, bin_type_guid,
 					    UUID_STR_FORMAT_GUID)) {
-#ifdef CONFIG_AML_GPT
-				char str[7] = {"default"};
-				strcpy(str_type_guid, str);
-				uuid_str_to_bin(str_type_guid, bin_type_guid,
-						UUID_STR_FORMAT_GUID);
-#else
 				printf("Partition no. %d: invalid type guid: %s\n",
 				       i, str_type_guid);
 				return -1;
-#endif
 			}
 		} else {
 			/* default partition type GUID */
@@ -579,11 +579,16 @@ int gpt_fill_header(block_dev_desc_t *dev_desc, gpt_header *gpt_h,
 	gpt_h->revision = cpu_to_le32(GPT_HEADER_REVISION_V1);
 	gpt_h->header_size = cpu_to_le32(sizeof(gpt_header));
 	gpt_h->my_lba = cpu_to_le64(1);
-	gpt_h->alternate_lba = cpu_to_le64(dev_desc->lba - 1);
+	if (alter_gpt_lba == 0) {
+		gpt_h->alternate_lba = cpu_to_le64(dev_desc->lba - 1);
+		gpt_h->last_usable_lba = cpu_to_le64(dev_desc->lba - 34);
+	} else {
+		gpt_h->alternate_lba = cpu_to_le64(alter_gpt_lba);
+		gpt_h->last_usable_lba = cpu_to_le64(dev_desc->lba - 1);
+	}
 	gpt_h->first_usable_lba = cpu_to_le64(34);
-	gpt_h->last_usable_lba = cpu_to_le64(dev_desc->lba - 34);
 	gpt_h->partition_entry_lba = cpu_to_le64(2);
-	gpt_h->num_partition_entries = cpu_to_le32(GPT_ENTRY_NUMBERS);
+	gpt_h->num_partition_entries = cpu_to_le32(parts_count);
 	gpt_h->sizeof_partition_entry = cpu_to_le32(sizeof(gpt_entry));
 	gpt_h->header_crc32 = 0;
 	gpt_h->partition_entry_array_crc32 = 0;
@@ -635,8 +640,10 @@ err:
 static void gpt_convert_efi_name_to_char(char *s, efi_char16_t *es, int n)
 {
 	char *ess = (char *)es;
-	int i, j;
+	int i = 0, j = 0;
 
+	if (j >= n)
+		return;
 	memset(s, '\0', n);
 
 	for (i = 0, j = 0; j < n; i += 2, j++) {
@@ -694,7 +701,7 @@ int gpt_verify_partitions(block_dev_desc_t *dev_desc,
 
 		/* Check if GPT and ENV partition names match */
 		gpt_convert_efi_name_to_char(efi_str, gpt_e[i].partition_name,
-					     PARTNAME_SZ + 1);
+					     PARTNAME_SZ);
 
 		debug("%s: part: %2d name - GPT: %16s, ENV: %16s ",
 		      __func__, i, efi_str, partitions[i].name);
@@ -1007,5 +1014,93 @@ int is_pte_valid(gpt_entry * pte)
 	} else {
 		return 1;
 	}
+}
+
+int erase_gpt_part_table(block_dev_desc_t *dev_desc)
+{
+	gpt_header *gpt_h;
+	gpt_entry *gpt_pte = NULL;
+	int size;
+	lbaint_t lba;
+	int cnt;
+
+	printf("come to %s\n", __func__);
+
+	gpt_h = calloc(1, PAD_TO_BLOCKSIZE(sizeof(gpt_header),
+						       dev_desc));
+	if (!gpt_h) {
+		printf("%s: calloc failed!\n", __func__);
+		return -1;
+	}
+	size = PAD_TO_BLOCKSIZE(sizeof(gpt_header), dev_desc);
+	memset(gpt_h, 0, size);
+
+	/* Setup the Protective MBR */
+	ALLOC_CACHE_ALIGN_BUFFER_PAD(legacy_mbr, p_mbr, 1, dev_desc->blksz);
+	if (!p_mbr) {
+		printf("%s: calloc failed!\n", __func__);
+		free(gpt_h);
+		return -1;
+	}
+
+	ALLOC_CACHE_ALIGN_BUFFER_PAD(gpt_header, gpt_head, 1, dev_desc->blksz);
+
+	if (is_gpt_valid(dev_desc, GPT_PRIMARY_PARTITION_TABLE_LBA,
+				gpt_head, &gpt_pte) != 1) {
+		if (is_gpt_valid(dev_desc, (dev_desc->lba - 1),
+					gpt_head, &gpt_pte) != 1) {
+			printf("%s: there is no valid gpt before, erase\n", __func__);
+		}
+		printf("%s: *** Using Backup GPT ***\n", __func__);
+	}
+
+	/* Clear all data in MBR except of backed up boot code */
+	memset((char *)p_mbr + MSDOS_MBR_BOOT_CODE_SIZE, 0, sizeof(*p_mbr) -
+			MSDOS_MBR_BOOT_CODE_SIZE);
+
+	/* Write MBR sector to the MMC device */
+	if (dev_desc->block_write(dev_desc->dev, 0, 1, p_mbr) != 1) {
+		printf("** Can't write to device %d **\n",
+			dev_desc->dev);
+		free(gpt_h);
+		return -1;
+	}
+
+	/* write Primary GPT */
+	lba = GPT_PRIMARY_PARTITION_TABLE_LBA;
+	cnt = 1;	/* GPT Header (1 block) */
+	printf("%s: erase '%s' (%d blks at 0x" LBAF ")\n",
+		       __func__, "Primary GPT Header", cnt, lba);
+	if (dev_desc->block_write(dev_desc->dev, lba, cnt, gpt_h) != cnt) {
+		printf("%s: failed erase '%s' (%d blks at 0x" LBAF ")\n",
+		       __func__, "Primary GPT Header", cnt, lba);
+		free(gpt_h);
+		return 1;
+	}
+
+	/* write alternate GPT */
+	lba = le64_to_cpu(gpt_head->alternate_lba);
+	cnt = 1;	/* GPT Header (1 block) */
+	printf("%s: erase '%s' (%d blks at 0x" LBAF ")\n",
+		       __func__, "alternate GPT Header", cnt, lba);
+	if (dev_desc->block_write(dev_desc->dev, lba, cnt, gpt_h) != cnt) {
+		printf("%s: failed erase '%s' (%d blks at 0x" LBAF ")\n",
+		       __func__, "alternate GPT Header", cnt, lba);
+		free(gpt_h);
+		return 1;
+	}
+
+	lba = cpu_to_le64(dev_desc->lba - 1);
+	cnt = 1;	/* GPT Header (1 block) */
+	printf("%s: erase '%s' (%d blks at 0x" LBAF ")\n",
+		       __func__, "Backup GPT Header", cnt, lba);
+	if (dev_desc->block_write(dev_desc->dev, lba, cnt, gpt_h) != cnt) {
+		printf("%s: failed erase '%s' (%d blks at 0x" LBAF ")\n",
+		       __func__, "Backup GPT Header", cnt, lba);
+		free(gpt_h);
+		return 1;
+	}
+	free(gpt_h);
+	return 0;
 }
 #endif

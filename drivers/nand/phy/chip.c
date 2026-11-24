@@ -1,35 +1,11 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * drivers/nand/phy/chip.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
-/*****************************************************************
-**
-**  Copyright (C) 2012 Amlogic,Inc.  All rights reserved
-**
-**        Filename : chip.c
-**        Revision : 1.001
-**        Author: Benjamin Zhao
-**        Description:
-**		chip init/bbt/config/scan function,  mainly for nand phy driver.
-**
-**
-*****************************************************************/
 #include "../include/phynand.h"
 
 static int get_flash_type(struct amlnand_chip *aml_chip)
@@ -145,6 +121,10 @@ static int get_flash_type(struct amlnand_chip *aml_chip)
 		goto error_exit;
 	}
 
+	if (!aml_chip->flash.pagesize || !aml_chip->flash.blocksize) {
+		ret = -NAND_ID_FAILURE;
+		goto error_exit;
+	}
 	controller->page_shift =  ffs(aml_chip->flash.pagesize) - 1;
 	controller->block_shift =  ffs(aml_chip->flash.blocksize) - 1;
 	controller->internal_page_nums =
@@ -154,7 +134,7 @@ static int get_flash_type(struct amlnand_chip *aml_chip)
 			controller->internal_page_nums,
 			aml_chip->flash.internal_chipnr);
 	if (!memcmp((char *)dev_id, "ONFI", 4)) {
-		/*judege micron/specteck nand by liuxj*/
+		/*judge micron/specteck nand by liuxj*/
 		if (operation->nand_read_param(aml_chip, 0, 0, &onfi_param_data[0]) == 0) { /*zero is valid*/
 			if (flash_id0 == 0x2c) {
 				aml_nand_msg("param data[32~43]: %x, %x, %x, %x,%x, %x",onfi_param_data[32],onfi_param_data[33],
@@ -619,7 +599,7 @@ int amlchip_opstest(struct amlnand_chip *aml_chip)
 	if (!page_buf) {
 	    aml_nand_msg("no memory for data buf, and need %x", buf_size);
 		printf( "%s: line:%d\n", __func__, __LINE__);
-        while (1) ;
+	    while (1) ;
 	    return 0;
 	}
 
@@ -644,6 +624,8 @@ int amlchip_opstest(struct amlnand_chip *aml_chip)
 	if (ops_para->option & DEV_USE_SHAREPAGE_MODE)
 		writesize *= 2;
 
+	if (!erasesize || !writesize)
+		return -1;
 	erase_shift  = ffs(erasesize) - 1;
 	write_shift  = ffs(writesize) - 1;
 
@@ -696,21 +678,19 @@ int amlchip_opstest(struct amlnand_chip *aml_chip)
 	aml_nand_dbg("TEST step2 erase whole chip");
 	opslen = addr = 0;
 	/* len = ((u64)(flash->chipsize*controller->chip_num))<<20; */
-	len = 1<<erase_shift;
+
+	len = (u64)1 << erase_shift;
 	aml_nand_dbg("TEST step2 erase whole chip, len:%llx, total_page:%d",
 		len,
 		len>>write_shift);
 	while (1) {
-		if (ops_para->option & DEV_SERIAL_CHIP_MODE)
-			ops_para->chipnr =
-				(addr>>erase_shift)%controller->chip_num;
-
 		ops_para->page_addr =
 			(int)(addr >> write_shift)/controller->chip_num;
 		ret = operation->erase_block(aml_chip);
-		if (ret < 0)
+		if (ret < 0) {
 			aml_nand_msg("fail page_addr:%d", ops_para->page_addr);
 			break;
+		}
 
 		addr += erasesize;
 		opslen += erasesize;
@@ -728,10 +708,6 @@ int amlchip_opstest(struct amlnand_chip *aml_chip)
 		ops_para->data_buf[i] = i;
 
 	while (1) {
-		if (ops_para->option & DEV_SERIAL_CHIP_MODE)
-			ops_para->chipnr =
-				(addr>>erase_shift)%controller->chip_num;
-
 		ops_para->page_addr =
 			(int)(addr >> write_shift)/controller->chip_num;
 		ret = operation->write_page(aml_chip);
@@ -756,10 +732,6 @@ int amlchip_opstest(struct amlnand_chip *aml_chip)
 		len>>write_shift);
 	while (1) {
 		memset(ops_para->data_buf, 0, writesize);
-		if (ops_para->option & DEV_SERIAL_CHIP_MODE)
-			ops_para->chipnr =
-				(addr>>erase_shift)%controller->chip_num;
-
 		ops_para->page_addr =
 			(int)(addr >> write_shift)/controller->chip_num;
 		ret = operation->read_page(aml_chip);

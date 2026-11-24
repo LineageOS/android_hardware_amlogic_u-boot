@@ -1,26 +1,33 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * common/cmd_lcd.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include <common.h>
 #include <command.h>
+#include <malloc.h>
 #include <amlogic/aml_lcd.h>
+
+static unsigned int lcd_parse_vout_name(char *name)
+{
+	char *p, *frac_str;
+	unsigned int frac = 0;
+
+	p = strchr(name, ',');
+	if (!p) {
+		frac = 0;
+	} else {
+		frac_str = p + 1;
+		*p = '\0';
+		if (strcmp(frac_str, "frac") == 0)
+			frac = 1;
+	}
+
+	return frac;
+}
 
 static int do_lcd_probe(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 {
@@ -41,17 +48,34 @@ static int do_lcd_probe(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[
 static int do_lcd_enable(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 {
 	struct aml_lcd_drv_s *lcd_drv = aml_lcd_get_driver();
-	char *mode;
+	char *mode, *str;
+	unsigned int frac;
 
-	mode = getenv("outputmode");
+	str = getenv("outputmode");
+	if (!str) {
+		printf("no outputmode\n");
+		return -1;
+	}
+
+	mode = (char *)malloc(64);
+	if (!mode) {
+		printf("%s: create mode failed\n", __func__);
+		return -1;
+	}
+	memset(mode, 0, sizeof(char) * 64);
+	snprintf(mode, 64, "%s", str);
+	frac = lcd_parse_vout_name(mode);
+
 	if (lcd_drv) {
 		if (lcd_drv->lcd_enable)
-			lcd_drv->lcd_enable(mode);
+			lcd_drv->lcd_enable(mode, frac);
 		else
 			printf("no lcd enable\n");
 	} else {
 		printf("no lcd driver\n");
 	}
+
+	free(mode);
 	return 0;
 }
 
@@ -231,11 +255,31 @@ static int do_lcd_info(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[]
 	return 0;
 }
 
+static int do_lcd_print(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
+{
+	struct aml_lcd_drv_s *lcd_drv;
+	unsigned int val = 0;
+
+	if (argc == 1)
+		return -1;
+	val = (unsigned int)simple_strtoul(argv[1], NULL, 10);
+
+	lcd_drv = aml_lcd_get_driver();
+	if (!lcd_drv) {
+		printf("no lcd driver\n");
+		return 0;
+	}
+	if (lcd_drv->debug_print_set)
+		lcd_drv->debug_print_set(val);
+
+	return 0;
+}
+
+#ifdef CONFIG_AML_LCD_TCON
 static int do_lcd_tcon(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 {
 	struct aml_lcd_drv_s *lcd_drv;
-	unsigned int addr, val, len, size;
-	unsigned char *table = NULL;
+	unsigned int addr, val, len;
 	int ret = 0, i;
 
 	if (argc == 1)
@@ -259,38 +303,20 @@ static int do_lcd_tcon(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[]
 	} else if (strcmp(argv[1], "tw") == 0) {
 		addr = (unsigned int)simple_strtoul(argv[2], NULL, 16);
 		val = (unsigned int)simple_strtoul(argv[3], NULL, 16);
-		table = lcd_tcon_table_get(&size);
-		if (size == 0) {
-			printf("invalid tcon table\n");
-			return 0;
+		if (lcd_drv->lcd_tcon_table_write) {
+			val = lcd_drv->lcd_tcon_table_write(addr, val);
+			printf("write tcon table[0x%04x] = 0x%02x\n", addr, val);
+		} else {
+			printf("no lcd_tcon_table_write\n");
 		}
-		if (table == NULL) {
-			printf("tcon table is NULL\n");
-			return 0;
-		}
-		if (addr >= size) {
-			printf("invalid tcon table addr: 0x%04x\n", addr);
-			return 0;
-		}
-		table[addr] = (unsigned char)val;
-		printf("write tcon table[0x%04x] = 0x%02x\n",
-			addr, table[addr]);
 	} else if (strcmp(argv[1], "tr") == 0) {
 		addr = (unsigned int)simple_strtoul(argv[2], NULL, 16);
-		table = lcd_tcon_table_get(&size);
-		if (size == 0) {
-			printf("invalid tcon table\n");
-			return 0;
+		if (lcd_drv->lcd_tcon_table_read) {
+			val = lcd_drv->lcd_tcon_table_read(addr);
+			printf("read tcon table[0x%04x] = 0x%02x\n", addr, val);
+		} else {
+			printf("no lcd_tcon_table_write\n");
 		}
-		if (table == NULL) {
-			printf("tcon table is NULL\n");
-			return 0;
-		}
-		if (addr >= size) {
-			printf("invalid tcon table addr: 0x%04x\n", addr);
-			return 0;
-		}
-		printf("read tcon table[0x%04x] = 0x%02x\n", addr, table[addr]);
 	} else if (strcmp(argv[1], "wb") == 0) {
 		if (lcd_drv->lcd_tcon_reg_write) {
 			addr = (unsigned int)simple_strtoul(argv[2], NULL, 16);
@@ -366,10 +392,84 @@ static int do_lcd_tcon(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[]
 			lcd_drv->lcd_tcon_acc_print();
 		else
 			printf("no lcd tcon_acc_print\n");
+	} else if (strcmp(argv[1], "data") == 0) {
+		if (argc == 3) {
+			i = (unsigned char)simple_strtoul(argv[2], NULL, 10);
+			if (lcd_drv->lcd_tcon_data_print)
+				lcd_drv->lcd_tcon_data_print(i);
+			else
+				printf("no lcd tcon_data_print\n");
+		} else {
+			if (lcd_drv->lcd_tcon_data_print)
+				lcd_drv->lcd_tcon_data_print(0xff);
+			else
+				printf("no lcd tcon_data_print\n");
+		}
+	} else if (strcmp(argv[1], "tee") == 0) {
+		if (strcmp(argv[2], "on") == 0)
+			val = 1;
+		else
+			val = 0;
+		i = (unsigned int)simple_strtoul(argv[3], NULL, 10);
+		if (lcd_drv->tcon_mem_tee_protect)
+			lcd_drv->tcon_mem_tee_protect(i, val);
+		else
+			printf("no lcd tcon_mem_tee_protect\n");
+	} else if (strcmp(argv[1], "spi") == 0) {
+		if (lcd_drv->lcd_tcon_spi_print)
+			lcd_drv->lcd_tcon_spi_print();
+		else
+			printf("no lcd tcon_spi_print\n");
+	} else if (strcmp(argv[1], "check") == 0) {
+		if (lcd_drv->tcon_forbidden_check)
+			lcd_drv->tcon_forbidden_check();
+		else
+			printf("no lcd tcon_forbidden_check\n");
 	} else {
 		ret = -1;
 	}
 	return ret;
+}
+#endif
+
+static int do_lcd_vbyone(cmd_tbl_t *cmdtp, int flag, int argc,
+			 char * const argv[])
+{
+	struct aml_lcd_drv_s *lcd_drv;
+	int ret = 0;
+
+	if (argc == 1)
+		return -1;
+
+	lcd_drv = aml_lcd_get_driver();
+	if (lcd_drv == NULL) {
+		printf("no lcd driver\n");
+		return 0;
+	}
+	if (strcmp(argv[1], "rst") == 0) {
+		if (lcd_drv->lcd_vbyone_rst)
+			lcd_drv->lcd_vbyone_rst();
+		else
+			printf("no lcd vbyone rst\n");
+	} else if (strcmp(argv[1], "cdr") == 0) {
+		if (!lcd_drv->lcd_vbyone_cdr) {
+			printf("lcd_vbyone_cdr not support!\n");
+			return -1;
+		}
+		ret = lcd_drv->lcd_vbyone_cdr();
+		printf("[0]: vbyone force cdr %s!\n", ret ? "fail" : "ok");
+	} else if (strcmp(argv[1], "lock") == 0) {
+		if (!lcd_drv->lcd_vbyone_lock) {
+			printf("lcd_vbyone_lock not support!\n");
+			return -1;
+		}
+		ret = lcd_drv->lcd_vbyone_lock();
+		printf("vbyone force lock %s!\n", ret ? "fail" : "ok");
+	} else {
+		ret = -1;
+	}
+
+	return 0;
 }
 
 static int do_lcd_reg(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
@@ -408,20 +508,49 @@ static int do_lcd_test(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[]
 	return 0;
 }
 
+static int do_lcd_check(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
+{
+	struct aml_lcd_drv_s *lcd_drv;
+
+	lcd_drv = aml_lcd_get_driver();
+	if (lcd_drv) {
+		if (lcd_drv->lcd_config_check)
+			lcd_drv->lcd_config_check();
+	} else {
+		printf("no lcd driver\n");
+	}
+	return 0;
+}
+
 static int do_lcd_prbs(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 {
 	struct aml_lcd_drv_s *lcd_drv;
-	unsigned int s;
+	unsigned int s, prbs_mode_flag;
 
 	if (argc == 1) {
 		return -1;
 	}
-	s = (unsigned int)simple_strtoul(argv[1], NULL, 10);
+
+	if (strcmp(argv[1], "vx1") == 0) {
+		if (argc == 3)
+			prbs_mode_flag = LCD_PRBS_MODE_VX1;
+		else
+			return -1;
+	} else if (strcmp(argv[1], "lvds") == 0) {
+		if (argc == 3)
+			prbs_mode_flag = LCD_PRBS_MODE_LVDS;
+		else
+			return -1;
+	} else {
+		prbs_mode_flag = LCD_PRBS_MODE_LVDS | LCD_PRBS_MODE_VX1;
+	}
+
+	s = (unsigned int)simple_strtoul(argv[2], NULL, 10);
 
 	lcd_drv = aml_lcd_get_driver();
 	if (lcd_drv) {
 		if (lcd_drv->lcd_prbs)
-			lcd_drv->lcd_prbs(s);
+			lcd_drv->lcd_prbs(s, prbs_mode_flag);
 		else
 			printf("no lcd prbs\n");
 	} else {
@@ -433,7 +562,7 @@ static int do_lcd_prbs(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[]
 static int do_lcd_key(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 {
 	struct aml_lcd_drv_s *lcd_drv;
-	int tmp;
+	int tmp = 0;
 
 	if (argc == 1) {
 		return -1;
@@ -457,21 +586,21 @@ static int do_lcd_key(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 		} else {
 			return -1;
 		}
-	} else if (strcmp(argv[1], "test") == 0) {
-		if (lcd_drv->unifykey_test)
-			lcd_drv->unifykey_test();
-		else
-			printf("no lcd unifykey_test\n");
-	} else if (strcmp(argv[1], "tcon") == 0) {
-		if (lcd_drv->unifykey_tcon_test)
-			lcd_drv->unifykey_tcon_test();
-		else
-			printf("no lcd unifykey_dump\n");
 	} else if (strcmp(argv[1], "dump") == 0) {
-		if (lcd_drv->unifykey_dump)
-			lcd_drv->unifykey_dump();
-		else
-			printf("no lcd unifykey_dump\n");
+		if (argc == 3) {
+			if (strcmp(argv[2], "tcon") == 0)
+				tmp = (1 << 1);
+			if (lcd_drv->unifykey_dump)
+				lcd_drv->unifykey_dump(tmp);
+			else
+				printf("no lcd unifykey_dump\n");
+		} else {
+			tmp = (1 << 0);
+			if (lcd_drv->unifykey_dump)
+				lcd_drv->unifykey_dump(tmp);
+			else
+				printf("no lcd unifykey_dump\n");
+		}
 	}
 	return 0;
 }
@@ -480,52 +609,79 @@ static int do_lcd_key(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 static int do_lcd_ext(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 {
 	struct aml_lcd_drv_s *lcd_drv;
-	struct aml_lcd_extern_driver_s *lcd_ext = aml_lcd_extern_get_driver();
+	struct aml_lcd_extern_driver_s *lcd_ext;
 	unsigned char buf[2];
+	unsigned int index;
 
+	if (argc == 1)
+		return -1;
+
+	index = (unsigned int)simple_strtoul(argv[1], NULL, 10);
 	lcd_drv = aml_lcd_get_driver();
 	if (!lcd_drv) {
 		printf("no lcd driver\n");
 		return 0;
 	}
-	if (strcmp(argv[1], "info") == 0) {
-		if (lcd_drv->lcd_extern_info)
-			lcd_drv->lcd_extern_info();
+
+	lcd_ext = aml_lcd_extern_get_driver(index);
+	if (!lcd_ext) {
+		printf("no lcd_ext_%d\n", index);
+		return 0;
+	}
+
+	if (argc < 3)
+		return 0;
+
+	if (strcmp(argv[2], "info") == 0) {
+		if (lcd_ext->info_print)
+			lcd_ext->info_print(lcd_ext);
 		else
 			printf("no lcd lcd_extern_info\n");
-	} else if (strcmp(argv[1], "r") == 0) {
+	} else if (strcmp(argv[2], "r") == 0) {
 		if (lcd_ext->reg_read) {
-			buf[0] = (unsigned char)simple_strtoul(argv[2], NULL, 16);
+			buf[0] = (unsigned char)simple_strtoul(argv[3],
+							       NULL,
+							       16);
 			lcd_ext->reg_read(buf[0], &buf[1]);
 			printf("lcd_ext read: 0x%02x = 0x%02x\n",
-				buf[0], buf[1]);
+			       buf[0], buf[1]);
 		} else {
-			printf("%s: lcd_ext reg_read is null\n", __func__);
+			printf("%s: lcd_ext reg_read is null\n",
+			       __func__);
 		}
-	} else if (strcmp(argv[1], "w") == 0) {
+	} else if (strcmp(argv[2], "w") == 0) {
 		if (lcd_ext->reg_write) {
-			buf[0] = (unsigned char)simple_strtoul(argv[2], NULL, 16);
-			buf[1] = (unsigned char)simple_strtoul(argv[3], NULL, 16);
+			buf[0] = (unsigned char)simple_strtoul(argv[3],
+							       NULL,
+							       16);
+			buf[1] = (unsigned char)simple_strtoul(argv[4],
+							       NULL,
+							       16);
 			lcd_ext->reg_write(buf, 2);
 			printf("lcd_ext write: 0x%02x = 0x%02x\n",
-				buf[0], buf[1]);
+			       buf[0], buf[1]);
 		} else {
-			printf("%s: lcd_ext reg_write is null\n", __func__);
+			printf("%s: lcd_ext reg_write is null\n",
+			       __func__);
 		}
-	} else if (strcmp(argv[1], "power") == 0) {
-		buf[0] = (unsigned char)simple_strtoul(argv[2], NULL, 10);
+	} else if (strcmp(argv[2], "power") == 0) {
+		buf[0] = (unsigned char)simple_strtoul(argv[3],
+						       NULL, 10);
 		if (buf[0]) {
 			if (lcd_ext->power_on)
 				lcd_ext->power_on();
 			else
-				printf("%s: lcd_ext power_on is null\n", __func__);
+				printf("%s: lcd_ext power_on is null\n",
+				       __func__);
 		} else {
 			if (lcd_ext->power_off)
 				lcd_ext->power_off();
 			else
-				printf("%s: lcd_ext power_off is null\n", __func__);
+				printf("%s:lcd_ext power_off is null\n",
+				       __func__);
 		}
 	}
+
 	return 0;
 }
 #endif
@@ -538,13 +694,18 @@ static cmd_tbl_t cmd_lcd_sub[] = {
 	U_BOOT_CMD_MKENT(bl,   4, 0, do_lcd_bl,   "", ""),
 	U_BOOT_CMD_MKENT(clk , 2, 0, do_lcd_clk, "", ""),
 	U_BOOT_CMD_MKENT(info, 2, 0, do_lcd_info, "", ""),
+	U_BOOT_CMD_MKENT(print, 3, 0, do_lcd_print, "", ""),
+#ifdef CONFIG_AML_LCD_TCON
 	U_BOOT_CMD_MKENT(tcon, 3, 0, do_lcd_tcon, "", ""),
+#endif
+	U_BOOT_CMD_MKENT(vbyone, 3, 0, do_lcd_vbyone, "", ""),
 	U_BOOT_CMD_MKENT(reg,  2, 0, do_lcd_reg, "", ""),
 	U_BOOT_CMD_MKENT(test, 3, 0, do_lcd_test, "", ""),
+	U_BOOT_CMD_MKENT(check, 2, 0, do_lcd_check, "", ""),
 	U_BOOT_CMD_MKENT(prbs, 2, 0, do_lcd_prbs, "", ""),
 	U_BOOT_CMD_MKENT(key,  4, 0, do_lcd_key, "", ""),
 #ifdef CONFIG_AML_LCD_EXTERN
-	U_BOOT_CMD_MKENT(ext,  2, 0, do_lcd_ext, "", ""),
+	U_BOOT_CMD_MKENT(ext,  3, 0, do_lcd_ext, "", ""),
 #endif
 };
 
@@ -576,9 +737,12 @@ U_BOOT_CMD(
 	"lcd bl           - lcd backlight operation\n"
 	"lcd clk          - show lcd pll & clk parameters\n"
 	"lcd info         - show lcd parameters\n"
+	"lcd print        - enable lcd debug print\n"
 	"lcd tcon         - show lcd tcon debug\n"
+	"lcd vbyone       - show lcd vbyone debug\n"
 	"lcd reg          - dump lcd registers\n"
 	"lcd test         - show lcd bist pattern\n"
+	"lcd check        - check lcd config\n"
 	"lcd key          - show lcd unifykey test\n"
 #ifdef CONFIG_AML_LCD_EXTERN
 	"lcd ext          - show lcd extern information\n"

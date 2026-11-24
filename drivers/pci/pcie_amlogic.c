@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * drivers/pci/pcie_amlogic.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include <common.h>
 #include <pci.h>
@@ -153,11 +141,7 @@ static int amlogic_pcie_regions_setup(e_pcieDev pcie_dev)
 
 	target_base_addr  = high_2m_base_addr & 0x3fffff;
 	type = PCIE_ATU_TYPE_MEM;
-	if (type == PCIE_ATU_TYPE_CFG0 || type == PCIE_ATU_TYPE_CFG1) {
-		target_base_addr  =   (0 & 0xff) << 24 |
-							  (0 & 0x1F) << 19 |
-							  (0 & 0x7) << 16;
-	} else if (type == PCIE_ATU_TYPE_MEM)
+	if (type == PCIE_ATU_TYPE_MEM)
 		target_base_addr &= (~0xfff);
 
 	dw_pcie_prog_outbound_atu(pcie_dev, PCIE_ATU_REGION_INDEX1,
@@ -190,12 +174,10 @@ static int amlogic_pcie_read_config
 	target_base_addr  = ep_cfg_base_addr & 0x3fffff;
 	type = TYPE_CFG0;
 
-	if (type == TYPE_CFG0 || type == TYPE_CFG1) {
+	if (type == TYPE_CFG0)
 		target_base_addr = (0 & 0xff) << 24 |
-							(0 & 0x1F) << 19 |
-							(0 & 0x7) << 16;
-	} else if (type == TYPE_MEM)
-		target_base_addr &= (~0xfff);
+				   (0 & 0x1F) << 19 |
+				   (0 & 0x7) << 16;
 
 	dw_pcie_prog_outbound_atu(pcie_dev, PCIE_ATU_REGION_INDEX0,
 					type, ep_cfg_base_addr,
@@ -230,12 +212,10 @@ static int amlogic_pcie_write_config(struct pci_controller *hose, pci_dev_t d,
 	target_base_addr  = ep_cfg_base_addr & 0x3fffff;
 	type = TYPE_CFG0;
 
-	if (type == TYPE_CFG0 || type == TYPE_CFG1) {
+	if (type == TYPE_CFG0)
 		target_base_addr  = (0 & 0xff) << 24 |
-							(0 & 0x1F) << 19 |
-							(0 & 0x7) << 16;
-	} else if (type == TYPE_MEM)
-		target_base_addr &= (~0xfff);
+				    (0 & 0x1F) << 19 |
+				    (0 & 0x7) << 16;
 
 	dw_pcie_prog_outbound_atu(pcie_dev, PCIE_ATU_REGION_INDEX0,
 					type, ep_cfg_base_addr,

@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * common/cmd_burnup.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include <command.h>
 #include <watchdog.h>
@@ -177,7 +165,7 @@ partition_name: env / logo / recovery /boot / system /cache /media
 
  ***/
 
-int store_get_partititon_size(unsigned char *partition_name, uint64_t *size)
+int store_get_partition_size(unsigned char *partition_name, uint64_t *size)
 {
     char	str[128];
     int ret=0;
@@ -441,7 +429,7 @@ int do_store_test(cmd_tbl_t * cmdtp, int flag, int argc, char *argv[])
         if (strcmp(cmd, "size") == 0) {
                 uint64_t off=0, size;
 
-                ret = store_get_partititon_size(area,&size);
+                ret = store_get_partition_size(area,&size);
                 if (ret < 0) {
                         printf("store write failed\n");
                         return -1;

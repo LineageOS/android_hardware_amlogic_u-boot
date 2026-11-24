@@ -1,23 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
-
+ * common/ini/ini_platform.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include "ini_config.h"
 
@@ -69,15 +56,17 @@ static int splitFilePath(const char *file_path, char part_name[], char file_name
     //ALOGD("%s, partition name is %s\n", __FUNCTION__, part_name);
 
     if (has_boot_slot == 1) {
-        run_command("get_valid_slot", 0);
         slot_name = getenv("slot-suffixes");
-        printf("slot-suffixes: %s\n", slot_name);
+        if (slot_name == NULL) {
+            run_command("get_valid_slot", 0);
+            slot_name = getenv("slot-suffixes");
+        }
         if (strcmp(slot_name, "0") == 0) {
             strcat(part_name, "_a");
         } else if (strcmp(slot_name, "1") == 0) {
             strcat(part_name, "_b");
         }
-        ALOGD("%s, partition name is %s\n", __FUNCTION__, part_name);
+        //ALOGD("%s, partition name is %s\n", __FUNCTION__, part_name);
     }
 
     tmp_start_ptr = tmp_end_ptr;
@@ -106,7 +95,7 @@ static int splitFilePath(const char *file_path, char part_name[], char file_name
                 ALOGE("%s, the file path \"%s\" doesn't have ext name!!!\n", __FUNCTION__, file_path);
                 return -1;
             } else {
-                if (strncmp(tmp_end_ptr + 1, ext_name, 128)) {
+                if (strcmp(tmp_end_ptr + 1, ext_name)) {
                     ALOGE("%s, the ext name of file path \"%s\" not equal to the special ext name \"%s\"!!!\n", __FUNCTION__, file_path, ext_name);
                     return -1;
                 }
@@ -117,27 +106,27 @@ static int splitFilePath(const char *file_path, char part_name[], char file_name
     return 0;
 }
 
-#define CS_BLCOK_DEV_INTERFACE    "mmc"
-#define CS_BLCOK_DEV_MARJOR_NUM   "1"
+#define CS_BLOCK_DEV_INTERFACE    "mmc"
+#define CS_BLOCK_DEV_MARJOR_NUM   "1"
 
 static int setBlockDevice(const char *part_name) {
-    int part_no = 0;
-    char part_buf[128] = {0};
-    char tmp_buf[128] = {0};
+	int part_no = 0;
+	char part_buf[128] = {0};
+	char tmp_buf[128] = {0};
 
-    part_no = get_partition_num_by_name((char *)part_name);
-    //ALOGD("%s, part_no is %d\n", __FUNCTION__, part_no);
-    if (part_no >= 0) {
-        strcpy(part_buf, CS_BLCOK_DEV_MARJOR_NUM);
-        strcat(part_buf, ":");
+	part_no = get_partition_num_by_name((char *)part_name);
+	//ALOGD("%s, part_no is %d\n", __FUNCTION__, part_no);
+	if (part_no >= 0) {
+		strcpy(part_buf, CS_BLOCK_DEV_MARJOR_NUM);
+		strcat(part_buf, ":");
 
-        sprintf(tmp_buf, "%x", part_no);
-        strcat(part_buf, tmp_buf);
+		sprintf(tmp_buf, "%x", part_no);
+		strcat(part_buf, tmp_buf);
 
-        return fs_set_blk_dev(CS_BLCOK_DEV_INTERFACE, part_buf, FS_TYPE_EXT);
-    }
+		return fs_set_blk_dev(CS_BLOCK_DEV_INTERFACE, part_buf, FS_TYPE_EXT);
+	}
 
-    return -1;
+	return -1;
 }
 #endif
 
@@ -197,9 +186,13 @@ int iniGetFileSize(const char *file_path) {
         return -1;
     }
 
-    if (fs_size(file_name, &file_size)) {
-        return -1;
-    }
+	if (fs_size(file_name, &file_size)) {
+		ALOGE("%s, file \"%s\" is not exist!\n", __func__, file_name);
+		return -1;
+	}
+
+	if (file_size == 0)
+		ALOGE("%s, file \"%s\" size error!\n", __func__, file_name);
 
     return file_size;
 #endif

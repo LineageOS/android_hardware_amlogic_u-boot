@@ -1,15 +1,8 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * Copyright (C) 2017 Amlogic, Inc. All rights reserved.
+ * arch/arm/include/asm/arch-txhd/ddr_define.h
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
  */
 
@@ -136,6 +129,18 @@
 #endif
 #define DDR_FUNC_PRINT_WINDOW				(CONFIG_DDR_FUNC_PRINT_WINDOW<<7)
 
+//mode1,PHY ODTCR rank0:0x20000,rank1:0x10000;DMC t_pctl0_dfiodtcfg=0x404
+#ifndef CONFIG_DDR_FUNC_4PCS_DDR4_ODTCFG_MODE1
+#define CONFIG_DDR_FUNC_4PCS_DDR4_ODTCFG_MODE1	0
+#endif
+#define DDR_FUNC_4PCS_DDR4_ODTCFG_MODE1			(CONFIG_DDR_FUNC_4PCS_DDR4_ODTCFG_MODE1<<10)
+
+//mode2,PHY ODTCR rank0:0x10000,rank1:0x20000;DMC t_pctl0_dfiodtcfg=0x808
+#ifndef CONFIG_DDR_FUNC_4PCS_DDR4_ODTCFG_MODE2
+#define CONFIG_DDR_FUNC_4PCS_DDR4_ODTCFG_MODE2	0
+#endif
+#define DDR_FUNC_4PCS_DDR4_ODTCFG_MODE2			(CONFIG_DDR_FUNC_4PCS_DDR4_ODTCFG_MODE2<<11)
+
 #define DDR_FUNC							(DDR_FUNC_D2PLL					| \
 											DDR_FUNC_LP						| \
 											DDR_FUNC_ZQ_PD					| \
@@ -144,5 +149,7 @@
 											DDR_FUNC_DDR_PLL_BYPASS			| \
 											DDR_FUNC_RDBI					| \
 											DDR_FUNC_PRINT_WINDOW			| \
-											(1 << 31) 						\
+											DDR_FUNC_4PCS_DDR4_ODTCFG_MODE1	| \
+											DDR_FUNC_4PCS_DDR4_ODTCFG_MODE2	| \
+											(1u << 31) 					\
 											)

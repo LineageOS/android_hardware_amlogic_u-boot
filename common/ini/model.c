@@ -1,23 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
-
+ * common/ini/model.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include "ini_config.h"
 
@@ -31,29 +18,41 @@ Description:
 #include "ini_platform.h"
 #include "ini_io.h"
 #include "model.h"
+#include <partition_table.h>
 
-#define DEFAULT_MODEL_SUM_PATH "/vendor/etc/tvconfig/model/model_sum.ini"
+#ifndef CONFIG_YOCTO
+#define DEFAULT_MODEL_SUM_PATH1 "/odm/etc/tvconfig/model/model_sum.ini"
+#else
+#define DEFAULT_MODEL_SUM_PATH1 "/vendor/etc/tvconfig/model/model_sum.ini"
+#endif
+#define DEFAULT_MODEL_SUM_PATH2 "/odm_ext/etc/tvconfig/model/model_sum.ini"
+#define AML_START		"amlogic_start"
+#define AML_END			"amlogic_end"
 
 #define CC_PARAM_CHECK_OK                             (0)
 #define CC_PARAM_CHECK_ERROR_NEED_UPDATE_PARAM        (-1)
 #define CC_PARAM_CHECK_ERROR_NOT_NEED_UPDATE_PARAM    (-2)
 
-#define DEBUG_NORMAL        (1 << 0)
-#define DEBUG_LCD           (1 << 1)
-#define DEBUG_LCD_EXTERN    (1 << 2)
-#define DEBUG_BACKLIGHT     (1 << 3)
-#define DEBUG_MISC          (1 << 4)
-#define DEBUG_TCON          (1 << 5)
-static int model_debug_flag;
+int model_debug_flag;
 
-static int gLcdDataCnt, gLcdExtDataCnt, gBlDataCnt;
+#ifdef CONFIG_AML_LCD
+static int gLcdDataCnt, gLcdExtDataCnt, gBlDataCnt, glcd_optical_dcnt;
 static int g_lcd_pwr_on_seq_cnt, g_lcd_pwr_off_seq_cnt;
-static int gLcdTconDataCnt;
 static int gLcdExtInitOnCnt, gLcdExtInitOffCnt, gLcdExtCmdSize;
+static struct lcd_ext_attr_s *lcd_ext_attr;
+static unsigned int g_lcd_if, g_lcd_tcon_valid;
+#ifdef CONFIG_AML_LCD_TCON
+static int gLcdTconDataCnt, gLcdTconSpi_cnt;
+static unsigned int g_lcd_tcon_bin_block_cnt;
+static unsigned char *g_lcd_tcon_bin_path_mem, *g_lcd_tcon_bin_path_resv_mem;
 
-static int handle_tcon_ext_pmu_data(int index, unsigned char *buf);
+static int handle_tcon_ext_pmu_data(int index, int flag, unsigned char *buf,
+				    unsigned int offset, unsigned int data_len, int mul_index);
+#endif
+#endif
 
-static int transBufferData(const char *data_str, unsigned int data_buf[]) {
+int transBufferData(const char *data_str, unsigned int data_buf[])
+{
 	int item_ind = 0;
 	char *token = NULL;
 	char *pSave = NULL;
@@ -83,9 +82,12 @@ static int transBufferData(const char *data_str, unsigned int data_buf[]) {
 	return item_ind;
 }
 
+#ifdef CONFIG_AML_LCD
 static int check_param_valid(int mode, int parse_len, unsigned char parse_buf[], int ori_len, unsigned char ori_buf[])
 {
 	unsigned int ori_cal_crc32 = 0, parse_cal_crc32 = 0;
+	struct lcd_header_s head, head2;
+	unsigned char *p;
 
 	if (mode == 0) {
 		// start check parse data valid
@@ -119,6 +121,44 @@ static int check_param_valid(int mode, int parse_len, unsigned char parse_buf[],
 			return CC_PARAM_CHECK_ERROR_NEED_UPDATE_PARAM;
 		}
 		// end check parse data valid
+	} else if (mode == 2) {
+		// start check parse data valid
+		//ALOGD("%s, start check parse data valid\n", __func__);
+		memcpy((void *)&head, (void *)parse_buf, sizeof(struct lcd_header_s));
+		if (check_hex_data_have_header_valid
+		    (&parse_cal_crc32, CC_MAX_DATA_SIZE,
+		    head.data_len, parse_buf) < 0)
+			return CC_PARAM_CHECK_ERROR_NOT_NEED_UPDATE_PARAM;
+
+		// start check flash key data valid
+		//ALOGD("%s, start check flash key data valid\n", __func__);
+		memcpy((void *)&head2, (void *)ori_buf, sizeof(struct lcd_header_s));
+		if (check_hex_data_have_header_valid
+		    (&ori_cal_crc32, CC_MAX_DATA_SIZE, head2.data_len,
+		    ori_buf) < 0)
+			return CC_PARAM_CHECK_ERROR_NEED_UPDATE_PARAM;
+
+		if (parse_cal_crc32 != ori_cal_crc32)
+		//ALOGE("%s, parse data not equal flash data(0x%08X, 0x%08X)\n",
+			//__func__, parse_cal_crc32, ori_cal_crc32);
+			return CC_PARAM_CHECK_ERROR_NEED_UPDATE_PARAM;
+
+		p = parse_buf + head.data_len;
+		memcpy((void *)&head, (void *)p, sizeof(struct lcd_header_s));
+		if (check_hex_data_have_header_valid
+		    (&parse_cal_crc32, CC_MAX_DATA_SIZE, head.data_len, p) < 0)
+			return CC_PARAM_CHECK_ERROR_NOT_NEED_UPDATE_PARAM;
+
+		p = parse_buf + head2.data_len;
+		memcpy((void *)&head2, (void *)ori_buf, sizeof(struct lcd_header_s));
+		if (check_hex_data_have_header_valid
+		    (&ori_cal_crc32, CC_MAX_DATA_SIZE, head2.data_len, p) < 0)
+			return CC_PARAM_CHECK_ERROR_NEED_UPDATE_PARAM;
+
+		if (parse_cal_crc32 != ori_cal_crc32)
+		//ALOGE("%s, parse data not equal flash data(0x%08X, 0x%08X)\n",
+			//__func__, parse_cal_crc32, ori_cal_crc32);
+			return CC_PARAM_CHECK_ERROR_NEED_UPDATE_PARAM;
 	} else {
 		// start check parse data valid
 		//ALOGD("%s, start check parse data valid\n", __func__);
@@ -148,7 +188,7 @@ static int handle_integrity_flag(void)
 	ini_value = IniGetString("start", "start_tag", "null");
 	if (model_debug_flag & DEBUG_NORMAL)
 		ALOGD("%s, start_tag is (%s)\n", __func__, ini_value);
-	if (strcasecmp(ini_value, "amlogic_start")) {
+	if (strncasecmp(ini_value, AML_START, strlen(AML_START))) {
 		ALOGE("%s, start_tag (%s) is error!!!\n", __func__, ini_value);
 		return -1;
 	}
@@ -156,107 +196,470 @@ static int handle_integrity_flag(void)
 	ini_value = IniGetString("end", "end_tag", "null");
 	if (model_debug_flag & DEBUG_NORMAL)
 		ALOGD("%s, end_tag is (%s)\n", __func__, ini_value);
-	if (strcasecmp(ini_value, "amlogic_end")) {
-		if (model_debug_flag & DEBUG_NORMAL)
-			ALOGE("%s, end_tag (%s) is error!!!\n", __func__, ini_value);
+	if (strncasecmp(ini_value, AML_END, strlen(AML_END))) {
+		ALOGE("%s, end_tag (%s) is error!!!\n", __func__, ini_value);
 		return -1;
 	}
 
 	return 0;
 }
 
-static int handle_tcon_path(void)
+void *handle_lcd_ext_buf_get(void)
 {
+	return (void *)lcd_ext_attr;
+}
+
+#ifdef CONFIG_AML_LCD_TCON
+static unsigned int handle_tcon_char_data_size_align(unsigned int size)
+{
+	unsigned int new_size;
+
+	if (size % 4)
+		new_size = (size / 4 + 1) * 4;
+	else
+		new_size = size;
+
+	return new_size;
+}
+
+void *handle_tcon_path_mem_get(unsigned int size)
+{
+	unsigned int data_size = 0;
+
+	if (!g_lcd_tcon_bin_path_mem) {
+		ALOGE("%s, buf is null\n", __func__);
+		return NULL;
+	}
+
+	data_size = g_lcd_tcon_bin_path_mem[4] |
+		(g_lcd_tcon_bin_path_mem[5] << 8) |
+		(g_lcd_tcon_bin_path_mem[6] << 16) |
+		(g_lcd_tcon_bin_path_mem[7] << 24);
+	if (data_size > size) {
+		ALOGE("%s, buf size invalid\n", __func__);
+		return NULL;
+	}
+
+	return g_lcd_tcon_bin_path_mem;
+}
+
+void *handle_tcon_path_resv_mem_get(unsigned int size)
+{
+	unsigned int data_size = 0;
+
+	if (!g_lcd_tcon_bin_path_resv_mem) {
+		ALOGE("%s, buf is null\n", __func__);
+		return NULL;
+	}
+
+	data_size = g_lcd_tcon_bin_path_resv_mem[4] |
+		(g_lcd_tcon_bin_path_resv_mem[5] << 8) |
+		(g_lcd_tcon_bin_path_resv_mem[6] << 16) |
+		(g_lcd_tcon_bin_path_resv_mem[7] << 24);
+	if (data_size > size) {
+		ALOGE("%s, buf size invalid\n", __func__);
+		return NULL;
+	}
+
+	return g_lcd_tcon_bin_path_resv_mem;
+}
+
+static char *handle_tcon_path_file_name_get(unsigned int index)
+{
+	unsigned int n;
+	char *str;
+
+	if (!g_lcd_tcon_bin_path_mem) {
+		ALOGE("%s, tcon_path buf is null\n", __func__);
+		return NULL;
+	}
+
+	if (index >= g_lcd_tcon_bin_block_cnt) {
+		ALOGE("%s, invalid index %d\n", __func__, index);
+		return NULL;
+	}
+
+	n = 32 + (index * 256) + 4;
+	str = (char *)&g_lcd_tcon_bin_path_mem[n];
+	return str;
+}
+
+static int handle_tcon_path_default(unsigned int version)
+{
+	unsigned char *buf;
+	char str[30];
 	const char *ini_value = NULL;
+	unsigned int temp, i, n, block_cnt, data_size, crc32;
 
-	ini_value = IniGetString("tcon_Path", "TCON_BIN_PATH", "null");
-	if (strcmp(ini_value, "null") != 0)
-		setenv("model_tcon", ini_value);
-	else if (model_debug_flag & DEBUG_TCON)
-		ALOGE("%s, tcon bin load file error!\n", __func__);
+	/* tcon data bin path */
+	g_lcd_tcon_bin_path_mem = (unsigned char *) malloc(CC_MAX_TCON_BIN_PATH_SIZE);
+	if (!g_lcd_tcon_bin_path_mem) {
+		ALOGE("%s, malloc buffer memory error!!!\n", __func__);
+		return -1;
+	}
+	memset(g_lcd_tcon_bin_path_mem, 0, CC_MAX_TCON_BIN_PATH_SIZE);
+	buf = g_lcd_tcon_bin_path_mem;
 
-	ini_value = IniGetString("tcon_Path", "TCON_VAC_PATH", "null");
-	if (strcmp(ini_value, "null") != 0)
+	/* version */
+	buf[8] = version & 0xff;
+	buf[9] = (version >> 8) & 0xff;
+	buf[10] = (version >> 16) & 0xff;
+	buf[11] = (version >> 24) & 0xff;
+
+	/* data_load_level */
+	ini_value = IniGetString("tcon_Path", "data_load_level", "0");
+	if (model_debug_flag & DEBUG_TCON)
+		ALOGD("%s, data_load_level is (%s)\n", __func__, ini_value);
+	temp = strtoul(ini_value, NULL, 0);
+	buf[12] = temp & 0xff;
+	buf[13] = (temp >> 8) & 0xff;
+	buf[14] = (temp >> 16) & 0xff;
+	buf[15] = (temp >> 24) & 0xff;
+
+	ini_value = IniGetString("tcon_Path", "init_load", "0");
+	if (model_debug_flag & DEBUG_TCON)
+		ALOGD("%s, init_load is (%s)\n", __func__, ini_value);
+	temp = strtoul(ini_value, NULL, 0);
+	buf[20] = temp & 0xff;
+
+	block_cnt = 0;
+	n = 32;
+
+	if (version == 0) {/* tcon data bin: old data format */
+		ini_value = IniGetString("tcon_Path", "TCON_VAC_PATH", "null");
+		if (!strcmp(ini_value, "null")) {
+			if (model_debug_flag & DEBUG_TCON)
+				ALOGD("%s, no vac ini file\n", __func__);
+		}
 		setenv("model_tcon_vac", ini_value);
-	else if (model_debug_flag & DEBUG_TCON)
-		ALOGE("%s, vac ini load file error!\n", __func__);
+		strncpy((char *)&buf[n + 4], ini_value, 256);
+		n += 256;
 
-	ini_value = IniGetString("tcon_Path", "TCON_DEMURA_SET_PATH", "null");
-	if (strcmp(ini_value, "null") != 0)
+		ini_value = IniGetString("tcon_Path", "TCON_DEMURA_SET_PATH", "null");
+		if (!strcmp(ini_value, "null")) {
+			if (model_debug_flag & DEBUG_TCON)
+				ALOGD("%s, no demura_set file\n", __func__);
+		}
 		setenv("model_tcon_demura_set", ini_value);
-	else if (model_debug_flag & DEBUG_TCON)
-		ALOGE("%s, demura set load file error!\n", __func__);
+		strncpy((char *)&buf[n + 4], ini_value, 256);
+		n += 256;
 
-	ini_value = IniGetString("tcon_Path", "TCON_DEMURA_LUT_PATH", "null");
-	if (strcmp(ini_value, "null") != 0)
+		ini_value = IniGetString("tcon_Path", "TCON_DEMURA_LUT_PATH", "null");
+		if (!strcmp(ini_value, "null")) {
+			if (model_debug_flag & DEBUG_TCON)
+				ALOGD("%s, no demura_lut file\n", __func__);
+		}
 		setenv("model_tcon_demura_lut", ini_value);
-	else if (model_debug_flag & DEBUG_TCON)
-		ALOGE("%s, demura lut load file error!\n", __func__);
+		strncpy((char *)&buf[n + 4], ini_value, 256);
+		n += 256;
 
-	ini_value = IniGetString("tcon_Path", "TCON_ACC_LUT_PATH", "null");
-	if (strcmp(ini_value, "null") != 0)
+		ini_value = IniGetString("tcon_Path", "TCON_ACC_LUT_PATH", "null");
+		if (!strcmp(ini_value, "null")) {
+			if (model_debug_flag & DEBUG_TCON)
+				ALOGD("%s, no acc_lut file\n", __func__);
+		}
 		setenv("model_tcon_acc_lut", ini_value);
-	else if (model_debug_flag & DEBUG_TCON)
-		ALOGE("%s, acc lut load file error!\n", __func__);
+		strncpy((char *)&buf[n + 4], ini_value, 256);
 
-	ini_value = IniGetString("tcon_Path", "TCON_EXT_B0_BIN_PATH", "null");
-	if (strcmp(ini_value, "null") != 0)
-		setenv("model_tcon_ext_b0", ini_value);
-	else if (model_debug_flag & DEBUG_TCON)
-		ALOGE("%s, tcon_ext_c0 bin load file error!\n", __func__);
+		/* block cnt */
+		block_cnt = 4;
+		buf[16] = block_cnt & 0xff;
+		buf[17] = (block_cnt >> 8) & 0xff;
+		buf[18] = (block_cnt >> 16) & 0xff;
+		buf[19] = (block_cnt >> 24) & 0xff;
+	} else {/* tcon data bin: new data format */
+		for (i = 0; i < 32; i++) {
+			snprintf(str, 30, "TCON_DATA_%d_BIN_PATH", i);
+			ini_value = IniGetString("tcon_Path", str, "null");
+			if (strcmp(ini_value, "null") == 0)
+				break;
 
-	ini_value = IniGetString("tcon_Path", "TCON_EXT_B1_BIN_PATH", "null");
-	if (strcmp(ini_value, "null") != 0)
-		setenv("model_tcon_ext_b1", ini_value);
-	else if (model_debug_flag & DEBUG_TCON)
-		ALOGE("%s, tcon_ext_c1 bin load file error!\n", __func__);
+			if (model_debug_flag & DEBUG_TCON) {
+				ALOGD("%s, tcon_path %d is (%s)\n",
+					__func__, i, ini_value);
+			}
+			strncpy((char *)&buf[n + 4], ini_value, 252);
+			block_cnt++;
+			n += 256;
+		}
 
-	ini_value = IniGetString("tcon_Path", "TCON_EXT_B0_SPI_BIN_PATH", "null");
-	if (strcmp(ini_value, "null") != 0)
-		setenv("model_tcon_ext_b0_spi", ini_value);
-	else if (model_debug_flag & DEBUG_TCON)
-		ALOGE("%s, tcon_ext_b0_spi bin load file error!\n", __func__);
+		/* block cnt */
+		buf[16] = block_cnt & 0xff;
+		buf[17] = (block_cnt >> 8) & 0xff;
+		buf[18] = (block_cnt >> 16) & 0xff;
+		buf[19] = (block_cnt >> 24) & 0xff;
+	}
 
-	ini_value = IniGetString("tcon_Path", "TCON_EXT_B1_SPI_BIN_PATH", "null");
-	if (strcmp(ini_value, "null") != 0)
-		setenv("model_tcon_ext_b1_spi", ini_value);
-	else if (model_debug_flag & DEBUG_TCON)
-		ALOGE("%s, tcon_ext_b1_spi bin load file error!\n", __func__);
+	/* g_lcd_tcon_bin_block_cnt default for uboot load */
+	g_lcd_tcon_bin_block_cnt = block_cnt;
+
+	/* data size */
+	data_size = 32 + block_cnt * 256;
+	buf[4] = data_size & 0xff;
+	buf[5] = (data_size >> 8) & 0xff;
+	buf[6] = (data_size >> 16) & 0xff;
+	buf[7] = (data_size >> 24) & 0xff;
+
+	/* data check */
+	crc32 = CalCRC32(0, &buf[4], (data_size - 4));
+	buf[0] = crc32 & 0xff;
+	buf[1] = (crc32 >> 8) & 0xff;
+	buf[2] = (crc32 >> 16) & 0xff;
+	buf[3] = (crc32 >> 24) & 0xff;
 
 	return 0;
 }
 
+static int handle_tcon_path_resv_for_kernel(unsigned int version)
+{
+	unsigned char *buf;
+	char str[30];
+	const char *ini_value = NULL;
+	unsigned int temp, i, n, block_cnt, data_size, crc32;
+
+	g_lcd_tcon_bin_path_resv_mem = (unsigned char *)malloc(CC_MAX_TCON_BIN_PATH_SIZE);
+	if (!g_lcd_tcon_bin_path_resv_mem) {
+		ALOGE("%s, malloc buffer memory error!!!\n", __func__);
+		return -1;
+	}
+	memset(g_lcd_tcon_bin_path_resv_mem, 0, CC_MAX_TCON_BIN_PATH_SIZE);
+	buf = g_lcd_tcon_bin_path_resv_mem;
+
+	/* detect tcon_path resv_for_kernel exist or not */
+	ini_value = IniGetString("tcon_Path", "TCON_BIN_PATH_K", "null");
+	if (!strcmp(ini_value, "null")) {
+		if (model_debug_flag & DEBUG_TCON)
+			ALOGD("%s, PATH_K not exist, use default path\n", __func__);
+		return -1;
+	}
+
+	/* version */
+	buf[8] = version & 0xff;
+	buf[9] = (version >> 8) & 0xff;
+	buf[10] = (version >> 16) & 0xff;
+	buf[11] = (version >> 24) & 0xff;
+
+	/* data_load_level */
+	ini_value = IniGetString("tcon_Path", "data_load_level", "0");
+	if (model_debug_flag & DEBUG_TCON)
+		ALOGD("%s, data_load_level is (%s)\n", __func__, ini_value);
+	temp = strtoul(ini_value, NULL, 0);
+	buf[12] = temp & 0xff;
+	buf[13] = (temp >> 8) & 0xff;
+	buf[14] = (temp >> 16) & 0xff;
+	buf[15] = (temp >> 24) & 0xff;
+
+	ini_value = IniGetString("tcon_Path", "init_load", "0");
+	if (model_debug_flag & DEBUG_TCON)
+		ALOGD("%s, init_load is (%s)\n", __func__, ini_value);
+	temp = strtoul(ini_value, NULL, 0);
+	buf[20] = temp & 0xff;
+
+	block_cnt = 0;
+	n = 32;
+
+	if (version == 0) {/* tcon data bin: old data format */
+		ini_value = IniGetString("tcon_Path", "TCON_VAC_PATH_K", "null");
+		if (!strcmp(ini_value, "null")) {
+			if (model_debug_flag & DEBUG_TCON)
+				ALOGD("%s, no vac ini file\n", __func__);
+		}
+		strncpy((char *)&buf[n + 4], ini_value, 256);
+		n += 256;
+
+		ini_value = IniGetString("tcon_Path", "TCON_DEMURA_SET_PATH_K", "null");
+		if (!strcmp(ini_value, "null")) {
+			if (model_debug_flag & DEBUG_TCON)
+				ALOGD("%s, no demura_set file\n", __func__);
+		}
+		strncpy((char *)&buf[n + 4], ini_value, 256);
+		n += 256;
+
+		ini_value = IniGetString("tcon_Path", "TCON_DEMURA_LUT_PATH_K", "null");
+		if (!strcmp(ini_value, "null")) {
+			if (model_debug_flag & DEBUG_TCON)
+				ALOGD("%s, no demura_lut file\n", __func__);
+		}
+		strncpy((char *)&buf[n + 4], ini_value, 256);
+		n += 256;
+
+		ini_value = IniGetString("tcon_Path", "TCON_ACC_LUT_PATH_K", "null");
+		if (!strcmp(ini_value, "null")) {
+			if (model_debug_flag & DEBUG_TCON)
+				ALOGD("%s, no acc_lut file\n", __func__);
+		}
+		strncpy((char *)&buf[n + 4], ini_value, 256);
+
+		/* block cnt */
+		block_cnt = 4;
+		buf[16] = block_cnt & 0xff;
+		buf[17] = (block_cnt >> 8) & 0xff;
+		buf[18] = (block_cnt >> 16) & 0xff;
+		buf[19] = (block_cnt >> 24) & 0xff;
+	} else {/* tcon data bin: new data format */
+		for (i = 0; i < 32; i++) {
+			snprintf(str, 30, "TCON_DATA_%d_BIN_PATH_K", i);
+			ini_value = IniGetString("tcon_Path", str, "null");
+			if (strcmp(ini_value, "null") == 0)
+				break;
+
+			if (model_debug_flag & DEBUG_TCON) {
+				ALOGD("%s, tcon_path %d is (%s)\n",
+					__func__, i, ini_value);
+			}
+			strncpy((char *)&buf[n + 4], ini_value, 252);
+			block_cnt++;
+			n += 256;
+		}
+
+		/* block cnt */
+		buf[16] = block_cnt & 0xff;
+		buf[17] = (block_cnt >> 8) & 0xff;
+		buf[18] = (block_cnt >> 16) & 0xff;
+		buf[19] = (block_cnt >> 24) & 0xff;
+	}
+
+	/* data size */
+	data_size = 32 + block_cnt * 256;
+	buf[4] = data_size & 0xff;
+	buf[5] = (data_size >> 8) & 0xff;
+	buf[6] = (data_size >> 16) & 0xff;
+	buf[7] = (data_size >> 24) & 0xff;
+
+	/* data check */
+	crc32 = CalCRC32(0, &buf[4], (data_size - 4));
+	buf[0] = crc32 & 0xff;
+	buf[1] = (crc32 >> 8) & 0xff;
+	buf[2] = (crc32 >> 16) & 0xff;
+	buf[3] = (crc32 >> 24) & 0xff;
+
+	return 0;
+}
+
+static int handle_tcon_path(void)
+{
+	char str[30], env_str[30];
+	const char *ini_value = NULL;
+	unsigned int version, header;
+	int i, ret;
+
+	/* version */
+	ini_value = IniGetString("tcon_Path", "version", "0");
+	if (model_debug_flag & DEBUG_TCON)
+		ALOGD("%s, version is (%s)\n", __func__, ini_value);
+	version = strtoul(ini_value, NULL, 0);
+
+	/* tcon_bin_header */
+	ini_value = IniGetString("tcon_Path", "header", "0");
+	if (model_debug_flag & DEBUG_TCON)
+		ALOGD("%s, header is (%s)\n", __func__, ini_value);
+	header = strtoul(ini_value, NULL, 0);
+	snprintf(str, 30, "%d", header);
+	setenv("model_tcon_bin_header", str);
+
+	/* tcon regs bin */
+	ini_value = IniGetString("tcon_Path", "TCON_BIN_PATH", "null");
+	if (!strcmp(ini_value, "null")) {
+		if (model_debug_flag & DEBUG_TCON)
+			ALOGE("%s, tcon bin load file error!\n", __func__);
+	}
+	setenv("model_tcon", ini_value);
+
+	handle_tcon_path_default(version);
+	ret = handle_tcon_path_resv_for_kernel(version);
+	if (ret) {
+		if (g_lcd_tcon_bin_path_resv_mem && g_lcd_tcon_bin_path_mem) {
+			memcpy(g_lcd_tcon_bin_path_resv_mem,
+			       g_lcd_tcon_bin_path_mem,
+			       CC_MAX_TCON_BIN_PATH_SIZE);
+			if (model_debug_flag & DEBUG_TCON)
+				ALOGD("%s, tcon bin path kernel same as uboot\n", __func__);
+		}
+	}
+
+	/* pmu bin */
+	for (i = 0; i < 4; i++) {
+		snprintf(str, 30, "TCON_EXT_B%d_BIN_PATH", i);
+		snprintf(env_str, 30, "model_tcon_ext_b%d", i);
+		ini_value = IniGetString("tcon_Path", str, "null");
+		if (!strcmp(ini_value, "null")) {
+			if (model_debug_flag & DEBUG_TCON)
+				ALOGD("%s, no %s file\n", __func__, str);
+		}
+		setenv(env_str, ini_value);
+	}
+
+	for (i = 0; i < 4; i++) {
+		snprintf(str, 30, "TCON_EXT_B%d_SPI_BIN_PATH", i);
+		snprintf(env_str, 30, "model_tcon_ext_b%d_spi", i);
+		ini_value = IniGetString("tcon_Path", str, "null");
+		if (!strcmp(ini_value, "null")) {
+			if (model_debug_flag & DEBUG_TCON)
+				ALOGD("%s, no %s file\n", __func__, str);
+		}
+		setenv(env_str, ini_value);
+	}
+
+	return 0;
+}
+#endif
+
 static int handle_lcd_basic(struct lcd_attr_s *p_attr)
 {
 	const char *ini_value = NULL;
+	unsigned int config_chk;
+	unsigned int bits, cfmt;
 
 	ini_value = IniGetString("lcd_Attr", "model_name", "null");
 	if (model_debug_flag & DEBUG_LCD)
 		ALOGD("%s, model_name is (%s)\n", __func__, ini_value);
-	strncpy(p_attr->basic.model_name, ini_value, CC_LCD_NAME_LEN_MAX);
+	strncpy(p_attr->basic.model_name, ini_value, CC_LCD_NAME_LEN_MAX - 1);
+	p_attr->basic.model_name[CC_LCD_NAME_LEN_MAX - 1] = '\0';
 
 	ini_value = IniGetString("lcd_Attr", "interface", "null");
 	if (model_debug_flag & DEBUG_LCD)
 		ALOGD("%s, interface is (%s)\n", __func__, ini_value);
-	if (strcmp(ini_value, "LCD_TTL") == 0)
-		p_attr->basic.lcd_type = LCD_TTL;
+	if (strcmp(ini_value, "LCD_RGB") == 0)
+		g_lcd_if = LCD_RGB;
 	else if (strcmp(ini_value, "LCD_LVDS") == 0)
-		p_attr->basic.lcd_type = LCD_LVDS;
+		g_lcd_if = LCD_LVDS;
 	else if (strcmp(ini_value, "LCD_VBYONE") == 0)
-		p_attr->basic.lcd_type = LCD_VBYONE;
+		g_lcd_if = LCD_VBYONE;
 	else if (strcmp(ini_value, "LCD_MIPI") == 0)
-		p_attr->basic.lcd_type = LCD_MIPI;
+		g_lcd_if = LCD_MIPI;
 	else if (strcmp(ini_value, "LCD_MLVDS") == 0)
-		p_attr->basic.lcd_type = LCD_MLVDS;
+		g_lcd_if = LCD_MLVDS;
 	else if (strcmp(ini_value, "LCD_P2P") == 0)
-		p_attr->basic.lcd_type = LCD_P2P;
+		g_lcd_if = LCD_P2P;
+	else if (strcmp(ini_value, "LCD_EDP") == 0)
+		g_lcd_if = LCD_EDP;
+	else if (strcmp(ini_value, "LCD_BT656") == 0)
+		g_lcd_if = LCD_BT656;
+	else if (strcmp(ini_value, "LCD_BT1120") == 0)
+		g_lcd_if = LCD_BT1120;
 	else
-		p_attr->basic.lcd_type = LCD_TYPE_MAX;
+		g_lcd_if = LCD_TYPE_MAX;
+
+	ini_value = IniGetString("lcd_Attr", "config_check", "none");
+	if (model_debug_flag & DEBUG_LCD)
+		ALOGD("%s, config_check is (%s)\n", __func__, ini_value);
+	if (strcmp(ini_value, "none") == 0)
+		config_chk = 0;
+	else
+		config_chk = strtoul(ini_value, NULL, 0) ? 0x3 : 0x2;
+
+	p_attr->basic.lcd_if_chk = (g_lcd_if & 0x3f) | ((config_chk & 0x3) << 6);
 
 	ini_value = IniGetString("lcd_Attr", "lcd_bits", "10");
 	if (model_debug_flag & DEBUG_LCD)
 		ALOGD("%s, lcd_bits is (%s)\n", __func__, ini_value);
-	p_attr->basic.lcd_bits = strtoul(ini_value, NULL, 0);
+	bits = strtoul(ini_value, NULL, 0);
+
+	ini_value = IniGetString("lcd_Attr", "cmft_in", "0");
+	if (model_debug_flag & DEBUG_LCD)
+		ALOGD("%s, cmft_in is (%s)\n", __func__, ini_value);
+	cfmt = strtoul(ini_value, NULL, 0);
+	p_attr->basic.lcd_bits_cfmt = ((cfmt & 0x3) << 6) | (bits & 0x3f);
 
 	ini_value = IniGetString("lcd_Attr", "screen_width", "16");
 	if (model_debug_flag & DEBUG_LCD)
@@ -274,6 +677,7 @@ static int handle_lcd_basic(struct lcd_attr_s *p_attr)
 static int handle_lcd_timming(struct lcd_attr_s *p_attr)
 {
 	const char *ini_value = NULL;
+	unsigned int width, pol;
 
 	ini_value = IniGetString("lcd_Attr", "h_active", "1920");
 	if (model_debug_flag & DEBUG_LCD)
@@ -298,7 +702,7 @@ static int handle_lcd_timming(struct lcd_attr_s *p_attr)
 	ini_value = IniGetString("lcd_Attr", "hsync_width", "44");
 	if (model_debug_flag & DEBUG_LCD)
 		ALOGD("%s, hsync_width is (%s)\n", __func__, ini_value);
-	p_attr->timming.hsync_width = strtoul(ini_value, NULL, 0);
+	width = strtoul(ini_value, NULL, 0);
 
 	ini_value = IniGetString("lcd_Attr", "hsync_bp", "148");
 	if (model_debug_flag & DEBUG_LCD)
@@ -308,12 +712,13 @@ static int handle_lcd_timming(struct lcd_attr_s *p_attr)
 	ini_value = IniGetString("lcd_Attr", "hsync_pol", "0");
 	if (model_debug_flag & DEBUG_LCD)
 		ALOGD("%s, hsync_pol is (%s)\n", __func__, ini_value);
-	p_attr->timming.hsync_pol = strtoul(ini_value, NULL, 0);
+	pol = strtoul(ini_value, NULL, 0);
+	p_attr->timming.hsync_width_pol = ((pol & 0xf) << 12) | (width & 0xfff);
 
 	ini_value = IniGetString("lcd_Attr", "vsync_width", "5");
 	if (model_debug_flag & DEBUG_LCD)
 		ALOGD("%s, vsync_width is (%s)\n", __func__, ini_value);
-	p_attr->timming.vsync_width = strtoul(ini_value, NULL, 0);
+	width = strtoul(ini_value, NULL, 0);
 
 	ini_value = IniGetString("lcd_Attr", "vsync_bp", "30");
 	if (model_debug_flag & DEBUG_LCD)
@@ -323,7 +728,18 @@ static int handle_lcd_timming(struct lcd_attr_s *p_attr)
 	ini_value = IniGetString("lcd_Attr", "vsync_pol", "0");
 	if (model_debug_flag & DEBUG_LCD)
 		ALOGD("%s, vsync_pol is (%s)\n", __func__, ini_value);
-	p_attr->timming.vsync_pol = strtoul(ini_value, NULL, 0);
+	pol = strtoul(ini_value, NULL, 0);
+	p_attr->timming.vsync_width_pol = ((pol & 0xf) << 12) | (width & 0xfff);
+
+	ini_value = IniGetString("lcd_Attr", "pre_de_h", "0");
+	if (model_debug_flag & DEBUG_LCD)
+		ALOGD("%s, pre_de_h is (%s)\n", __func__, ini_value);
+	p_attr->timming.pre_de_h = strtoul(ini_value, NULL, 0);
+
+	ini_value = IniGetString("lcd_Attr", "pre_de_v", "0");
+	if (model_debug_flag & DEBUG_LCD)
+		ALOGD("%s, pre_de_v is (%s)\n", __func__, ini_value);
+	p_attr->timming.pre_de_v = strtoul(ini_value, NULL, 0);
 
 	return 0;
 }
@@ -402,10 +818,31 @@ static int handle_lcd_customer(struct lcd_attr_s *p_attr)
 		ALOGD("%s, vlock_val_3 is (%s)\n", __func__, ini_value);
 	p_attr->customer.vlock_val_3 = strtoul(ini_value, NULL, 0);
 
-	ini_value = IniGetString("lcd_Attr", "customer_value_9", "0");
+	ini_value = IniGetString("lcd_Attr", "custom_pinmux", "0");
 	if (model_debug_flag & DEBUG_LCD)
-		ALOGD("%s, customer_value_9 is (%s)\n", __func__, ini_value);
-	p_attr->customer.customer_value_9 = strtoul(ini_value, NULL, 0);
+		ALOGD("%s, custom_pinmux is (%s)\n", __func__, ini_value);
+	p_attr->customer.custom_pinmux = strtoul(ini_value, NULL, 0);
+	if (p_attr->customer.custom_pinmux == 0) {
+		ini_value = IniGetString("lcd_Attr", "customer_value_9", "0");
+		if (model_debug_flag & DEBUG_LCD)
+			ALOGD("%s, customer_value_9 is (%s)\n", __func__, ini_value);
+		p_attr->customer.custom_pinmux = strtoul(ini_value, NULL, 0);
+	}
+
+	ini_value = IniGetString("lcd_Attr", "fr_auto_custom", "0");
+	if (model_debug_flag & DEBUG_LCD)
+		ALOGD("%s, fr_auto_custom is (%s)\n", __func__, ini_value);
+	p_attr->customer.fr_auto_cus = strtoul(ini_value, NULL, 0);
+
+	ini_value = IniGetString("lcd_Attr", "frame_rate_min", "0");
+	if (model_debug_flag & DEBUG_LCD)
+		ALOGD("%s, frame_rate_min is (%s)\n", __func__, ini_value);
+	p_attr->customer.frame_rate_min = strtoul(ini_value, NULL, 0);
+
+	ini_value = IniGetString("lcd_Attr", "frame_rate_max", "0");
+	if (model_debug_flag & DEBUG_LCD)
+		ALOGD("%s, frame_rate_max is (%s)\n", __func__, ini_value);
+	p_attr->customer.frame_rate_max = strtoul(ini_value, NULL, 0);
 
 	return 0;
 }
@@ -517,6 +954,7 @@ static int handle_lcd_header(struct lcd_attr_s *p_attr)
 	gLcdDataCnt += sizeof(struct lcd_pwr_s) * g_lcd_pwr_off_seq_cnt;
 
 	p_attr->head.data_len = gLcdDataCnt;
+	p_attr->head.block_cur_size = gLcdDataCnt;
 
 	ini_value = IniGetString("lcd_Attr", "version", "null");
 	if (model_debug_flag & DEBUG_LCD)
@@ -526,8 +964,139 @@ static int handle_lcd_header(struct lcd_attr_s *p_attr)
 	else
 		p_attr->head.version = strtoul(ini_value, NULL, 0);
 
-	p_attr->head.rev = 0;
-	p_attr->head.crc32 = CalCRC32(0, (((unsigned char *)p_attr) + 4), gLcdDataCnt - 4);
+	//p_attr->head.rev = 0;
+	if (p_attr->head.version >= 2)
+		p_attr->head.block_next_flag = 1;
+
+	return 0;
+}
+
+static int handle_lcd_phy(struct lcd_v2_attr_s *p_attr)
+{
+	const char *ini_value = NULL;
+	unsigned int reg_buf[216];
+	int reg_cnt = 0;
+	int i, j = 0;
+
+	ini_value = IniGetString("lcd_Attr", "phy_attr_flag", "0");
+	if (model_debug_flag & DEBUG_LCD)
+		ALOGD("%s, phy_attr_flag is (%s)\n", __func__, ini_value);
+	p_attr->phy.phy_attr_flag = strtoul(ini_value, NULL, 0);
+
+	ini_value = IniGetString("lcd_Attr", "phy_attr_0", "0");
+	if (model_debug_flag & DEBUG_LCD)
+		ALOGD("%s, phy_attr_0 is (%s)\n", __func__, ini_value);
+	p_attr->phy.phy_attr_0 = strtoul(ini_value, NULL, 0);
+
+	ini_value = IniGetString("lcd_Attr", "phy_attr_1", "0");
+	if (model_debug_flag & DEBUG_LCD)
+		ALOGD("%s, phy_attr_1 is (%s)\n", __func__, ini_value);
+	p_attr->phy.phy_attr_1 = strtoul(ini_value, NULL, 0);
+
+	ini_value = IniGetString("lcd_Attr", "phy_attr_2", "0");
+	if (model_debug_flag & DEBUG_LCD)
+		ALOGD("%s, phy_attr_2 is (%s)\n", __func__, ini_value);
+	p_attr->phy.phy_attr_2 = strtoul(ini_value, NULL, 0);
+
+	ini_value = IniGetString("lcd_Attr", "phy_attr_3", "0");
+	if (model_debug_flag & DEBUG_LCD)
+		ALOGD("%s, phy_attr_3 is (%s)\n", __func__, ini_value);
+	p_attr->phy.phy_attr_3 = strtoul(ini_value, NULL, 0);
+
+	ini_value = IniGetString("lcd_Attr", "phy_attr_4", "0");
+	if (model_debug_flag & DEBUG_LCD)
+		ALOGD("%s, phy_attr_4 is (%s)\n", __func__, ini_value);
+	p_attr->phy.phy_attr_4 = strtoul(ini_value, NULL, 0);
+
+	ini_value = IniGetString("lcd_Attr", "phy_attr_5", "0");
+	if (model_debug_flag & DEBUG_LCD)
+		ALOGD("%s, phy_attr_5 is (%s)\n", __func__, ini_value);
+	p_attr->phy.phy_attr_5 = strtoul(ini_value, NULL, 0);
+
+	ini_value = IniGetString("lcd_Attr", "phy_attr_6", "0");
+	if (model_debug_flag & DEBUG_LCD)
+		ALOGD("%s, phy_attr_6 is (%s)\n", __func__, ini_value);
+	p_attr->phy.phy_attr_6 = strtoul(ini_value, NULL, 0);
+
+	ini_value = IniGetString("lcd_Attr", "phy_attr_7", "0");
+	if (model_debug_flag & DEBUG_LCD)
+		ALOGD("%s, phy_attr_7 is (%s)\n", __func__, ini_value);
+	p_attr->phy.phy_attr_7 = strtoul(ini_value, NULL, 0);
+
+	ini_value = IniGetString("lcd_Attr", "phy_attr_8", "0");
+	if (model_debug_flag & DEBUG_LCD)
+		ALOGD("%s, phy_attr_8 is (%s)\n", __func__, ini_value);
+	p_attr->phy.phy_attr_8 = strtoul(ini_value, NULL, 0);
+
+	ini_value = IniGetString("lcd_Attr", "phy_attr_9", "0");
+	if (model_debug_flag & DEBUG_LCD)
+		ALOGD("%s, phy_attr_9 is (%s)\n", __func__, ini_value);
+	p_attr->phy.phy_attr_9 = strtoul(ini_value, NULL, 0);
+
+	ini_value = IniGetString("lcd_Attr", "phy_attr_10", "0");
+	if (model_debug_flag & DEBUG_LCD)
+		ALOGD("%s, phy_attr_10 is (%s)\n", __func__, ini_value);
+	p_attr->phy.phy_attr_10 = strtoul(ini_value, NULL, 0);
+
+	ini_value = IniGetString("lcd_Attr", "phy_attr_11", "0");
+	if (model_debug_flag & DEBUG_LCD)
+		ALOGD("%s, phy_attr_11 is (%s)\n", __func__, ini_value);
+	p_attr->phy.phy_attr_11 = strtoul(ini_value, NULL, 0);
+
+	ini_value = IniGetString("lcd_Attr", "phy_lane_pn_swap", "0");
+	if (model_debug_flag & DEBUG_LCD)
+		ALOGD("%s, phy_lane_pn_swap is (%s)\n", __func__, ini_value);
+	j += reg_cnt;
+	reg_cnt = transBufferData(ini_value, reg_buf + 0);
+	if (reg_cnt < 0) {
+		ALOGE("%s, transBufferData error!!!\n", __func__)
+		return -1;
+	}
+	for (i = 0; i < 4; i++)
+		p_attr->phy.phy_lane_pn_swap[i] = reg_buf[i];
+
+	ini_value = IniGetString("lcd_Attr", "phy_lane_ctrl", "0");
+	if (model_debug_flag & DEBUG_LCD)
+		ALOGD("%s, phy_lane_ctrl is (%s)\n", __func__, ini_value);
+	j += reg_cnt;
+	reg_cnt = transBufferData(ini_value, reg_buf + reg_cnt);
+	if (reg_cnt < 0) {
+		ALOGE("%s, transBufferData error!!!\n", __func__)
+		return -1;
+	}
+	for (i = 0; i < reg_cnt; i++) {
+		p_attr->phy.phy_lane_ctrl[i] = reg_buf[i + j];
+		if (model_debug_flag & DEBUG_LCD) {
+			ALOGD("%s, phy_lane_ctrl[%d] is (0x%x)\n",
+			      __func__, i, p_attr->phy.phy_lane_ctrl[i]);
+		}
+	}
+
+	ini_value = IniGetString("lcd_Attr", "phy_lane_swap", "0");
+	if (model_debug_flag & DEBUG_LCD)
+		ALOGD("%s, phy_lane_swap is (%s)\n", __func__, ini_value);
+	j += reg_cnt;
+	reg_cnt = transBufferData(ini_value, reg_buf + reg_cnt);
+	for (i = 0; i < reg_cnt; i++)
+		p_attr->phy.phy_lane_swap[i] = reg_buf[i + j];
+
+	return 0;
+}
+
+static int handle_lcd_v2_header(struct lcd_v2_attr_s *p_attr)
+{
+	unsigned int data_cnt;
+
+	data_cnt = 0;
+	data_cnt += sizeof(struct lcd_header_s);
+	data_cnt += sizeof(struct lcd_phy_s);
+	data_cnt += glcd_cus_ctrl_cnt;
+
+	p_attr->head.crc32 = 0xffffffff;
+	p_attr->head.data_len = 0;
+	p_attr->head.version = 2;
+	p_attr->head.block_next_flag = 0;
+	p_attr->head.block_cur_size = data_cnt;
 
 	return 0;
 }
@@ -539,7 +1108,8 @@ static int handle_lcd_ext_basic(struct lcd_ext_attr_s *p_attr)
 	ini_value = IniGetString("lcd_ext_Attr", "ext_name", "null");
 	if (model_debug_flag & DEBUG_LCD_EXTERN)
 		ALOGD("%s, ext_name is (%s)\n", __func__, ini_value);
-	strncpy(p_attr->basic.ext_name, ini_value, CC_LCD_EXT_NAME_LEN_MAX);
+	strncpy(p_attr->basic.ext_name, ini_value, CC_LCD_EXT_NAME_LEN_MAX - 1);
+	p_attr->basic.ext_name[CC_LCD_EXT_NAME_LEN_MAX - 1] = '\0';
 
 	ini_value = IniGetString("lcd_ext_Attr", "ext_index", "0xff");
 	if (model_debug_flag & DEBUG_LCD_EXTERN)
@@ -634,13 +1204,33 @@ static int handle_lcd_ext_type(struct lcd_ext_attr_s *p_attr)
 	return 0;
 }
 
+#ifdef CONFIG_AML_LCD_TCON
+static int handle_lcd_ext_cmd_type_flag(unsigned int type, unsigned int sub_type)
+{
+	int flag = 0;
+	unsigned int t = type, st = sub_type;
+
+	if (type == 0xe)
+		flag = (st == 0xa) ? 4 : (st == 0xb) ? 5 : (st == 0xd) ? 6 : -1;
+	else
+		flag = (t == 0xa) ? 2 : (t == 0xb) ? 1 : (t == 0xd) ? 0 : -1;
+
+	return flag;
+}
+#endif
+
 static int handle_lcd_ext_cmd_data(struct lcd_ext_attr_s *p_attr)
 {
-	int i = 0, j = 0, k, tmp_cnt = 0, tmp_off = 0;
+	int i = 0, j = 0, tmp_cnt = 0, tmp_off = 0;
 	const char *ini_value = NULL;
 	unsigned int tmp_buf[2048];
-	unsigned char *b0_data_buf, *b1_data_buf, *data_buf = NULL;
+	unsigned char *data_buf = NULL;
+#ifdef CONFIG_AML_LCD_TCON
 	unsigned int data_size = 0;
+	unsigned int n, k, type = 0,  sub_type = 0, multi_id = 0xff;
+	unsigned int offset = 0, data_len = 0;
+	int flag = 0, ret;
+#endif
 
 	/* orignal data in ini */
 	ini_value = IniGetString("lcd_ext_Attr", "init_on", "null");
@@ -648,16 +1238,8 @@ static int handle_lcd_ext_cmd_data(struct lcd_ext_attr_s *p_attr)
 		ALOGD("%s, init_on is (%s)\n", __func__, ini_value);
 	tmp_cnt = transBufferData(ini_value, tmp_buf);
 
-	b0_data_buf = (unsigned char *)malloc(LCD_EXTERN_INIT_ON_MAX);
-	if (b0_data_buf == NULL) {
-		ALOGE("%s, malloc buffer memory error!!!\n", __func__);
-		return -1;
-	}
-
-	b1_data_buf = (unsigned char *)malloc(LCD_EXTERN_INIT_ON_MAX);
-	if (b1_data_buf == NULL) {
-		free(b0_data_buf);
-		b0_data_buf = NULL;
+	data_buf = (unsigned char *)malloc(LCD_EXTERN_INIT_ON_MAX);
+	if (data_buf == NULL) {
 		ALOGE("%s, malloc buffer memory error!!!\n", __func__);
 		return -1;
 	}
@@ -668,55 +1250,86 @@ static int handle_lcd_ext_cmd_data(struct lcd_ext_attr_s *p_attr)
 		p_attr->cmd_data[0] = LCD_EXTERN_INIT_END;
 		p_attr->cmd_data[1] = 0;
 		gLcdExtInitOnCnt = 2;
-	} else {
-		if (gLcdExtCmdSize == 0xff) {
-			handle_tcon_ext_pmu_data(0, b0_data_buf);
-			handle_tcon_ext_pmu_data(1, b1_data_buf);
-			i = 0;
-			j = 0;
-			while (i < tmp_cnt) {
-				p_attr->cmd_data[j] = tmp_buf[i];
-				if (p_attr->cmd_data[j] == LCD_EXTERN_INIT_END) {
-					p_attr->cmd_data[j + 1] = 0;
-					j += 2;
-					break;
-				}
-				data_buf = NULL;
-				if (p_attr->cmd_data[j] == 0xb0) {
-					if (b0_data_buf) {
-						if (b0_data_buf[0]) /* data size valid */
-							data_buf = b0_data_buf;
-					}
-				} else if (p_attr->cmd_data[j] == 0xb1) {
-					if (b1_data_buf) {
-						if (b1_data_buf[0]) /* data size valid */
-							data_buf = b1_data_buf;
-					}
-				}
-				if (data_buf) { /* bin data */
-					data_size = data_buf[0];
-					p_attr->cmd_data[j + 1] = data_size;
-					memcpy(&p_attr->cmd_data[j + 2],
-						&data_buf[1], data_size);
-				} else { /* orignal ini data */
-					data_size = tmp_buf[i + 1];
-					p_attr->cmd_data[j + 1] = data_size;
-					for (k = 0; k < data_size; k++) {
-						p_attr->cmd_data[j + 2 + k] =
-							(unsigned char)tmp_buf[i + 2 +k];
-					}
-				}
-				j += data_size + 2;
-				i += tmp_buf[i + 1] + 2; /* raw data */
-			}
-			gLcdExtInitOnCnt = j;
-		} else {
-			for (i = 0; i < tmp_cnt; i++)
-				p_attr->cmd_data[i] = tmp_buf[i];
-			gLcdExtInitOnCnt = tmp_cnt;
-		}
+		goto hand_lcd_ext_cmd_data_init_off;
 	}
 
+	if (gLcdExtCmdSize != 0xff) {
+		for (i = 0; i < tmp_cnt; i++)
+			p_attr->cmd_data[i] = tmp_buf[i];
+		gLcdExtInitOnCnt = tmp_cnt;
+		goto hand_lcd_ext_cmd_data_init_off;
+	}
+
+	//gLcdExtCmdSize == 0xff, dynamic size
+	i = 0;
+	j = 0;
+	while (i < tmp_cnt) {
+		p_attr->cmd_data[j] = tmp_buf[i];
+		if (p_attr->cmd_data[j] == LCD_EXTERN_INIT_END) {
+			p_attr->cmd_data[j + 1] = 0;
+			j += 2;
+			break;
+		}
+
+#ifdef CONFIG_AML_LCD_TCON
+		n = p_attr->cmd_data[j] & 0xf;
+		type = (p_attr->cmd_data[j] >> 4) & 0xf;
+		sub_type = (type == 0xe) ? (p_attr->cmd_data[j + 3] & 0xf) : 0xff;
+		multi_id = (type == 0xe) ? p_attr->cmd_data[j + 2] : 0xff;
+
+		flag = handle_lcd_ext_cmd_type_flag(type, sub_type);
+
+		if (flag < 0) {
+			goto handle_lcd_ext_data_original;
+		} else if (flag == 2) {
+			data_len = tmp_buf[i + 1];
+			offset = tmp_buf[i + 2];
+		} else if (flag == 4) {
+			data_len = tmp_buf[i + 1] - 2;
+			offset = tmp_buf[i + 4];
+		}
+
+		memset(data_buf, 0, LCD_EXTERN_INIT_ON_MAX);
+		ret = handle_tcon_ext_pmu_data(n, flag, data_buf, offset, data_len, multi_id);
+		if (ret || data_buf[0] == 0)
+			goto handle_lcd_ext_data_original;
+
+		switch (flag) {
+		case 0: /* 0xd */
+		case 1: /* 0xb */
+		case 2: /* 0xa */
+			/* bin data size valid */
+			data_size = data_buf[0];
+			p_attr->cmd_data[j + 1] = data_size;
+			memcpy(&p_attr->cmd_data[j + 2], &data_buf[1], data_size);
+			goto handle_lcd_ext_data_next;
+
+		case 4: /* 0xe - 0xd */
+		case 5: /* 0xe - 0xb */
+		case 6: /* 0xe - 0xa */
+			/* bin data size valid */
+			data_size = data_buf[0] + 2;
+			p_attr->cmd_data[j + 1] = data_size;
+			p_attr->cmd_data[j + 2] = tmp_buf[i + 2];
+			p_attr->cmd_data[j + 3] = tmp_buf[i + 3];
+			memcpy(&p_attr->cmd_data[j + 4], &data_buf[1], data_size - 2);
+			goto handle_lcd_ext_data_next;
+		}
+
+handle_lcd_ext_data_original:
+		data_size = tmp_buf[i + 1];
+		p_attr->cmd_data[j + 1] = data_size;
+		for (k = 0; k < data_size; k++)
+			p_attr->cmd_data[j + 2 + k] = (unsigned char)tmp_buf[i + 2 + k];
+
+handle_lcd_ext_data_next:
+		j += data_size + 2;
+		i += tmp_buf[i + 1] + 2; /* raw data */
+#endif
+	}
+	gLcdExtInitOnCnt = j;
+
+hand_lcd_ext_cmd_data_init_off:
 	tmp_off = gLcdExtInitOnCnt;
 	ini_value = IniGetString("lcd_ext_Attr", "init_off", "null");
 	if (model_debug_flag & DEBUG_LCD_EXTERN)
@@ -745,10 +1358,8 @@ static int handle_lcd_ext_cmd_data(struct lcd_ext_attr_s *p_attr)
 		}
 	}
 
-	free(b0_data_buf);
-	b0_data_buf = NULL;
-	free(b1_data_buf);
-	b1_data_buf = NULL;
+	free(data_buf);
+	data_buf = NULL;
 	return 0;
 }
 
@@ -833,7 +1444,8 @@ static int handle_bl_basic(struct bl_attr_s *p_attr)
 	ini_value = IniGetString("Backlight_Attr", "bl_name", "null");
 	if (model_debug_flag & DEBUG_BACKLIGHT)
 		ALOGD("%s, bl_name is (%s)\n", __func__, ini_value);
-	strncpy(p_attr->basic.bl_name, ini_value, CC_BL_NAME_LEN_MAX);
+	strncpy(p_attr->basic.bl_name, ini_value, CC_BL_NAME_LEN_MAX - 1);
+	p_attr->basic.bl_name[CC_BL_NAME_LEN_MAX - 1] = '\0';
 
 	return 0;
 }
@@ -935,24 +1547,59 @@ static int getPWMMethod(const char *ini_value, int def_val)
 		return def_val;
 }
 
-static int getPWMPortIndVal(const char *ini_value, int def_val)
+static char *bl_pwm_name[] = {
+	"BL_PWM_A",
+	"BL_PWM_B",
+	"BL_PWM_C",
+	"BL_PWM_D",
+	"BL_PWM_E",
+	"BL_PWM_F",
+	"BL_PWM_G",
+	"BL_PWM_H",
+	"BL_PWM_I",
+	"BL_PWM_J"
+};
+
+static char *bl_pwm_ao_name[] = {
+	"BL_PWM_AO_A",
+	"BL_PWM_AO_B",
+	"BL_PWM_AO_C",
+	"BL_PWM_AO_D",
+	"BL_PWM_AO_E",
+	"BL_PWM_AO_F",
+	"BL_PWM_AO_G",
+	"BL_PWM_AO_H"
+};
+
+static char bl_pwm_vs_name[] = {"BL_PWM_VS"};
+
+static unsigned int getPWMPortIndVal(const char *str)
 {
-	if (strcmp(ini_value, "BL_PWM_A") == 0)
-		return BL_PWM_A;
-	else if (strcmp(ini_value, "BL_PWM_B") == 0)
-		return BL_PWM_B;
-	else if (strcmp(ini_value, "BL_PWM_C") == 0)
-		return BL_PWM_C;
-	else if (strcmp(ini_value, "BL_PWM_D") == 0)
-		return BL_PWM_D;
-	else if (strcmp(ini_value, "BL_PWM_E") == 0)
-		return BL_PWM_E;
-	else if (strcmp(ini_value, "BL_PWM_F") == 0)
-		return BL_PWM_F;
-	else if (strcmp(ini_value, "BL_PWM_VS") == 0)
-		return BL_PWM_VS;
-	else
-		return def_val;
+	enum bl_pwm_port_e pwm_port = BL_PWM_MAX;
+	int i, cnt;
+
+	cnt = ARRAY_SIZE(bl_pwm_name);
+	for (i = 0; i < cnt; i++) {
+		if (strcmp(str, bl_pwm_name[i]) == 0) {
+			pwm_port = i + BL_PWM_A;
+			return pwm_port;
+		}
+	}
+
+	cnt = ARRAY_SIZE(bl_pwm_ao_name);
+	for (i = 0; i < cnt; i++) {
+		if (strcmp(str, bl_pwm_ao_name[i]) == 0) {
+			pwm_port = i + BL_PWM_AO_A;
+			return pwm_port;
+		}
+	}
+
+	if (strcmp(str, bl_pwm_vs_name) == 0) {
+		pwm_port = BL_PWM_VS;
+		return pwm_port;
+	}
+
+	return BL_PWM_MAX;
 }
 
 static int handle_bl_pwm(struct bl_attr_s *p_attr)
@@ -967,7 +1614,7 @@ static int handle_bl_pwm(struct bl_attr_s *p_attr)
 	ini_value = IniGetString("Backlight_Attr", "pwm_port", "null");
 	if (model_debug_flag & DEBUG_BACKLIGHT)
 		ALOGD("%s, pwm_port is (%s)\n", __func__, ini_value);
-	p_attr->pwm.pwm_port = getPWMPortIndVal(ini_value, BL_PWM_MAX);
+	p_attr->pwm.pwm_port = getPWMPortIndVal(ini_value);
 
 	ini_value = IniGetString("Backlight_Attr", "pwm_freq", "0");
 	if (model_debug_flag & DEBUG_BACKLIGHT)
@@ -1002,7 +1649,7 @@ static int handle_bl_pwm(struct bl_attr_s *p_attr)
 	ini_value = IniGetString("Backlight_Attr", "pwm2_port", "null");
 	if (model_debug_flag & DEBUG_BACKLIGHT)
 		ALOGD("%s, pwm2_port is (%s)\n", __func__, ini_value);
-	p_attr->pwm.pwm2_port = getPWMPortIndVal(ini_value, BL_PWM_MAX);
+	p_attr->pwm.pwm2_port = getPWMPortIndVal(ini_value);
 
 	ini_value = IniGetString("Backlight_Attr", "pwm2_freq", "0");
 	if (model_debug_flag & DEBUG_BACKLIGHT)
@@ -1184,13 +1831,39 @@ static int handle_panel_misc(struct panel_misc_s *p_misc)
 		sprintf(p_misc->version, "V%03d", tmp_val);
 	}
 
-	ini_value = IniGetString("panel_misc", "outputmode", "null");
+	ini_value = IniGetString("panel_misc", "outputmode2", "null");
 	if (model_debug_flag & DEBUG_MISC)
-		ALOGD("%s, outputmode is (%s)\n", __func__, ini_value);
-	if (strcmp(ini_value, "null") == 0)
-		strcpy(p_misc->outputmode, "1080p60hz");
-	else
-		strcpy(p_misc->outputmode, ini_value);
+		ALOGD("%s, outputmode2 is (%s)\n", __func__, ini_value);
+	if (strcmp(ini_value, "null") == 0) {
+		ini_value = IniGetString("panel_misc", "outputmode", "null");
+		if (model_debug_flag & DEBUG_MISC)
+			ALOGD("%s, outputmode is (%s)\n", __func__, ini_value);
+		if (strcmp(ini_value, "null")) {
+			strncpy(p_misc->outputmode, ini_value,
+				sizeof(p_misc->outputmode) - 1);
+			p_misc->outputmode[sizeof(p_misc->outputmode) - 1]
+				= '\0';
+			snprintf(buf, 63, "setenv outputmode %s", p_misc->outputmode);
+			run_command(buf, 0);
+		}
+	} else {
+		strncpy(p_misc->outputmode, ini_value, 63);
+		snprintf(buf, 63, "setenv outputmode2 %s", p_misc->outputmode);
+		run_command(buf, 0);
+	}
+
+	ini_value = IniGetString("panel_misc", "connector_type", "null");
+	if (model_debug_flag & DEBUG_MISC)
+		ALOGD("%s, connector_type is (%s)\n", __func__, ini_value);
+	if (strcmp(ini_value, "null")) {
+		strncpy(p_misc->connector_type, ini_value,
+			sizeof(p_misc->connector_type) - 1);
+		p_misc->connector_type[sizeof(p_misc->connector_type) - 1] = '\0';
+		snprintf(buf, 63, "setenv connector_type %s", p_misc->connector_type);
+		run_command(buf, 0);
+	} else {
+		run_command("setenv connector_type null", 0);
+	}
 
 	ini_value = IniGetString("panel_misc", "panel_reverse", "null");
 	if (model_debug_flag & DEBUG_MISC)
@@ -1201,33 +1874,484 @@ static int handle_panel_misc(struct panel_misc_s *p_misc)
 	} else if (strcmp(ini_value, "true") == 0 || strcmp(ini_value, "1") == 0 ||
 		strcmp(ini_value, "have_rev") == 0) {
 		p_misc->panel_reverse = 1;
+	} else if (strcmp(ini_value, "x_rev") == 0 || strcmp(ini_value, "2") == 0) {
+		p_misc->panel_reverse = 2;
+	} else if (strcmp(ini_value, "y_rev") == 0 || strcmp(ini_value, "3") == 0) {
+		p_misc->panel_reverse = 3;
 	} else {
 		p_misc->panel_reverse = 0;
 	}
 
-	sprintf(buf, "setenv outputmode %s", p_misc->outputmode);
-	run_command(buf, 0);
-	if (p_misc->panel_reverse) {
+	switch (p_misc->panel_reverse) {
+	case 1:
 		run_command("setenv panel_reverse 1", 0);
 		run_command("setenv osd_reverse all,true", 0);
 		run_command("setenv video_reverse 1", 0);
-	} else {
+		break;
+	case 2:
+		run_command("setenv panel_reverse 2", 0);
+		run_command("setenv osd_reverse all,x_rev", 0);
+		run_command("setenv video_reverse 2", 0);
+		break;
+	case 3:
+		run_command("setenv panel_reverse 3", 0);
+		run_command("setenv osd_reverse all,y_rev", 0);
+		run_command("setenv video_reverse 3", 0);
+		break;
+	default:
 		run_command("setenv panel_reverse 0", 0);
 		run_command("setenv osd_reverse n", 0);
 		run_command("setenv video_reverse 0", 0);
+		break;
 	}
 
 	return 0;
 }
 
-static int parse_panel_ini(const char *file_name, struct lcd_attr_s *lcd_attr,
-			   struct lcd_ext_attr_s *lcd_ext_attr,
-			   struct bl_attr_s *bl_attr,
-			   struct panel_misc_s *misc_attr)
+#ifdef CONFIG_AML_LCD_TCON
+static int handle_tcon_spi_v0(unsigned char *buff)
 {
+	const char *ini_value = NULL;
+	char str[30];
+	unsigned int null_cnt = 0, block_cnt = 4;
+	unsigned int temp, i, j, n;
 
-	memset((void *)lcd_attr, 0, sizeof(struct lcd_attr_s));
-	memset((void *)bl_attr, 0, sizeof(struct bl_attr_s));
+	/* header */
+	/* version */
+	temp = 0;
+	buff[8] = temp & 0xff;
+	buff[9] = (temp >> 8) & 0xff;
+	buff[10] = (temp >> 16) & 0xff;
+	buff[11] = (temp >> 24) & 0xff;
+
+	/* block 0: demura_lut */
+	n = 16;
+	ini_value = IniGetString("tcon_spi_Attr", "demura_lut_offset", "null");
+	if (model_debug_flag & DEBUG_TCON)
+		ALOGD("%s, demura_lut_offset is (%s)\n", __func__, ini_value);
+	if (strcmp(ini_value, "null") == 0) {
+		null_cnt++;
+		goto handle_tcon_spi_v0_block_1;
+	}
+	temp = strtoul(ini_value, NULL, 0);
+	for (i = 0; i < 4; i++)
+		buff[n + i] = (temp >> (i * 8)) & 0xff;
+	n += 4;
+
+	ini_value = IniGetString("tcon_spi_Attr", "demura_lut_size", "null");
+	if (model_debug_flag & DEBUG_TCON)
+		ALOGD("%s, demura_lut_size is (%s)\n", __func__, ini_value);
+	if (strcmp(ini_value, "null") == 0) {
+		null_cnt++;
+		goto handle_tcon_spi_v0_block_1;
+	}
+	temp = strtoul(ini_value, NULL, 0);
+	for (i = 0; i < 4; i++)
+		buff[n + i] = (temp >> (i * 8)) & 0xff;
+	n += 4;
+
+	for (j = 0; j < 6; j++) {
+		sprintf(str, "block0_param_%d", j);
+		ini_value = IniGetString("tcon_spi_Attr", str, "0");
+		if (model_debug_flag & DEBUG_TCON)
+			ALOGD("%s, %s is (%s)\n", __func__, str, ini_value);
+		temp = strtoul(ini_value, NULL, 0);
+		for (i = 0; i < 4; i++)
+			buff[n + i] = (temp >> (i * 8)) & 0xff;
+		n += 4;
+	}
+
+handle_tcon_spi_v0_block_1:
+	/* block 1: p_gamma */
+	ini_value = IniGetString("tcon_spi_Attr", "p_gamma_offset", "null");
+	if (model_debug_flag & DEBUG_TCON)
+		ALOGD("%s, p_gamma_offset is (%s)\n", __func__, ini_value);
+	if (strcmp(ini_value, "null") == 0) {
+		null_cnt++;
+		goto handle_tcon_spi_v0_block_2;
+	}
+	temp = strtoul(ini_value, NULL, 0);
+	for (i = 0; i < 4; i++)
+		buff[n + i] = (temp >> (i * 8)) & 0xff;
+	n += 4;
+
+	ini_value = IniGetString("tcon_spi_Attr", "p_gamma_size", "null");
+	if (model_debug_flag & DEBUG_TCON)
+		ALOGD("%s, p_gamma_size is (%s)\n", __func__, ini_value);
+	if (strcmp(ini_value, "null") == 0) {
+		null_cnt++;
+		goto handle_tcon_spi_v0_block_2;
+	}
+	temp = strtoul(ini_value, NULL, 0);
+	for (i = 0; i < 4; i++)
+		buff[n + i] = (temp >> (i * 8)) & 0xff;
+	n += 4;
+
+	for (j = 0; j < 6; j++) {
+		sprintf(str, "block1_param_%d", j);
+		ini_value = IniGetString("tcon_spi_Attr", str, "0");
+		if (model_debug_flag & DEBUG_TCON)
+			ALOGD("%s, %s is (%s)\n", __func__, str, ini_value);
+		temp = strtoul(ini_value, NULL, 0);
+		for (i = 0; i < 4; i++)
+			buff[n + i] = (temp >> (i * 8)) & 0xff;
+		n += 4;
+	}
+
+handle_tcon_spi_v0_block_2:
+	/* block 2: acc_lut */
+	ini_value = IniGetString("tcon_spi_Attr", "acc_lut_offset", "null");
+	if (model_debug_flag & DEBUG_TCON)
+		ALOGD("%s, acc_lut_offset is (%s)\n", __func__, ini_value);
+	if (strcmp(ini_value, "null") == 0) {
+		null_cnt++;
+		goto handle_tcon_spi_v0_block_3;
+	}
+	temp = strtoul(ini_value, NULL, 0);
+	for (i = 0; i < 4; i++)
+		buff[n + i] = (temp >> (i * 8)) & 0xff;
+	n += 4;
+
+	ini_value = IniGetString("tcon_spi_Attr", "acc_lut_size", "null");
+	if (model_debug_flag & DEBUG_TCON)
+		ALOGD("%s, acc_lut_size is (%s)\n", __func__, ini_value);
+	if (strcmp(ini_value, "null") == 0) {
+		null_cnt++;
+		goto handle_tcon_spi_v0_block_3;
+	}
+	temp = strtoul(ini_value, NULL, 0);
+	for (i = 0; i < 4; i++)
+		buff[n + i] = (temp >> (i * 8)) & 0xff;
+	n += 4;
+
+	for (j = 0; j < 6; j++) {
+		sprintf(str, "block2_param_%d", j);
+		ini_value = IniGetString("tcon_spi_Attr", str, "0");
+		if (model_debug_flag & DEBUG_TCON)
+			ALOGD("%s, %s is (%s)\n", __func__, str, ini_value);
+		temp = strtoul(ini_value, NULL, 0);
+		for (i = 0; i < 4; i++)
+			buff[n + i] = (temp >> (i * 8)) & 0xff;
+		n += 4;
+	}
+
+handle_tcon_spi_v0_block_3:
+	/* block 3: auto_flicker */
+	ini_value = IniGetString("tcon_spi_Attr", "auto_flicker_offset", "null");
+	if (model_debug_flag & DEBUG_TCON)
+		ALOGD("%s, auto_flicker_offset is (%s)\n", __func__, ini_value);
+	if (strcmp(ini_value, "null") == 0) {
+		null_cnt++;
+		goto handle_tcon_spi_v0_next;
+	}
+	temp = strtoul(ini_value, NULL, 0);
+	for (i = 0; i < 4; i++)
+		buff[n + i] = (temp >> (i * 8)) & 0xff;
+	n += 4;
+
+	ini_value = IniGetString("tcon_spi_Attr", "auto_flicker_size", "null");
+	if (model_debug_flag & DEBUG_TCON)
+		ALOGD("%s, auto_flicker_size is (%s)\n", __func__, ini_value);
+	if (strcmp(ini_value, "null") == 0) {
+		null_cnt++;
+		goto handle_tcon_spi_v0_next;
+	}
+	temp = strtoul(ini_value, NULL, 0);
+	for (i = 0; i < 4; i++)
+		buff[n + i] = (temp >> (i * 8)) & 0xff;
+	n += 4;
+
+	for (j = 0; j < 6; j++) {
+		sprintf(str, "block3_param_%d", j);
+		ini_value = IniGetString("tcon_spi_Attr", str, "0");
+		if (model_debug_flag & DEBUG_TCON)
+			ALOGD("%s, %s is (%s)\n", __func__, str, ini_value);
+		temp = strtoul(ini_value, NULL, 0);
+		for (i = 0; i < 4; i++)
+			buff[n + i] = (temp >> (i * 8)) & 0xff;
+		n += 4;
+	}
+
+handle_tcon_spi_v0_next:
+	if (null_cnt >= 4) {
+		block_cnt = 0;
+		gLcdTconSpi_cnt = 0;
+	} else {
+		block_cnt = 4;
+		gLcdTconSpi_cnt = (16 + 32 * block_cnt);
+	}
+
+	/* block cnt */
+	buff[12] = block_cnt & 0xff;
+	buff[13] = (block_cnt >> 8) & 0xff;
+	buff[14] = (block_cnt >> 16) & 0xff;
+	buff[15] = (block_cnt >> 24) & 0xff;
+
+	/* data size */
+	buff[4] = gLcdTconSpi_cnt & 0xff;
+	buff[5] = (gLcdTconSpi_cnt >> 8) & 0xff;
+	buff[6] = (gLcdTconSpi_cnt >> 16) & 0xff;
+	buff[7] = (gLcdTconSpi_cnt >> 24) & 0xff;
+
+	/* crc */
+	temp = CalCRC32(0, (buff + 4), gLcdTconSpi_cnt - 4);
+	buff[0] = temp & 0xff;
+	buff[1] = (temp >> 8) & 0xff;
+	buff[2] = (temp >> 16) & 0xff;
+	buff[3] = (temp >> 24) & 0xff;
+
+	return 0;
+}
+
+static int handle_tcon_spi(unsigned char *buff)
+{
+	unsigned char *p;
+	const char *ini_value = NULL;
+	char str[30];
+	unsigned int data_size, block_cnt, param_cnt;
+	unsigned int temp, i, j, k, n;
+
+	/* header */
+	/* version */
+	ini_value = IniGetString("tcon_spi_Attr", "version", "0");
+	if (model_debug_flag & DEBUG_TCON)
+		ALOGD("%s, version is (%s)\n", __func__, ini_value);
+	temp = strtoul(ini_value, NULL, 0);
+	if (temp == 0) {
+		handle_tcon_spi_v0(buff);
+		return 0;
+	}
+
+	/* new data format */
+	/* version */
+	buff[8] = temp & 0xff;
+	buff[9] = (temp >> 8) & 0xff;
+
+	/* block cnt */
+	ini_value = IniGetString("tcon_spi_Attr", "block_cnt", "0");
+	if (model_debug_flag & DEBUG_TCON)
+		ALOGD("%s, block_cnt is (%s)\n", __func__, ini_value);
+	block_cnt = strtoul(ini_value, NULL, 0);
+	buff[14] = block_cnt & 0xff;
+	buff[15] = (block_cnt >> 8) & 0xff;
+
+	p = &buff[16];
+	n = 0;
+	for (i = 0; i < block_cnt; i++) {
+		snprintf(str, 30, "block%d_data_type", i);
+		ini_value = IniGetString("tcon_spi_Attr", str, "0");
+		if (model_debug_flag & DEBUG_TCON)
+			ALOGD("%s, %s is (%s)\n", __func__, str, ini_value);
+		temp = strtoul(ini_value, NULL, 0);
+		p[n] = temp & 0xff;
+		p[n + 1] = (temp >> 8) & 0xff;
+
+		snprintf(str, 30, "block%d_data_index", i);
+		ini_value = IniGetString("tcon_spi_Attr", str, "0xff");
+		if (model_debug_flag & DEBUG_TCON)
+			ALOGD("%s, %s is (%s)\n", __func__, str, ini_value);
+		temp = strtoul(ini_value, NULL, 0);
+		p[n + 2] = temp & 0xff;
+		p[n + 3] = (temp >> 8) & 0xff;
+
+		snprintf(str, 30, "block%d_data_flag", i);
+		ini_value = IniGetString("tcon_spi_Attr", str, "0xff");
+		if (model_debug_flag & DEBUG_TCON)
+			ALOGD("%s, %s is (%s)\n", __func__, str, ini_value);
+		temp = strtoul(ini_value, NULL, 0);
+		p[n + 4] = temp & 0xff;
+		p[n + 5] = (temp >> 8) & 0xff;
+		p[n + 6] = (temp >> 16) & 0xff;
+		p[n + 7] = (temp >> 24) & 0xff;
+
+		snprintf(str, 30, "block%d_spi_data_offset", i);
+		ini_value = IniGetString("tcon_spi_Attr", str, "0");
+		if (model_debug_flag & DEBUG_TCON)
+			ALOGD("%s, %s is (%s)\n", __func__, str, ini_value);
+		temp = strtoul(ini_value, NULL, 0);
+		p[n + 8] = temp & 0xff;
+		p[n + 9] = (temp >> 8) & 0xff;
+		p[n + 10] = (temp >> 16) & 0xff;
+		p[n + 11] = (temp >> 24) & 0xff;
+
+		snprintf(str, 30, "block%d_spi_data_size", i);
+		ini_value = IniGetString("tcon_spi_Attr", str, "0");
+		if (model_debug_flag & DEBUG_TCON)
+			ALOGD("%s, %s is (%s)\n", __func__, str, ini_value);
+		temp = strtoul(ini_value, NULL, 0);
+		p[n + 12] = temp & 0xff;
+		p[n + 13] = (temp >> 8) & 0xff;
+		p[n + 14] = (temp >> 16) & 0xff;
+		p[n + 15] = (temp >> 24) & 0xff;
+
+		snprintf(str, 30, "block%d_param_cnt", i);
+		ini_value = IniGetString("tcon_spi_Attr", str, "0");
+		if (model_debug_flag & DEBUG_TCON)
+			ALOGD("%s, %s is (%s)\n", __func__, str, ini_value);
+		param_cnt = strtoul(ini_value, NULL, 0);
+		p[n + 16] = param_cnt & 0xff;
+		p[n + 17] = (param_cnt >> 8) & 0xff;
+		p[n + 18] = (param_cnt >> 16) & 0xff;
+		p[n + 19] = (param_cnt >> 24) & 0xff;
+
+		/* conversion parameters */
+		k = n + 20;
+		for (j = 0; j < param_cnt; j++) {
+			snprintf(str, 30, "block%d_param_%d", i, j);
+			ini_value = IniGetString("tcon_spi_Attr", str, "0");
+			if (model_debug_flag & DEBUG_TCON)
+				ALOGD("%s, %s is (%s)\n", __func__, str, ini_value);
+			temp = strtoul(ini_value, NULL, 0);
+			p[k] = temp & 0xff;
+			p[k + 1] = (temp >> 8) & 0xff;
+			p[k + 2] = (temp >> 16) & 0xff;
+			p[k + 3] = (temp >> 24) & 0xff;
+			k += 4;
+		}
+		n += (20 + param_cnt * 4);
+	}
+
+	/* data size */
+	data_size = 16 + n;
+	buff[4] = data_size & 0xff;
+	buff[5] = (data_size >> 8) & 0xff;
+	buff[6] = (data_size >> 16) & 0xff;
+	buff[7] = (data_size >> 24) & 0xff;
+	gLcdTconSpi_cnt = data_size;
+
+	/* crc */
+	temp = CalCRC32(0, (buff + 4), gLcdTconSpi_cnt - 4);
+	buff[0] = temp & 0xff;
+	buff[1] = (temp >> 8) & 0xff;
+	buff[2] = (temp >> 16) & 0xff;
+	buff[3] = (temp >> 24) & 0xff;
+
+	return 0;
+}
+#endif
+
+static int handle_lcd_optical_attr(struct lcd_optical_attr_s *p_attr)
+{
+	const char *ini_value = NULL;
+
+	ini_value = IniGetString("lcd_optical_Attr", "hdr_support", "0");
+	if (model_debug_flag & DEBUG_LCD_OPTICAL)
+		ALOGD("%s, hdr_support is (%s)\n", __func__, ini_value);
+	p_attr->hdr_support = strtoul(ini_value, NULL, 0);
+
+	ini_value = IniGetString("lcd_optical_Attr", "features", "0");
+	if (model_debug_flag & DEBUG_LCD_OPTICAL)
+		ALOGD("%s, features is (%s)\n", __func__, ini_value);
+	p_attr->features = strtoul(ini_value, NULL, 0);
+
+	ini_value = IniGetString("lcd_optical_Attr", "primaries_r_x", "0");
+	if (model_debug_flag & DEBUG_LCD_OPTICAL)
+		ALOGD("%s, primaries_r_x is (%s)\n", __func__, ini_value);
+	p_attr->primaries_r_x = strtoul(ini_value, NULL, 0);
+
+	ini_value = IniGetString("lcd_optical_Attr", "primaries_r_y", "0");
+	if (model_debug_flag & DEBUG_LCD_OPTICAL)
+		ALOGD("%s, primaries_r_y is (%s)\n", __func__, ini_value);
+	p_attr->primaries_r_y = strtoul(ini_value, NULL, 0);
+
+	ini_value = IniGetString("lcd_optical_Attr", "primaries_g_x", "0");
+	if (model_debug_flag & DEBUG_LCD_OPTICAL)
+		ALOGD("%s, primaries_g_x is (%s)\n", __func__, ini_value);
+	p_attr->primaries_g_x = strtoul(ini_value, NULL, 0);
+
+	ini_value = IniGetString("lcd_optical_Attr", "primaries_g_y", "0");
+	if (model_debug_flag & DEBUG_LCD_OPTICAL)
+		ALOGD("%s, primaries_g_y is (%s)\n", __func__, ini_value);
+	p_attr->primaries_g_y = strtoul(ini_value, NULL, 0);
+
+	ini_value = IniGetString("lcd_optical_Attr", "primaries_b_x", "0");
+	if (model_debug_flag & DEBUG_LCD_OPTICAL)
+		ALOGD("%s, primaries_b_x is (%s)\n", __func__, ini_value);
+	p_attr->primaries_b_x = strtoul(ini_value, NULL, 0);
+
+	ini_value = IniGetString("lcd_optical_Attr", "primaries_b_y", "0");
+	if (model_debug_flag & DEBUG_LCD_OPTICAL)
+		ALOGD("%s, primaries_b_y is (%s)\n", __func__, ini_value);
+	p_attr->primaries_b_y = strtoul(ini_value, NULL, 0);
+
+	ini_value = IniGetString("lcd_optical_Attr", "white_point_x", "0");
+	if (model_debug_flag & DEBUG_LCD_OPTICAL)
+		ALOGD("%s, white_point_x is (%s)\n", __func__, ini_value);
+	p_attr->white_point_x = strtoul(ini_value, NULL, 0);
+
+	ini_value = IniGetString("lcd_optical_Attr", "white_point_y", "0");
+	if (model_debug_flag & DEBUG_LCD_OPTICAL)
+		ALOGD("%s, white_point_y is (%s)\n", __func__, ini_value);
+	p_attr->white_point_y = strtoul(ini_value, NULL, 0);
+
+	ini_value = IniGetString("lcd_optical_Attr", "luma_max", "0");
+	if (model_debug_flag & DEBUG_LCD_OPTICAL)
+		ALOGD("%s, luma_max is (%s)\n", __func__, ini_value);
+	p_attr->luma_max = strtoul(ini_value, NULL, 0);
+
+	ini_value = IniGetString("lcd_optical_Attr", "luma_min", "0");
+	if (model_debug_flag & DEBUG_LCD_OPTICAL)
+		ALOGD("%s, luma_min is (%s)\n", __func__, ini_value);
+	p_attr->luma_min = strtoul(ini_value, NULL, 0);
+
+	ini_value = IniGetString("lcd_optical_Attr", "luma_avg", "0");
+	if (model_debug_flag & DEBUG_LCD_OPTICAL)
+		ALOGD("%s, luma_avg is (%s)\n", __func__, ini_value);
+	p_attr->luma_avg = strtoul(ini_value, NULL, 0);
+
+	return 0;
+}
+
+static int handle_lcd_optical_header(struct lcd_optical_attr_s *p_attr)
+{
+	const char *ini_value = NULL;
+	unsigned char *tmp_buf = NULL;
+
+	glcd_optical_dcnt = sizeof(struct lcd_optical_attr_s);
+
+	tmp_buf = (unsigned char *)malloc(glcd_optical_dcnt);
+	if (!tmp_buf) {
+		ALOGE("%s, malloc buffer memory error!!!\n", __func__);
+		return -1;
+	}
+	memset((void *)tmp_buf, 0, glcd_optical_dcnt);
+
+	p_attr->head.data_len = glcd_optical_dcnt;
+
+	ini_value = IniGetString("lcd_optical_Attr", "version", "null");
+	if (model_debug_flag & DEBUG_LCD_OPTICAL)
+		ALOGD("%s, version is (%s)\n", __func__, ini_value);
+	if (strcmp(ini_value, "null") == 0)
+		p_attr->head.version = 0;
+	else
+		p_attr->head.version = strtoul(ini_value, NULL, 0);
+
+	p_attr->head.block_next_flag = 0;
+	p_attr->head.block_cur_size = glcd_optical_dcnt;
+
+	memcpy(tmp_buf, p_attr, glcd_optical_dcnt);
+	p_attr->head.crc32 = CalCRC32(0, (tmp_buf + 4), glcd_optical_dcnt - 4);
+
+	if (model_debug_flag & DEBUG_LCD_OPTICAL)
+		ALOGD("%s, glcd_optical_dcnt = %d\n", __func__, glcd_optical_dcnt);
+
+	free(tmp_buf);
+	tmp_buf = NULL;
+
+	return 0;
+}
+
+static int parse_panel_ini(const char *file_name, unsigned char *lcd_buf,
+			   struct lcd_ext_attr_s *ext_attr,
+			   struct bl_attr_s *bl_attr,
+			   struct panel_misc_s *misc_attr,
+			   unsigned char *tcon_spi_buf,
+			   struct lcd_optical_attr_s *optical_attr)
+{
+	struct lcd_attr_s *lcd_attr;
+	struct lcd_v2_attr_s *lcd_v2_attr;
+	unsigned short lcd_size = 0;
+	struct lcd_header_s *header;
 
 	IniParserInit();
 
@@ -1239,12 +2363,24 @@ static int parse_panel_ini(const char *file_name, struct lcd_attr_s *lcd_attr,
 
 	// handle integrity flag
 	if (handle_integrity_flag() < 0) {
+		ALOGE("%s, handle_integrity_flag error!\n", __func__);
 		IniParserUninit();
 		return -1;
 	}
 
-	/*handle lcd tcon path */
-	handle_tcon_path();
+	lcd_attr = (struct lcd_attr_s *)malloc(sizeof(struct lcd_attr_s));
+	if (!lcd_attr) {
+		IniParserUninit();
+		return -1;
+	}
+	memset(lcd_attr, 0, sizeof(struct lcd_attr_s));
+	lcd_v2_attr = (struct lcd_v2_attr_s *)malloc(sizeof(struct lcd_v2_attr_s));
+	if (!lcd_v2_attr) {
+		free(lcd_attr);
+		IniParserUninit();
+		return -1;
+	}
+	memset(lcd_v2_attr, 0, sizeof(struct lcd_v2_attr_s));
 
 	/* handle lcd attr */
 	handle_lcd_basic(lcd_attr);
@@ -1254,11 +2390,46 @@ static int parse_panel_ini(const char *file_name, struct lcd_attr_s *lcd_attr,
 	handle_lcd_pwr(lcd_attr);
 	handle_lcd_header(lcd_attr);
 
+	lcd_size = lcd_attr->head.block_cur_size;
+	memcpy((void *)lcd_buf, (void *)lcd_attr, lcd_attr->head.block_cur_size);
+	/* handle lcd_v2 attr*/
+	if (lcd_attr->head.version == 2) {
+		handle_lcd_phy(lcd_v2_attr);
+		handle_lcd_cus_ctrl(lcd_v2_attr);
+		handle_lcd_v2_header(lcd_v2_attr);
+		lcd_size += lcd_v2_attr->head.block_cur_size;
+		memcpy((void *)(lcd_buf + lcd_attr->head.block_cur_size),
+			(void *)lcd_v2_attr, lcd_v2_attr->head.block_cur_size);
+	}
+
+	header = (struct lcd_header_s *)lcd_buf;
+	gLcdDataCnt = lcd_size;
+	header->data_len = lcd_size;
+	header->crc32 = CalCRC32(0, (lcd_buf + 4), lcd_size - 4);
+	if (model_debug_flag & DEBUG_LCD) {
+		ALOGD("%s: data_len=%d, glcd_dcnt=%d, block1_size=%d, block2_size=%d\n",
+			__func__, header->data_len, gLcdDataCnt,
+			lcd_attr->head.block_cur_size,
+			lcd_v2_attr->head.block_cur_size);
+	}
+
+	if (g_lcd_if == LCD_MLVDS ||
+	    g_lcd_if == LCD_P2P)
+		g_lcd_tcon_valid = 1;
+	else
+		g_lcd_tcon_valid = 0;
+
+#ifdef CONFIG_AML_LCD_TCON
+	/*should ready tcon path here, for lcd_ext usage */
+	if (g_lcd_tcon_valid)
+		handle_tcon_path();
+#endif
+
 	// handle lcd extern attr
-	handle_lcd_ext_basic(lcd_ext_attr);
-	handle_lcd_ext_type(lcd_ext_attr);
-	handle_lcd_ext_cmd_data(lcd_ext_attr);
-	handle_lcd_ext_header(lcd_ext_attr);
+	handle_lcd_ext_basic(ext_attr);
+	handle_lcd_ext_type(ext_attr);
+	handle_lcd_ext_cmd_data(ext_attr);
+	handle_lcd_ext_header(ext_attr);
 
 	// handle bl attr
 	handle_bl_basic(bl_attr);
@@ -1271,14 +2442,31 @@ static int parse_panel_ini(const char *file_name, struct lcd_attr_s *lcd_attr,
 
 	handle_panel_misc(misc_attr);
 
+#ifdef CONFIG_AML_LCD_TCON
+	if (g_lcd_tcon_valid)
+		handle_tcon_spi(tcon_spi_buf);
+	else
+		gLcdTconSpi_cnt = 0;
+#endif
+
+	// handle lcd optical attr
+	handle_lcd_optical_attr(optical_attr);
+	handle_lcd_optical_header(optical_attr);
+
 	IniParserUninit();
+
+	memset(lcd_v2_attr, 0, sizeof(struct lcd_v2_attr_s));
+	free(lcd_v2_attr);
+	memset(lcd_attr, 0, sizeof(struct lcd_attr_s));
+	free(lcd_attr);
 
 	return 0;
 }
 
+#ifdef CONFIG_AML_LCD_TCON
 static int read_bin_file(const char *file_name, unsigned long int max_buf_len)
 {
-	unsigned long int size;
+	int size;
 
 	BinFileInit();
 
@@ -1298,68 +2486,117 @@ static int read_bin_file(const char *file_name, unsigned long int max_buf_len)
 	return size;
 }
 
+static int read_bin_file_with_header(const char *file_name, unsigned long int max_buf_len)
+{
+	unsigned char buf[16];
+	int bin_size, data_size = 0;
+
+	BinFileInit();
+
+	bin_size = ReadBinFile(file_name);
+	if (bin_size < 64) {
+		ALOGE("%s, load bin file error!\n", __func__);
+		BinFileUninit();
+		return 0;
+	}
+
+	GetBinData(buf, 16);
+	data_size = (buf[8] | (buf[9] << 8) |
+		     (buf[10] << 16) | (buf[11] << 24));
+	if ((data_size > bin_size) || (data_size < 64)) {
+		ALOGE("%s, bin file size less than expectation!\n", __func__);
+		BinFileUninit();
+		return 0;
+	}
+	if (data_size > max_buf_len) {
+		ALOGE("%s, bin file size out of support!\n", __func__);
+		BinFileUninit();
+		return 0;
+	}
+
+	return data_size;
+}
+
 static int handle_tcon_bin(void)
 {
 	int tmp_len = 0;
-	unsigned long int bin_size = 0;
+	unsigned int size = 0;
 	unsigned char *tmp_buf = NULL;
 	unsigned char *tcon_buf = NULL;
-	char *file_name, *tmp;
-	unsigned int bypass;
+	char *file_name;
+	unsigned int bypass, header, data_crc32, temp_crc32;
+	int tmp;
 
-	tmp = getenv("model_tcon_bypass");
-	if (tmp) {
-		bypass = (unsigned int)simple_strtoul(tmp, NULL, 10);
+	tmp = getenv_ulong("model_tcon_bypass", 10, 0xffff);
+	if (tmp != 0xffff) {
+		bypass = tmp;
 		if (bypass) {
 			ALOGI("model_tcon_bypass\n");
 			return 0;
 		}
 	}
 
+	header = getenv_ulong("model_tcon_bin_header", 10, 0);
+
 	file_name = getenv("model_tcon");
-	if (file_name == NULL) {
-		if (model_debug_flag & DEBUG_NORMAL)
+	if (!file_name) {
+		if (model_debug_flag & DEBUG_TCON)
 			ALOGD("%s, no model_tcon path\n", __func__);
 		return 0;
 	}
 
 	tmp_buf = (unsigned char *)malloc(CC_MAX_TCON_BIN_SIZE);
-	if (tmp_buf == NULL) {
-		ALOGE("%s, malloc buffer memory error!!!\n", __func__);
-		return -1;
-	}
-
-	tcon_buf = (unsigned char *)malloc(CC_MAX_TCON_BIN_SIZE);
-	if (tcon_buf == NULL) {
-		free(tmp_buf);
-		tmp_buf = NULL;
+	if (!tmp_buf) {
 		ALOGE("%s, malloc buffer memory error!!!\n", __func__);
 		return -1;
 	}
 
 	// start handle tcon bin name
-	if (model_debug_flag & DEBUG_NORMAL)
+	if (model_debug_flag & DEBUG_TCON)
 		ALOGD("%s: model_tcon: %s\n", __func__, file_name);
-	if (!iniIsFileExist(file_name)) {
-		ALOGE("%s, file name \"%s\" not exist.\n", __func__, file_name);
+
+	if (header)
+		size = read_bin_file_with_header(file_name, CC_MAX_TCON_BIN_SIZE);
+	else
+		size = read_bin_file(file_name, CC_MAX_TCON_BIN_SIZE);
+	if (size == 0) {
 		free(tmp_buf);
 		tmp_buf = NULL;
-		free(tcon_buf);
-		tcon_buf = NULL;
 		return -1;
 	}
 
-	bin_size = read_bin_file(file_name, CC_MAX_TCON_BIN_SIZE);
-	if (!bin_size) {
-		free(tmp_buf);
-		tmp_buf = NULL;
-		free(tcon_buf);
-		tcon_buf = NULL;
-		return -1;
+	GetBinData(tmp_buf, size);
+	if (header) {
+		data_crc32 = tmp_buf[0] | (tmp_buf[1] << 8) |
+			(tmp_buf[2] << 16) | (tmp_buf[3] << 24);
+		temp_crc32 = CalCRC32(0, &tmp_buf[4], (size - 4));
+		if (data_crc32 != temp_crc32) {
+			free(tmp_buf);
+			tmp_buf = NULL;
+			if (model_debug_flag & DEBUG_TCON) {
+				ALOGE("%s, tcon bin crc error! raw:0x%08x, temp:0x%08x\n",
+					__func__, data_crc32, temp_crc32);
+			} else {
+				ALOGE("%s, tcon bin crc error!!!\n", __func__);
+			}
+			return -1;
+		}
+		if (model_debug_flag & DEBUG_TCON)
+			ALOGD("%s: load tcon bin with header, size:0x%x\n", __func__, size);
+	} else {
+		if (model_debug_flag & DEBUG_TCON)
+			ALOGD("%s: load tcon bin, size:0x%x\n", __func__, size);
 	}
 
-	gLcdTconDataCnt = bin_size;
-	GetBinData(tcon_buf, bin_size);
+	gLcdTconDataCnt = size;
+	tcon_buf = (unsigned char *)malloc(size);
+	if (!tcon_buf) {
+		free(tmp_buf);
+		tmp_buf = NULL;
+		ALOGE("%s, malloc buffer memory error!!!\n", __func__);
+		return -1;
+	}
+	memcpy(tcon_buf, tmp_buf, size);
 
 	BinFileUninit();
 
@@ -1367,8 +2604,10 @@ static int handle_tcon_bin(void)
 	memset((void *)tmp_buf, 0, CC_MAX_TCON_BIN_SIZE);
 	tmp_len = ReadTconBinParam(tmp_buf);
 	//ALOGD("%s, start check lcd_tcon param data (0x%x).\n", __func__, tmp_len);
-	if (check_param_valid(1, gLcdTconDataCnt, tcon_buf, tmp_len, tmp_buf) == CC_PARAM_CHECK_ERROR_NEED_UPDATE_PARAM) {
-		ALOGD("%s, check tcon bin data error (0x%x), save tcon bin data.\n", __func__, tmp_len);
+	if (check_param_valid(1, gLcdTconDataCnt, tcon_buf, tmp_len, tmp_buf) ==
+		CC_PARAM_CHECK_ERROR_NEED_UPDATE_PARAM) {
+		ALOGD("%s, check tcon bin data diff (0x%x), save tcon bin data.\n",
+			__func__, tmp_len);
 		SaveTconBinParam(gLcdTconDataCnt, tcon_buf);
 	}
 	// end handle lcd_tcon param
@@ -1381,10 +2620,12 @@ static int handle_tcon_bin(void)
 	return 0;
 }
 
-static int handle_tcon_ext_pmu_data(int index, unsigned char *buf)
+static int handle_tcon_ext_pmu_data(int index, int flag, unsigned char *buf,
+				    unsigned int offset, unsigned int data_len, int mul_index)
 {
 	char *file_name, str[2][30];
 	unsigned int data_size = 0, i, file_find = 0;
+	unsigned char *bin_buf = NULL;
 
 	if (!buf) {
 		ALOGE("%s, buf is null\n", __func__);
@@ -1393,14 +2634,18 @@ static int handle_tcon_ext_pmu_data(int index, unsigned char *buf)
 	buf[0] = 0; /* init invalid data */
 	i = 0;
 
-	if (index == 0) {
-		sprintf(str[0], "model_tcon_ext_b0_spi");
-		sprintf(str[1], "model_tcon_ext_b0");
-	} else {
-		sprintf(str[0], "model_tcon_ext_b1_spi");
-		sprintf(str[1], "model_tcon_ext_b1");
+	if (index >= 4) {
+		ALOGE("%s, invalid index %d\n", __func__, index);
+		return -1;
 	}
 
+	if (flag == 4 || flag == 5 || flag == 6) {
+		sprintf(str[0], "model_tcon_ext_b%d_%d_spi", index, mul_index);
+		sprintf(str[1], "model_tcon_ext_b%d_%d", index, mul_index);
+	} else {
+		sprintf(str[0], "model_tcon_ext_b%d_spi", index);
+		sprintf(str[1], "model_tcon_ext_b%d", index);
+	}
 	while (i < 2) {
 		file_name = getenv(str[i]);
 		if (file_name == NULL) {
@@ -1428,14 +2673,51 @@ static int handle_tcon_ext_pmu_data(int index, unsigned char *buf)
 		ALOGE("%s, %s data_size %d error!\n", __func__, str[i], data_size);
 		return -1;
 	}
+	if (data_size > LCD_EXTERN_INIT_ON_MAX) {
+		ALOGE("%s, %s data_size %d out of support(max %d)!\n",
+			__func__, str[i], data_size, LCD_EXTERN_INIT_ON_MAX);
+		return -1;
+	}
 
-	buf[0] = (data_size + 1); /* data size include reg start */
-	buf[1] = 0x00;            /* reg start */
-	GetBinData(&buf[2], data_size);
+	switch (flag) {
+	case 0: /* 0xd */
+	case 6: /* 0xe - 0xd */
+		buf[0] = data_size;
+		GetBinData(&buf[1], data_size);
+		break;
+	case 1: /* 0xb: data with reg addr auto fill */
+	case 5: /* 0xe - 0xb: data with reg addr auto fill */
+		buf[0] = (data_size + 1); /* data size include reg start */
+		buf[1] = 0x00;            /* reg start */
+		GetBinData(&buf[2], data_size);
+		break;
+	case 2: /* 0xa */
+	case 4: /*0xe - 0xa*/
+		if (data_size < (offset + data_len - 1)) {
+			ALOGE("%s, %s suspend size %d out of data_size(%d)!\n",
+			      __func__, str[i], (offset + data_len - 1),
+			      data_size);
+			return -1;
+		}
+
+		bin_buf = (unsigned char *)malloc(data_size);
+		if (bin_buf == NULL) {
+			ALOGE("%s, malloc buffer memory error!!!\n", __func__);
+			return -1;
+		}
+		buf[0] = data_len;
+		buf[1] = offset;
+		GetBinData(bin_buf, data_size);
+		memcpy(&buf[2], &bin_buf[offset], data_len - 1);
+		free(bin_buf);
+		break;
+	default:
+		break;
+	}
 
 	if (model_debug_flag & DEBUG_LCD_EXTERN) {
 		ALOGD("%s: %s:\n", __func__, str[i]);
-		for (i = 0; i < (data_size + 2); i++)
+		for (i = 0; i < (buf[0] + 1); i++)
 			printf(" 0x%02x", buf[i]);
 		printf("\n");
 	}
@@ -1467,10 +2749,6 @@ int handle_tcon_vac(unsigned char *vac_data, unsigned int vac_mem_size)
 
 	if (model_debug_flag & DEBUG_NORMAL)
 		ALOGD("%s: model_tcon_vac: %s\n", __func__, file_name);
-	if (!iniIsFileExist(file_name)) {
-		ALOGE("%s, file name \"%s\" not exist.\n", __func__, file_name);
-		return -1;
-	}
 
 	if ((vac_data == NULL) || (!vac_mem_size)) {
 		ALOGE("%s, buffer memory or data size error!!!\n", __func__);
@@ -1706,10 +2984,11 @@ int handle_tcon_vac(unsigned char *vac_data, unsigned int vac_mem_size)
 	vac_data[1] = (data_cnt >> 8) & 0xff;
 	vac_data[2] = (data_cnt >> 16) & 0xff;
 	vac_data[3] = (data_cnt >> 24) & 0xff;
-	vac_data[4] = 0;
-	vac_data[5] = 0;
-	vac_data[6] = 0;
-	vac_data[7] = 0;
+
+	vac_data[4] = model_data_checksum(&vac_data[8], data_cnt);
+	vac_data[5] = model_data_lrc(&vac_data[8], data_cnt);
+	vac_data[6] = 0x55;
+	vac_data[7] = 0xaa;
 
 	if (model_debug_flag & DEBUG_NORMAL)
 		ALOGD("%s finish\n", __func__);
@@ -1739,10 +3018,6 @@ int handle_tcon_demura_set(unsigned char *demura_set_data,
 
 	if (model_debug_flag & DEBUG_NORMAL)
 		ALOGD("%s: model_tcon_demura_set: %s\n", __func__, file_name);
-	if (!iniIsFileExist(file_name)) {
-		ALOGE("%s, file name \"%s\" not exist.\n", __func__, file_name);
-		return -1;
-	}
 
 	bin_size = read_bin_file(file_name, CC_MAX_TCON_DEMURA_SET_SIZE);
 	if (!bin_size || (bin_size > demura_set_size)) {
@@ -1752,15 +3027,17 @@ int handle_tcon_demura_set(unsigned char *demura_set_data,
 	}
 
 	n = 8;
+	GetBinData(&demura_set_data[n], bin_size);
+
 	demura_set_data[0] = bin_size & 0xff;
 	demura_set_data[1] = (bin_size >> 8) & 0xff;
 	demura_set_data[2] = (bin_size >> 16) & 0xff;
 	demura_set_data[3] = (bin_size >> 24) & 0xff;
-	demura_set_data[4] = 0;
-	demura_set_data[5] = 0;
-	demura_set_data[6] = 0;
-	demura_set_data[7] = 0;
-	GetBinData(&demura_set_data[n], bin_size);
+
+	demura_set_data[4] = model_data_checksum(&demura_set_data[8], bin_size);
+	demura_set_data[5] = model_data_lrc(&demura_set_data[8], bin_size);
+	demura_set_data[6] = 0x55;
+	demura_set_data[7] = 0xaa;
 
 	if (model_debug_flag & DEBUG_NORMAL)
 		ALOGD("%s finish\n", __func__);
@@ -1791,10 +3068,6 @@ int handle_tcon_demura_lut(unsigned char *demura_lut_data,
 
 	if (model_debug_flag & DEBUG_NORMAL)
 		ALOGD("%s: model_tcon_demura_lut: %s\n", __func__, file_name);
-	if (!iniIsFileExist(file_name)) {
-		ALOGE("%s, file name \"%s\" not exist.\n", __func__, file_name);
-		return -1;
-	}
 
 	bin_size = read_bin_file(file_name, CC_MAX_TCON_DEMURA_LUT_SIZE);
 	if (!bin_size || (bin_size > demura_lut_size)) {
@@ -1804,15 +3077,17 @@ int handle_tcon_demura_lut(unsigned char *demura_lut_data,
 	}
 
 	n = 8;
+	GetBinData(&demura_lut_data[n], bin_size);
+
 	demura_lut_data[0] = bin_size & 0xff;
 	demura_lut_data[1] = (bin_size >> 8) & 0xff;
 	demura_lut_data[2] = (bin_size >> 16) & 0xff;
 	demura_lut_data[3] = (bin_size >> 24) & 0xff;
-	demura_lut_data[4] = 0;
-	demura_lut_data[5] = 0;
-	demura_lut_data[6] = 0;
-	demura_lut_data[7] = 0;
-	GetBinData(&demura_lut_data[n], bin_size);
+
+	demura_lut_data[4] = model_data_checksum(&demura_lut_data[8], bin_size);
+	demura_lut_data[5] = model_data_lrc(&demura_lut_data[8], bin_size);
+	demura_lut_data[6] = 0x55;
+	demura_lut_data[7] = 0xaa;
 
 	if (model_debug_flag)
 		ALOGD("%s finish, bin_size = 0x%lx\n", __func__, bin_size);
@@ -1840,14 +3115,8 @@ int handle_tcon_acc_lut(unsigned char *acc_lut_data, unsigned int acc_lut_size)
 		return -1;
 	}
 
-	if (!iniIsFileExist(file_name)) {
-		ALOGE("%s, model_tcon_demura_lut file name \"%s\" not exist.\n",
-			__func__, file_name);
-		return -1;
-	}
 	if (model_debug_flag & DEBUG_NORMAL)
-		ALOGD("%s: model_tcon_demura_lut: %s\n", __func__, file_name);
-
+		ALOGD("%s: model_tcon_acc_lut: %s\n", __func__, file_name);
 	bin_size = read_bin_file(file_name, CC_MAX_TCON_ACC_LUT_SIZE);
 	if (!bin_size || (bin_size > acc_lut_size)) {
 		ALOGE("%s, bin_size 0x%lx error!(memory_size 0x%x)\n",
@@ -1856,15 +3125,17 @@ int handle_tcon_acc_lut(unsigned char *acc_lut_data, unsigned int acc_lut_size)
 	}
 
 	n = 8;
+	GetBinData(&acc_lut_data[n], bin_size);
+
 	acc_lut_data[0] = bin_size & 0xff;
 	acc_lut_data[1] = (bin_size >> 8) & 0xff;
 	acc_lut_data[2] = (bin_size >> 16) & 0xff;
 	acc_lut_data[3] = (bin_size >> 24) & 0xff;
-	acc_lut_data[4] = 0;
-	acc_lut_data[5] = 0;
-	acc_lut_data[6] = 0;
-	acc_lut_data[7] = 0;
-	GetBinData(&acc_lut_data[n], bin_size);
+
+	acc_lut_data[4] = model_data_checksum(&acc_lut_data[8], bin_size);
+	acc_lut_data[5] = model_data_lrc(&acc_lut_data[8], bin_size);
+	acc_lut_data[6] = 0x55;
+	acc_lut_data[7] = 0xaa;
 
 	if (model_debug_flag)
 		ALOGD("%s finish, bin_size = 0x%lx\n", __func__, bin_size);
@@ -1874,21 +3145,111 @@ int handle_tcon_acc_lut(unsigned char *acc_lut_data, unsigned int acc_lut_size)
 	return 0;
 }
 
+int handle_tcon_data_load(unsigned char **buf, unsigned int index)
+{
+	unsigned char *data_buf;
+	unsigned long int bin_size, new_size;
+	unsigned int data_size;
+	unsigned int data_crc32, temp_crc32;
+	char *file_name;
+
+	if (!buf) {
+		ALOGE("%s, buf is null\n", __func__);
+		return -1;
+	}
+
+	file_name = handle_tcon_path_file_name_get(index);
+	if (!file_name)
+		return -1;
+	if (model_debug_flag & DEBUG_TCON)
+		ALOGD("%s: tcon_data[%d] file name: %s\n", __func__, index, file_name);
+
+	bin_size = read_bin_file(file_name, CC_MAX_DATA_SIZE);
+	if (bin_size == 0) {
+		ALOGE("%s, bin_size 0x%lx error!\n", __func__, bin_size);
+		return -1;
+	}
+
+	data_buf = buf[index];
+	if (data_buf) { /* already exist for reload */
+		data_size = data_buf[8] |
+			(data_buf[9] << 8) |
+			(data_buf[10] << 16) |
+			(data_buf[11] << 24);
+		if (data_size >= bin_size) {
+			memset(data_buf, 0, data_size);
+			goto handle_tcon_data_load_next;
+		}
+		free(data_buf);
+		buf[index] = NULL;
+	}
+	/* note: all the tcon data buf size must align to 32byte */
+	new_size = handle_tcon_char_data_size_align(bin_size);
+	data_buf = (unsigned char *)malloc(new_size);
+	if (!data_buf) {
+		ALOGE("%s: Not enough memory\n", __func__);
+		return -1;
+	}
+	memset(data_buf, 0, new_size);
+	buf[index] = data_buf;
+
+handle_tcon_data_load_next:
+	GetBinData(data_buf, bin_size);
+	data_size = data_buf[8] |
+		(data_buf[9] << 8) |
+		(data_buf[10] << 16) |
+		(data_buf[11] << 24);
+	if (data_size > bin_size || data_size == 0) {
+		ALOGE("%s: data_size 0x%x invalid, bin_size 0x%lx\n",
+			__func__, data_size, bin_size);
+		free(data_buf);
+		buf[index] = NULL;
+		return -1;
+	}
+
+	/* data check */
+	data_crc32 = data_buf[0] |
+		(data_buf[1] << 8) |
+		(data_buf[2] << 16) |
+		(data_buf[3] << 24);
+	temp_crc32 = CalCRC32(0, &data_buf[4], (data_size - 4));
+
+	if (model_debug_flag & DEBUG_TCON) {
+		ALOGD("%s: tcon_data[%d] crc32=0x%08x(0x%02x)\n",
+			 __func__, index, temp_crc32, data_crc32);
+	}
+	if (data_crc32 != temp_crc32) {
+		ALOGE("%s: tcon_data[%d] crc32 check error\n", __func__, index);
+		free(data_buf);
+		buf[index] = NULL;
+		return -1;
+	}
+
+	if (model_debug_flag & DEBUG_TCON)
+		ALOGD("%s %d finish, bin_size = 0x%lx\n", __func__, index, bin_size);
+
+	BinFileUninit();
+
+	return 0;
+}
+#endif
+
 int handle_panel_ini(void)
 {
 	int tmp_len = 0;
 	unsigned char *tmp_buf = NULL;
-	unsigned char *parse_buf = NULL;
-	struct lcd_attr_s lcd_attr;
-	struct lcd_ext_attr_s lcd_ext_attr;
-	struct bl_attr_s bl_attr;
+	unsigned char *lcd_buf = NULL;
+	struct bl_attr_s *bl_attr = NULL;
 	struct panel_misc_s misc_attr;
-	char *file_name, *str;
+	unsigned char *tcon_spi = NULL;
+	struct lcd_optical_attr_s *optical_attr = NULL;
+	char *file_name;
+	int print_flag;
 
-	str = getenv("model_debug_print");
-	if (str) {
-		model_debug_flag = simple_strtoul(str, NULL, 16);
-		ALOGD("model_debug_flag: 0x%x\n", model_debug_flag);
+	print_flag = getenv_ulong("model_debug_print", 10, 0xffff);
+	if (print_flag != 0xffff) {
+		model_debug_flag = print_flag;
+		ALOGD("model_debug_flag: %d\n", model_debug_flag);
 	}
 
 	file_name = getenv("model_panel");
@@ -1897,26 +3258,54 @@ int handle_panel_ini(void)
 		return -1;
 	}
 
-	tmp_buf = (unsigned char *) malloc(CC_MAX_DATA_SIZE);
-	if (tmp_buf == NULL) {
+	tmp_buf = (unsigned char *)malloc(CC_MAX_DATA_SIZE);
+	if (!tmp_buf) {
 		ALOGE("%s, malloc buffer memory error!!!\n", __func__);
 		return -1;
 	}
+	memset((void *)tmp_buf, 0, CC_MAX_DATA_SIZE);
 
-	parse_buf = (unsigned char *) malloc(CC_MAX_DATA_SIZE);
-	if (parse_buf == NULL) {
-		free(tmp_buf);
-		tmp_buf = NULL;
-		ALOGE("%s, malloc buffer memory error!!!\n", __func__);
-		return -1;
+	lcd_buf = (unsigned char *)malloc(CC_MAX_DATA_SIZE);
+	if (!lcd_buf) {
+		ALOGE("%s, malloc lcd buffer memory error!!!\n", __func__);
+		goto handle_panel_ini_err0;
 	}
+	memset((void *)lcd_buf, 0, CC_MAX_DATA_SIZE);
 
-	memset((void *)&lcd_attr, 0, sizeof(struct lcd_attr_s));
-	memset((void *)&lcd_ext_attr, 0, sizeof(struct lcd_ext_attr_s));
-	memset((void *)&bl_attr, 0, sizeof(struct bl_attr_s));
-	memset((void *)&misc_attr, 0, sizeof(struct panel_misc_s));
+	if (!lcd_ext_attr) {
+		lcd_ext_attr = (struct lcd_ext_attr_s *) malloc(sizeof(struct lcd_ext_attr_s));
+		if (!lcd_ext_attr) {
+			ALOGE("%s, malloc buffer memory error!!!\n", __func__);
+			goto handle_panel_ini_err1;
+		}
+	}
+	memset((void *)lcd_ext_attr, 0, sizeof(struct lcd_ext_attr_s));
+
+	bl_attr = (struct bl_attr_s *)malloc(sizeof(struct bl_attr_s));
+	if (!bl_attr) {
+		ALOGE("%s, malloc buffer memory error!!!\n", __func__);
+		goto handle_panel_ini_err1;
+	}
+	memset((void *)bl_attr, 0, sizeof(struct bl_attr_s));
+
+#ifdef CONFIG_AML_LCD_TCON
+	tcon_spi = (unsigned char *) malloc(CC_MAX_TCON_SPI_SIZE);
+	if (!tcon_spi) {
+		ALOGE("%s, malloc buffer memory error!!!\n", __func__);
+		goto handle_panel_ini_err2;
+	}
+	memset(tcon_spi, 0, CC_MAX_TCON_SPI_SIZE);
+#endif
+
+	optical_attr = (struct lcd_optical_attr_s *)malloc(sizeof(struct lcd_optical_attr_s));
+	if (!optical_attr) {
+		ALOGE("%s, malloc buffer memory error!!!\n", __func__);
+		goto handle_panel_ini_err3;
+	}
+	memset((void *)optical_attr, 0, sizeof(struct lcd_optical_attr_s));
 
 	//init misc attr as default
+	memset((void *)&misc_attr, 0, sizeof(struct panel_misc_s));
 	strcpy(misc_attr.version, "V001");
 	strcpy(misc_attr.outputmode, "1080p60hz");
 	misc_attr.panel_reverse = 0;
@@ -1924,30 +3313,22 @@ int handle_panel_ini(void)
 	// start handle panel ini name
 	if (model_debug_flag & DEBUG_NORMAL)
 		ALOGD("%s: model_panel: %s\n", __func__, file_name);
-	if (!iniIsFileExist(file_name)) {
-		ALOGE("%s, file name \"%s\" not exist.\n", __func__, file_name);
-		free(tmp_buf);
-		tmp_buf = NULL;
-		free(parse_buf);
-		parse_buf = NULL;
-		return -1;
-	}
-
-	if (parse_panel_ini(file_name, &lcd_attr, &lcd_ext_attr, &bl_attr, &misc_attr) < 0) {
-		free(tmp_buf);
-		tmp_buf = NULL;
-		free(parse_buf);
-		parse_buf = NULL;
-		return -1;
+	if (parse_panel_ini(file_name, lcd_buf, lcd_ext_attr, bl_attr, &misc_attr,
+		tcon_spi, optical_attr) < 0) {
+		ALOGE("%s, parse_panel_ini file name \"%s\" fail.\n",
+		      __func__, file_name);
+		goto handle_panel_ini_err4;
 	}
 
 	// start handle lcd param
 	memset((void *)tmp_buf, 0, CC_MAX_DATA_SIZE);
 	tmp_len = ReadLCDParam(tmp_buf);
 	//ALOGD("%s, start check lcd param data (0x%x).\n", __func__, tmp_len);
-	if (check_param_valid(0, gLcdDataCnt, (unsigned char*)&lcd_attr, tmp_len, tmp_buf) == CC_PARAM_CHECK_ERROR_NEED_UPDATE_PARAM) {
-		ALOGD("%s, check lcd param data error (0x%x), save lcd param.\n", __func__, tmp_len);
-		SaveLCDParam(gLcdDataCnt, (unsigned char*)&lcd_attr);
+	if (check_param_valid(0, gLcdDataCnt, lcd_buf, tmp_len, tmp_buf) ==
+		CC_PARAM_CHECK_ERROR_NEED_UPDATE_PARAM) {
+		ALOGD("%s, check lcd param data diff (0x%x), save new param.\n",
+			__func__, tmp_len);
+		SaveLCDParam(gLcdDataCnt, lcd_buf);
 	}
 	// end handle lcd param
 
@@ -1955,9 +3336,11 @@ int handle_panel_ini(void)
 	memset((void *)tmp_buf, 0, CC_MAX_DATA_SIZE);
 	tmp_len = ReadLCDExternParam(tmp_buf);
 	//ALOGD("%s, start check lcd extern param data (0x%x).\n", __func__, tmp_len);
-	if (check_param_valid(0, gLcdExtDataCnt, (unsigned char*)&lcd_ext_attr, tmp_len, tmp_buf) == CC_PARAM_CHECK_ERROR_NEED_UPDATE_PARAM) {
-		ALOGD("%s, check lcd extern param data error (0x%x), save lcd extern param.\n", __func__, tmp_len);
-		SaveLCDExternParam(gLcdExtDataCnt, (unsigned char*)&lcd_ext_attr);
+	if (check_param_valid(0, gLcdExtDataCnt, (unsigned char *)lcd_ext_attr, tmp_len, tmp_buf) ==
+		CC_PARAM_CHECK_ERROR_NEED_UPDATE_PARAM) {
+		ALOGD("%s, check lcd extern param data diff (0x%x), save new param.\n",
+			__func__, tmp_len);
+		SaveLCDExternParam(gLcdExtDataCnt, (unsigned char*)lcd_ext_attr);
 	}
 	// end handle lcd extern param
 
@@ -1965,23 +3348,94 @@ int handle_panel_ini(void)
 	memset((void *)tmp_buf, 0, CC_MAX_DATA_SIZE);
 	tmp_len = ReadBackLightParam(tmp_buf);
 	//ALOGD("%s, start check backlight param data (0x%x).\n", __func__, tmp_len);
-	if (check_param_valid(0, gBlDataCnt, (unsigned char*)&bl_attr, tmp_len, tmp_buf) == CC_PARAM_CHECK_ERROR_NEED_UPDATE_PARAM) {
-		ALOGD("%s, check backlight param data error (0x%x), save backlight param.\n", __func__, tmp_len);
-		SaveBackLightParam(gBlDataCnt, (unsigned char*)&bl_attr);
+	if (check_param_valid(0, gBlDataCnt, (unsigned char *)bl_attr, tmp_len, tmp_buf) ==
+		CC_PARAM_CHECK_ERROR_NEED_UPDATE_PARAM) {
+		ALOGD("%s, check backlight param data diff (0x%x), save new param.\n",
+			__func__, tmp_len);
+		SaveBackLightParam(gBlDataCnt, (unsigned char *)bl_attr);
 	}
 	// end handle backlight param
 
-	// panel misc don't saving env
+#ifdef CONFIG_AML_LCD_TCON
+	// start handle lcd_tcon_spi param
+	if (gLcdTconSpi_cnt) {
+		memset((void *)tmp_buf, 0, CC_MAX_DATA_SIZE);
+		tmp_len = ReadTconSpiParam(tmp_buf);
+		//ALOGD("%s, start check lcd_tcon_spi param data (0x%x).\n", __func__, tmp_len);
+		if (check_param_valid(0, gLcdTconSpi_cnt, tcon_spi, tmp_len, tmp_buf) ==
+			CC_PARAM_CHECK_ERROR_NEED_UPDATE_PARAM) {
+			ALOGD("%s, check lcd_tcon_spi param data diff (0x%x), save new param.\n",
+				__func__, tmp_len);
+			SaveTconSpiParam(gLcdTconSpi_cnt, tcon_spi);
+		}
+	}
+	// end handle lcd_tcon_spi param
+#endif
 
+	// start handle lcd_optical param
+	if (glcd_optical_dcnt) {
+		memset((void *)tmp_buf, 0, CC_MAX_DATA_SIZE);
+		tmp_len = ReadLcdOpticalParam(tmp_buf);
+		//ALOGD("%s, start check lcd_tcon_spi param data (0x%x).\n", __func__, tmp_len);
+		if (check_param_valid(0, glcd_optical_dcnt, (unsigned char *)optical_attr,
+			tmp_len, tmp_buf) == CC_PARAM_CHECK_ERROR_NEED_UPDATE_PARAM) {
+			ALOGD("%s, check lcd_optical param data diff (0x%x), save new param.\n",
+			      __func__, tmp_len);
+			SaveLcdOpticalParam(glcd_optical_dcnt, (unsigned char *)optical_attr);
+		}
+	}
+	// end handle lcd_optical param
+
+	memset((void *)optical_attr, 0, sizeof(struct lcd_optical_attr_s));
+	free(optical_attr);
+#ifdef CONFIG_AML_LCD_TCON
+	memset(tcon_spi, 0, CC_MAX_TCON_SPI_SIZE);
+	free(tcon_spi);
+#endif
+	memset((void *)bl_attr, 0, sizeof(struct bl_attr_s));
+	free(bl_attr);
+	memset((void *)lcd_buf, 0, CC_MAX_DATA_SIZE);
+	free(lcd_buf);
+	memset((void *)tmp_buf, 0, CC_MAX_DATA_SIZE);
 	free(tmp_buf);
-	tmp_buf = NULL;
-	free(parse_buf);
-	parse_buf = NULL;
 
-	handle_tcon_bin();
+#ifdef CONFIG_AML_LCD_TCON
+	if (g_lcd_tcon_valid)
+		handle_tcon_bin();
+#endif
 
 	return 0;
+
+handle_panel_ini_err4:
+	memset((void *)optical_attr, 0, sizeof(struct lcd_optical_attr_s));
+	free(optical_attr);
+handle_panel_ini_err3:
+#ifdef CONFIG_AML_LCD_TCON
+	memset(tcon_spi, 0, CC_MAX_TCON_SPI_SIZE);
+	free(tcon_spi);
+handle_panel_ini_err2:
+#endif
+	memset((void *)bl_attr, 0, sizeof(struct bl_attr_s));
+	free(bl_attr);
+handle_panel_ini_err1:
+	memset((void *)lcd_buf, 0, CC_MAX_DATA_SIZE);
+	free(lcd_buf);
+handle_panel_ini_err0:
+	memset((void *)tmp_buf, 0, CC_MAX_DATA_SIZE);
+	free(tmp_buf);
+
+	return -1;
 }
+
+static void model_list_panel_path(void)
+{
+	char *str;
+
+	str = getenv("model_panel");
+	if (str)
+		printf("current model_panel: %s\n", str);
+}
+#endif
 
 int parse_model_sum(const char *file_name, char *model_name)
 {
@@ -1995,11 +3449,13 @@ int parse_model_sum(const char *file_name, char *model_name)
 		return -1;
 	}
 
+#ifdef CONFIG_AML_LCD
 	ini_value = IniGetString(model_name, "PANELINI_PATH", "null");
 	if (strcmp(ini_value, "null") != 0)
 		setenv("model_panel", ini_value);
 	else
 		ALOGE("%s, invalid PANELINI_PATH!!!\n", __func__);
+#endif
 
 	ini_value = IniGetString(model_name, "EDID_14_FILE_PATH", "null");
 	if (strcmp(ini_value, "null") != 0)
@@ -2025,8 +3481,13 @@ const char *get_model_sum_path(void)
 	char *model_path;
 
 	model_path = getenv("model_path");
-	if (model_path == NULL)
-		return DEFAULT_MODEL_SUM_PATH;
+	if (model_path == NULL) {
+		if (dynamic_partition) {
+			return DEFAULT_MODEL_SUM_PATH2;
+		} else {
+			return DEFAULT_MODEL_SUM_PATH1;
+		}
+	}
 
 	printf("%s: %s\n", __func__, model_path);
 	return model_path;
@@ -2042,6 +3503,9 @@ int handle_model_list(void)
 		return -1;
 	}
 	printf("current model_name: %s\n", model);
+#ifdef CONFIG_AML_LCD
+	model_list_panel_path();
+#endif
 
 	IniParserInit();
 
@@ -2073,7 +3537,9 @@ int handle_model_sum(void)
 	ret = parse_model_sum(get_model_sum_path(), model);
 	if (ret < 0)
 		return -1;
+#ifdef CONFIG_AML_LCD
 	ret = handle_panel_ini();
+#endif
 	return ret;
 }
 

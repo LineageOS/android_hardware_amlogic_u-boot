@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * drivers/usb/gadget/v2_burning/v2_common/optimus_buffer_manager.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include "../v2_burning_i.h"
 
@@ -37,10 +25,10 @@ typedef struct bufManager{
 
     u64             tplcmdTotalSz;//total size of a file-system packet
 
-    u32             totalSlotNum;//total slot number that already tranfferred
+    u32             totalSlotNum;//total slot number that already transferred
     u32             mediaAlignSz;//nand write align size, 16K/32k
 
-    u32             nextWriteBackSlot;//when reach n* (writeBackUnitSz/transferUnitSz), then write back the recevied data to media
+	u32             nextWriteBackSlot;//write back if n* (writeBackUnitSz/transferUnitSz)
     u32             leftDataSz;//left data size, Assert that 'leftDataInBackBuf + leftDataSz == transferBuf'
 
     s16             isUpload;
@@ -64,7 +52,7 @@ static BufManager _bufManager =
 //must create/destroy for a command
     .writeBackUnitSz    = OPTIMUS_DOWNLOAD_SLOT_SZ,
 
-    .totalSlotNum      = 0,//not slot data recevied yet!
+	.totalSlotNum      = 0,//not slot data rx yet!
 
     .leftDataSz         = 0,
     .tplcmdTotalSz      = 0,
@@ -157,7 +145,7 @@ int optimus_buf_manager_tplcmd_init(const char* mediaType,  const char* partName
         DWN_ERR("write back size %d < align size %d\n", writeBackUnitSz, _bufManager.transferUnitSz);
         return OPT_DOWN_FAIL;
     }
-    DWN_DBG("writeBackUnitSz = 0x%x, pktSz4BufManager = %lld\n", writeBackUnitSz, pktSz4BufManager);
+    DWN_DBG("writeBackUnitSz = 0x%x, pktSz4BufManager = 0x%llx, itemSizeNotAligned 0x%x\n", writeBackUnitSz, pktSz4BufManager, itemSizeNotAligned);
 
     _bufManager.writeBackUnitSz     = writeBackUnitSz;
     _bufManager.totalSlotNum        = 0;
@@ -202,7 +190,7 @@ int optimus_buf_manager_get_buf_for_bulk_transfer(char** pBuf, const unsigned wa
                         (u8*)(u64)_bufManager.partBaseOffset ;
 
     if (wantSz < _bufManager.transferUnitSz && !isLastTransfer) {
-        DWN_ERR("only last transfer can less 64K, this index %d at size 0x%x illegle\n", totalSlotNum + 1, wantSz);
+        DWN_ERR("only last transfer can less 64K, this index %d at size 0x%x illegal\n", totalSlotNum + 1, wantSz);
         return OPT_DOWN_FAIL;
     }
 
@@ -220,12 +208,12 @@ int optimus_buf_manager_get_buf_for_bulk_transfer(char** pBuf, const unsigned wa
     //prepare data for upload
     if (!bufSzNotDisposed && _bufManager.isUpload)
     {
-        u32 wantSz = (leftPktSz > _bufManager.writeBackUnitSz) ? _bufManager.writeBackUnitSz : ((u32)leftPktSz);
+        u32 _wantSz = (leftPktSz > _bufManager.writeBackUnitSz) ? _bufManager.writeBackUnitSz : ((u32)leftPktSz);
         DWN_DBG("want size 0x%x\n", wantSz);
 
-        u32 readSz = optimus_dump_storage_data((u8*)BufBase, wantSz, errInfo);
-        if (readSz != wantSz) {
-            DWN_ERR("Want read %u, but %u\n", wantSz, readSz);
+        u32 readSz = optimus_dump_storage_data((u8*)BufBase, _wantSz, errInfo);
+        if (readSz != _wantSz) {
+            DWN_ERR("Want read %u, but %u\n", _wantSz, readSz);
             return OPT_DOWN_FAIL;
         }
     }
@@ -242,8 +230,8 @@ int optimus_buf_manager_report_transfer_complete(const u32 transferSz, char* err
     const u8* BufBase = (OPTIMUS_MEDIA_TYPE_MEM != _bufManager.destMediaType)  ? _bufManager.transferBuf :
                         (u8*)(u64)_bufManager.partBaseOffset ;
 
-    DWN_DBG("transferSz=0x%x\n", transferSz);
-    //state fileds to update
+    DWN_DBG("[%d]transferSz=0x%x\n", _bufManager.totalSlotNum, transferSz);
+    //state fields to update
     _bufManager.totalSlotNum += 1;
     if (_bufManager.totalSlotNum == _bufManager.nextWriteBackSlot)
     {

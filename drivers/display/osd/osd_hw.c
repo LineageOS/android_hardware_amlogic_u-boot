@@ -1,20 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * drivers/osd/osd_hw.c
+ * drivers/display/osd/osd_hw.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
-*/
-
+ */
 
 /* System Headers */
 #include <config.h>
@@ -31,6 +21,9 @@
 #endif
 #ifdef CONFIG_AML_VOUT
 #include <amlogic/vout.h>
+#endif
+#ifdef CONFIG_AML_VPU_REG_NEW
+#include <asm/arch/register.h>
 #endif
 #include <amlogic/fb.h>
 #include <video_fb.h>
@@ -99,7 +92,7 @@ static unsigned int osd_filter_coefs_bilinear[] = { /* 2 point bilinear	coef1 */
 	0x00443c00, 0x00423e00, 0x00404000
 };
 
-static unsigned int osd_filter_coefs_2point_binilear[] = {
+static unsigned int osd_filter_coefs_2point_bilinear[] = {
 	/* 2 point bilinear, bank_length == 2	coef2 */
 	0x80000000, 0x7e020000, 0x7c040000, 0x7a060000, 0x78080000, 0x760a0000,
 	0x740c0000, 0x720e0000, 0x70100000, 0x6e120000, 0x6c140000, 0x6a160000,
@@ -179,7 +172,7 @@ static unsigned int *filter_table[] = {
 	osd_filter_coefs_bicubic_sharp,
 	osd_filter_coefs_bicubic,
 	osd_filter_coefs_bilinear,
-	osd_filter_coefs_2point_binilear,
+	osd_filter_coefs_2point_bilinear,
 	osd_filter_coefs_3point_triangle_sharp,
 	osd_filter_coefs_3point_triangle,
 	osd_filter_coefs_4point_triangle,
@@ -194,10 +187,12 @@ static void osd_vpu_power_on(void)
 {
 }
 
+#ifndef CONFIG_AML_T7_DISPLAY
 #ifdef CONFIG_AML_MESON_G12A
 static void osd_vpu_power_on_viu2(void)
 {
 }
+#endif
 #endif
 
 static void osd_super_scale_mem_power_on(void)
@@ -295,7 +290,7 @@ static void get_encp_line(int *enc_line, int *active_line_begin)
 		break;
 	}
 	*enc_line = (reg >> 16) & 0x1fff;
-	*enc_line -= (*active_line_begin);
+	//*enc_line = (*active_line_begin);
 }
 
 static inline void wait_vsync_wakeup(void)
@@ -322,7 +317,8 @@ static inline void wait_vsync_wakeup(void)
 			goto vsync_hit_flag;
 	}
 
-	while (enc_line < vsync_line) {
+	while (enc_line >= active_line_begin * 50 / 100 &&
+		enc_line < (vsync_line + active_line_begin * 105 / 100)) {
 		if (i > 100000) {
 			osd_logi("wait_vsync_wakeup exit\n");
 			break;
@@ -432,6 +428,8 @@ static void vsync_isr(void)
 	unsigned int odd_even;
 	unsigned int scan_line_number = 0;
 	unsigned int fb0_cfg_w0, fb1_cfg_w0;
+	int enc_line = 0;
+	int active_line_begin;
 
 	osd_check_scan_mode();
 	if (osd_hw.scan_mode == SCAN_MODE_INTERLACE) {
@@ -479,6 +477,12 @@ static void vsync_isr(void)
 	osd_update_3d_mode(osd_hw.mode_3d[OSD1].enable,
 			   osd_hw.mode_3d[OSD2].enable,
 			   osd_hw.mode_3d[VIU2_OSD1].enable);
+
+	get_encp_line(&enc_line, &active_line_begin);
+	if (enc_line > 0 && enc_line <= active_line_begin + 1080)
+		osd_logd("exit enc_line=%d,active_line_begin=%d\n",
+			enc_line,
+			active_line_begin);
 }
 
 void osd_wait_vsync_hw(void)
@@ -498,7 +502,10 @@ int osd_set_scan_mode(u32 index)
 	vmode = vout_get_current_vmode();
 #endif
 	osd_hw.scan_mode = SCAN_MODE_PROGRESSIVE;
-	osd_hw.scale_workaround = 0;
+	if (osd_hw.fb_for_4k2k) {
+		if (osd_hw.free_scale_enable[index])
+			osd_hw.scale_workaround = 1;
+	}
 	switch (vmode) {
 	/* case VMODE_LCD: */
 	case VMODE_480I:
@@ -689,31 +696,32 @@ void osd_update_disp_axis_hw(
 
 
 /* the return stride unit is 128bit(16bytes) */
-static u32 line_stride_calc(
-		u32 fmt_mode,
-		u32 hsize,
-		u32 stride_align_32bytes)
+static u32 line_stride_calc(u32 fmt_mode,
+			    u32 hsize,
+			    u32 stride_align_32bytes)
 {
 	u32 line_stride = 0;
+	u32 line_stride_32bytes;
+	u32 line_stride_64bytes;
 
 	switch (fmt_mode) {
-		/* 2-bit LUT */
+	/* 2-bit LUT */
 	case COLOR_INDEX_02_PAL4:
-		line_stride = ((hsize<<1)+127)>>7;
+		line_stride = ((hsize << 1) + 127) >> 7;
 		break;
 	/* 4-bit LUT */
 	case COLOR_INDEX_04_PAL16:
-		line_stride = ((hsize<<2)+127)>>7;
+		line_stride = ((hsize << 2) + 127) >> 7;
 		break;
-		/* 8-bit LUT */
+	/* 8-bit LUT */
 	case COLOR_INDEX_08_PAL256:
-		line_stride = ((hsize<<3)+127)>>7;
+		line_stride = ((hsize << 3) + 127) >> 7;
 		break;
-		/* 4:2:2, 32-bit per 2 pixels */
+	/* 4:2:2, 32-bit per 2 pixels */
 	case COLOR_INDEX_YUV_422:
-		line_stride = ((((hsize+1)>>1)<<5)+127)>>7;
+		line_stride = ((((hsize + 1) >> 1) << 5) + 127) >> 7;
 		break;
-		/* 16-bit LUT */
+	/* 16-bit LUT */
 	case COLOR_INDEX_16_655:
 	case COLOR_INDEX_16_844:
 	case COLOR_INDEX_16_6442:
@@ -722,30 +730,32 @@ static u32 line_stride_calc(
 	case COLOR_INDEX_16_1555_A:
 	case COLOR_INDEX_16_4444_A:
 	case COLOR_INDEX_16_565:
-		line_stride = ((hsize<<4)+127)>>7;
+		line_stride = ((hsize << 4) + 127) >> 7;
 		break;
-		/* 32-bit LUT */
+	/* 32-bit LUT */
 	case COLOR_INDEX_32_BGRA:
 	case COLOR_INDEX_32_ABGR:
 	case COLOR_INDEX_32_RGBA:
 	case COLOR_INDEX_32_ARGB:
-		line_stride = ((hsize<<5)+127)>>7;
+		line_stride = ((hsize << 5) + 127) >> 7;
 		break;
+	/* 24-bit LUT */
 	case COLOR_INDEX_24_6666_A:
 	case COLOR_INDEX_24_6666_R:
 	case COLOR_INDEX_24_8565:
 	case COLOR_INDEX_24_5658:
 	case COLOR_INDEX_24_888_B:
 	case COLOR_INDEX_24_RGB:
-		/* 24-bit LUT */
-		line_stride = ((hsize<<4)+(hsize<<3)+127)>>7;
+		line_stride = ((hsize << 4) + (hsize << 3) + 127) >> 7;
 		break;
 	}
+	line_stride_32bytes = ((line_stride + 1) >> 1) << 1;
+	line_stride_64bytes = ((line_stride + 3) >> 2) << 2;
 	/* need wr ddr is 32bytes aligned */
 	if (stride_align_32bytes)
-		line_stride = ((line_stride+1)>>1)<<1;
+		line_stride = line_stride_32bytes;
 	else
-		line_stride = line_stride;
+		line_stride = line_stride_64bytes;
 	return line_stride;
 }
 
@@ -765,8 +775,15 @@ void osd_setting_default_hwc(u32 index, struct pandata_s *disp_data)
 	u32 din_reoder_sel = 0x1;
 	u32 postbld_src3_sel = 3, postbld_src4_sel = 0;
 	u32 postbld_osd1_premult = 0, postbld_osd2_premult = 0;
+	#ifdef CONFIG_AML_VPU_REG_NEW
+	u32 reg_offset = 2 << 2;
+	#else
 	u32 reg_offset = 2;
+	#endif
 	u32 shift_line = osd_hw.shift_line;
+
+	if (get_cpu_id().family_id == MESON_CPU_MAJOR_ID_T5W)
+		postbld_src3_sel = 4;
 
 	if (index == OSD1)
 		din_reoder_sel = 0x4441;
@@ -898,6 +915,51 @@ void osd_update_blend(struct pandata_s *disp_data)
 }
 #endif
 
+static void osd_update_mif_linear_addr(u32 index)
+{
+	u32 line_stride, bpp;
+	u32 fmt_mode = 0;
+	u32 osd_blk1_cfg_w4 = VIU_OSD1_BLK1_CFG_W4;
+	u32 osd_blk2_cfg_w4 = VIU_OSD1_BLK2_CFG_W4;
+	u32 osd_ctrl_stat = VIU_OSD1_CTRL_STAT;
+
+	switch (index) {
+	case 0:
+		osd_blk1_cfg_w4 = VIU_OSD1_BLK1_CFG_W4;
+		osd_blk2_cfg_w4 = VIU_OSD1_BLK2_CFG_W4;
+		osd_ctrl_stat = VIU_OSD1_CTRL_STAT;
+		break;
+	case 1:
+		osd_blk1_cfg_w4 = VIU_OSD2_BLK1_CFG_W4;
+		osd_blk2_cfg_w4 = VIU_OSD2_BLK2_CFG_W4;
+		osd_ctrl_stat = VIU_OSD2_CTRL_STAT;
+		break;
+	case 2:
+		osd_blk1_cfg_w4 = VIU_OSD3_BLK1_CFG_W4;
+		osd_blk2_cfg_w4 = VIU_OSD3_BLK2_CFG_W4;
+		osd_ctrl_stat = VIU_OSD3_CTRL_STAT;
+		break;
+	}
+	if (osd_hw.color_info[index])
+		fmt_mode =
+			osd_hw.color_info[index]->color_index;
+	bpp = osd_hw.color_info[index]->bpp / 8;
+	/* 64 bytes align */
+	line_stride = line_stride_calc
+		(fmt_mode,
+		osd_hw.fb_gem[index].width / bpp, 0);
+	/* set frame addr, 8G addr, need >> 4*/
+	VSYNCOSD_WR_MPEG_REG(osd_blk1_cfg_w4,
+			     osd_hw.fb_gem[index].addr >> 4);
+	/* set line stride */
+	VSYNCOSD_WR_MPEG_REG_BITS(osd_blk2_cfg_w4,
+		line_stride,
+		0, 12);
+	/* used phyic addr */
+	VSYNCOSD_WR_MPEG_REG_BITS(osd_ctrl_stat,
+		1, 2, 1);
+}
+
 void osd_setup_hw(u32 index,
 		  u32 xoffset,
 		  u32 yoffset,
@@ -978,26 +1040,39 @@ void osd_setup_hw(u32 index,
 				VIU_OSD1_BLK2_CFG_W4,
 				line_stride,
 				0, 12);
-		}
-#ifdef CONFIG_AML_CANVAS
-		else {
-			if (index < VIU2_OSD1) {
-				canvas_config(osd_hw.fb_gem[index].canvas_idx,
-					      osd_hw.fb_gem[index].addr,
-					      CANVAS_ALIGNED(osd_hw.fb_gem[index].width),
-					      osd_hw.fb_gem[index].height,
-					      CANVAS_ADDR_NOWRAP, CANVAS_BLKMODE_LINEAR);
+		} else {
+			if (osd_hw.mif_linear) {
+				if (index == VIU2_OSD1)
+					/* for dual logo display */
+					osd_hw.fb_gem[index].addr +=
+						fb_gdev.fb_height *
+						CANVAS_ALIGNED(fb_gdev.fb_width * color->bpp >> 3);
+
+				osd_update_mif_linear_addr(index);
 			} else {
-				/* for dual logo display */
-				osd_hw.fb_gem[index].addr += fb_gdev.fb_height * CANVAS_ALIGNED(fb_gdev.fb_width * color->bpp >> 3);
-				canvas_config(osd_hw.fb_gem[index].canvas_idx,
-					      osd_hw.fb_gem[index].addr,
-					      CANVAS_ALIGNED(osd_hw.fb_gem[index].width),
-					      osd_hw.fb_gem[index].height,
-					      CANVAS_ADDR_NOWRAP, CANVAS_BLKMODE_LINEAR);
+				if (index < VIU2_OSD1) {
+					#ifdef CONFIG_AML_CANVAS
+					canvas_config(osd_hw.fb_gem[index].canvas_idx,
+						      osd_hw.fb_gem[index].addr,
+						      CANVAS_ALIGNED(osd_hw.fb_gem[index].width),
+						      osd_hw.fb_gem[index].height,
+						      CANVAS_ADDR_NOWRAP, CANVAS_BLKMODE_LINEAR);
+					#endif
+				} else {
+					/* for dual logo display */
+					osd_hw.fb_gem[index].addr +=
+						fb_gdev.fb_height *
+						CANVAS_ALIGNED(fb_gdev.fb_width * color->bpp >> 3);
+					#ifdef CONFIG_AML_CANVAS
+					canvas_config(osd_hw.fb_gem[index].canvas_idx,
+						      osd_hw.fb_gem[index].addr,
+						      CANVAS_ALIGNED(osd_hw.fb_gem[index].width),
+						      osd_hw.fb_gem[index].height,
+						      CANVAS_ADDR_NOWRAP, CANVAS_BLKMODE_LINEAR);
+					#endif
+				}
 			}
 		}
-#endif
 		osd_logd("osd[%d] canvas.idx =0x%x\n",
 			 index, osd_hw.fb_gem[index].canvas_idx);
 		osd_logd("osd[%d] canvas.addr=0x%x\n",
@@ -1007,7 +1082,7 @@ void osd_setup_hw(u32 index,
 		osd_logd("osd[%d] canvas.height=%d\n",
 			 index, osd_hw.fb_gem[index].height);
 	}
-	/* osd blank only control by /sys/class/graphcis/fbx/blank */
+	/* osd blank only control by /sys/class/graphics/fbx/blank */
 #if 0
 	if (osd_hw.enable[index] == DISABLE) {
 		osd_hw.enable[index] = ENABLE;
@@ -1389,7 +1464,7 @@ void osd_enable_3d_mode_hw(u32 index, u32 enable)
 {
 	osd_hw.mode_3d[index].enable = enable;
 	if (enable) {
-		/* when disable 3d mode ,we should return to stardard state. */
+		/* when disable 3d mode ,we should return to standard state. */
 		osd_hw.mode_3d[index].left_right = OSD_LEFT;
 		osd_hw.mode_3d[index].l_start = osd_hw.pandata[index].x_start;
 		osd_hw.mode_3d[index].l_end = (osd_hw.pandata[index].x_end +
@@ -1624,6 +1699,11 @@ static void osd2_update_disp_scale_enable(void)
 	}
 }
 
+#ifdef CONFIG_AML_T7_DISPLAY
+static void viu2_osd1_update_disp_scale_enable(void)
+{
+}
+#else
 static void viu2_osd1_update_disp_scale_enable(void)
 {
 	if (osd_hw.scale[VIU2_OSD1].h_enable)
@@ -1639,6 +1719,7 @@ static void viu2_osd1_update_disp_scale_enable(void)
 						   1 << 14);
 	}
 }
+#endif
 
 static void osd_super_scale_enable(u32 index)
 {
@@ -1687,7 +1768,7 @@ static void osd_super_scale_disable(void)
 
 static void osd1_update_disp_freescale_enable(void)
 {
-	int hf_phase_step, vf_phase_step;
+	u64 hf_phase_step, vf_phase_step;
 	int src_w, src_h, dst_w, dst_h;
 	int bot_ini_phase;
 	int vsc_ini_rcv_num, vsc_ini_rpt_p0_num;
@@ -1747,9 +1828,10 @@ static void osd1_update_disp_freescale_enable(void)
 		/* disable osd scaler path */
 		VSYNCOSD_WR_MPEG_REG(VPP_OSD_SC_CTRL0, 0);
 	}
-	hf_phase_step = (src_w << 18) / dst_w;
-	hf_phase_step = (hf_phase_step << 6);
-	vf_phase_step = (src_h << 20) / dst_h;
+
+	hf_phase_step = ((u64)src_w << 24) / dst_w;
+	vf_phase_step = ((u64)src_h << 20) / dst_h;
+
 	if (osd_hw.field_out_en)   /* interlace output */
 		bot_ini_phase = ((vf_phase_step / 2) >> 4);
 	else
@@ -1852,7 +1934,7 @@ static void osd1_update_coef(void)
 
 static void osd2_update_disp_freescale_enable(void)
 {
-	int hf_phase_step, vf_phase_step;
+	u64 hf_phase_step, vf_phase_step;
 	int src_w, src_h, dst_w, dst_h;
 	int bot_ini_phase;
 	int vsc_ini_rcv_num, vsc_ini_rpt_p0_num;
@@ -1901,9 +1983,10 @@ static void osd2_update_disp_freescale_enable(void)
 		/* disable osd scaler path */
 		VSYNCOSD_WR_MPEG_REG(VPP_OSD_SC_CTRL0, 0);
 	}
-	hf_phase_step = (src_w << 18) / dst_w;
-	hf_phase_step = (hf_phase_step << 6);
-	vf_phase_step = (src_h << 20) / dst_h;
+
+	hf_phase_step = ((u64)src_w << 24) / dst_w;
+	vf_phase_step = ((u64)src_h << 20) / dst_h;
+
 	if (osd_hw.field_out_en)   /* interlace output */
 		bot_ini_phase = ((vf_phase_step / 2) >> 4);
 	else
@@ -2010,6 +2093,11 @@ static void viu2_osd1_update_disp_freescale_enable(void)
 	remove_from_update_list(VIU2_OSD1, DISP_FREESCALE_ENABLE);
 }
 
+#ifdef CONFIG_AML_T7_DISPLAY
+static void viu2_osd1_update_coef(void)
+{
+}
+#else
 static void viu2_osd1_update_coef(void)
 {
 	int i;
@@ -2053,6 +2141,7 @@ static void viu2_osd1_update_coef(void)
 	}
 	remove_from_update_list(VIU2_OSD1, OSD_FREESCALE_COEF);
 }
+#endif
 
 static void osd1_update_color_mode(void)
 {
@@ -2100,6 +2189,11 @@ static void osd2_update_color_mode(void)
 	remove_from_update_list(OSD2, OSD_COLOR_MODE);
 }
 
+#ifdef CONFIG_AML_T7_DISPLAY
+static void viu2_osd1_update_color_mode(void)
+{
+}
+#else
 static void viu2_osd1_update_color_mode(void)
 {
 	u32 data32 = 0;
@@ -2118,6 +2212,7 @@ static void viu2_osd1_update_color_mode(void)
 	}
 	remove_from_update_list(VIU2_OSD1, OSD_COLOR_MODE);
 }
+#endif
 
 static void osd1_update_enable(void)
 {
@@ -2233,6 +2328,11 @@ static void osd2_update_enable(void)
 	remove_from_update_list(OSD2, OSD_ENABLE);
 }
 
+#ifdef CONFIG_AML_T7_DISPLAY
+static void viu2_osd1_update_enable(void)
+{
+}
+#else
 static void viu2_osd1_update_enable(void)
 {
 	/* do nothing for VPP2_MISC */
@@ -2243,33 +2343,82 @@ static void viu2_osd1_update_enable(void)
 
 	remove_from_update_list(VIU2_OSD1, OSD_ENABLE);
 }
+#endif
 
 static void osd1_update_disp_osd_reverse(void)
 {
-	if (osd_hw.osd_reverse[OSD1])
-		VSYNCOSD_WR_MPEG_REG_BITS(VIU_OSD1_BLK0_CFG_W0, 3, 28, 2);
-	else
-		VSYNCOSD_CLR_MPEG_REG_MASK(VIU_OSD1_BLK0_CFG_W0, 3 << 28);
+	u32 val = 0;
+
+	switch (osd_hw.osd_reverse[OSD1]) {
+	case REVERSE_XY:
+		val = 3;
+		break;
+	case REVERSE_X:
+		val = 1;
+		break;
+	case REVERSE_Y:
+		val = 2;
+		break;
+	default:
+		val = REVERSE_NONE;
+		break;
+	}
+
+	VSYNCOSD_WR_MPEG_REG_BITS(VIU_OSD1_BLK0_CFG_W0, val, 28, 2);
 	remove_from_update_list(OSD1, DISP_OSD_REVERSE);
 }
 
 static void osd2_update_disp_osd_reverse(void)
 {
-	if (osd_hw.osd_reverse[OSD2])
-		VSYNCOSD_WR_MPEG_REG_BITS(VIU_OSD2_BLK0_CFG_W0, 3, 28, 2);
-	else
-		VSYNCOSD_CLR_MPEG_REG_MASK(VIU_OSD2_BLK0_CFG_W0, 3 << 28);
+	u32 val = 0;
+
+	switch (osd_hw.osd_reverse[OSD2]) {
+	case REVERSE_XY:
+		val = 3;
+		break;
+	case REVERSE_X:
+		val = 1;
+		break;
+	case REVERSE_Y:
+		val = 2;
+		break;
+	default:
+		val = REVERSE_NONE;
+		break;
+	}
+
+	VSYNCOSD_WR_MPEG_REG_BITS(VIU_OSD2_BLK0_CFG_W0, val, 28, 2);
 	remove_from_update_list(OSD2, DISP_OSD_REVERSE);
 }
 
+#ifdef CONFIG_AML_T7_DISPLAY
 static void viu2_osd1_update_disp_osd_reverse(void)
 {
-	if (osd_hw.osd_reverse[VIU2_OSD1])
-		VSYNCOSD_WR_MPEG_REG_BITS(VIU2_OSD1_BLK0_CFG_W0, 3, 28, 2);
-	else
-		VSYNCOSD_CLR_MPEG_REG_MASK(VIU2_OSD1_BLK0_CFG_W0, 3 << 28);
+}
+#else
+static void viu2_osd1_update_disp_osd_reverse(void)
+{
+	u32 val = 0;
+
+	switch (osd_hw.osd_reverse[VIU2_OSD1]) {
+	case REVERSE_XY:
+		val = 3;
+		break;
+	case REVERSE_X:
+		val = 1;
+		break;
+	case REVERSE_Y:
+		val = 2;
+		break;
+	default:
+		val = REVERSE_NONE;
+		break;
+	}
+
+	VSYNCOSD_WR_MPEG_REG_BITS(VIU2_OSD1_BLK0_CFG_W0, val, 28, 2);
 	remove_from_update_list(VIU2_OSD1, DISP_OSD_REVERSE);
 }
+#endif
 
 static void osd1_update_disp_osd_rotate(void)
 {
@@ -2430,11 +2579,17 @@ static void osd2_update_color_key(void)
 	remove_from_update_list(OSD2, OSD_COLOR_KEY);
 }
 
+#ifdef CONFIG_AML_T7_DISPLAY
+static void viu2_osd1_update_color_key(void)
+{
+}
+#else
 static void viu2_osd1_update_color_key(void)
 {
 	VSYNCOSD_WR_MPEG_REG(VIU2_OSD1_TCOLOR_AG0, osd_hw.color_key[VIU2_OSD1]);
 	remove_from_update_list(VIU2_OSD1, OSD_COLOR_KEY);
 }
+#endif
 
 static void osd1_update_color_key_enable(void)
 {
@@ -2456,6 +2611,11 @@ static void osd2_update_color_key_enable(void)
 	remove_from_update_list(OSD2, OSD_COLOR_KEY_ENABLE);
 }
 
+#ifdef CONFIG_AML_T7_DISPLAY
+static void viu2_osd1_update_color_key_enable(void)
+{
+}
+#else
 static void viu2_osd1_update_color_key_enable(void)
 {
 	u32  data32;
@@ -2465,6 +2625,7 @@ static void viu2_osd1_update_color_key_enable(void)
 	VSYNCOSD_WR_MPEG_REG(VIU2_OSD1_BLK0_CFG_W0, data32);
 	remove_from_update_list(VIU2_OSD1, OSD_COLOR_KEY_ENABLE);
 }
+#endif
 
 static void osd1_update_gbl_alpha(void)
 {
@@ -2486,6 +2647,11 @@ static void osd2_update_gbl_alpha(void)
 	remove_from_update_list(OSD2, OSD_GBL_ALPHA);
 }
 
+#ifdef CONFIG_AML_T7_DISPLAY
+static void viu2_osd1_update_gbl_alpha(void)
+{
+}
+#else
 static void viu2_osd1_update_gbl_alpha(void)
 {
 	u32  data32;
@@ -2495,6 +2661,7 @@ static void viu2_osd1_update_gbl_alpha(void)
 	VSYNCOSD_WR_MPEG_REG(VIU2_OSD1_CTRL_STAT, data32);
 	remove_from_update_list(VIU2_OSD1, OSD_GBL_ALPHA);
 }
+#endif
 
 static void osd2_update_order(void)
 {
@@ -2778,6 +2945,11 @@ static void osd2_update_disp_geometry(void)
 	remove_from_update_list(OSD2, DISP_GEOMETRY);
 }
 
+#ifdef CONFIG_AML_T7_DISPLAY
+static void viu2_osd1_update_disp_geometry(void)
+{
+}
+#else
 static void viu2_osd1_update_disp_geometry(void)
 {
 	u32 data32;
@@ -2802,6 +2974,7 @@ static void viu2_osd1_update_disp_geometry(void)
 
 	remove_from_update_list(VIU2_OSD1, DISP_GEOMETRY);
 }
+#endif
 
 static void osd1_update_disp_3d_mode(void)
 {
@@ -2834,6 +3007,11 @@ static void osd2_update_disp_3d_mode(void)
 	osd_hw.mode_3d[OSD2].left_right ^= 1;
 }
 
+#ifdef CONFIG_AML_T7_DISPLAY
+static void viu2_osd1_update_disp_3d_mode(void)
+{
+}
+#else
 static void viu2_osd1_update_disp_3d_mode(void)
 {
 	u32  data32;
@@ -2848,6 +3026,7 @@ static void viu2_osd1_update_disp_3d_mode(void)
 	}
 	osd_hw.mode_3d[VIU2_OSD1].left_right ^= 1;
 }
+#endif
 
 void osd_hist_enable(u32 osd_index)
 {
@@ -2881,13 +3060,22 @@ int osd_get_hist_stat(u32 *hist_result)
 	return 0;
 }
 
+#ifdef CONFIG_AML_T7_DISPLAY
+void osd_init_hw_viu2(void)
+{
+}
+#else
 #ifdef CONFIG_AML_MESON_G12A
 void osd_init_hw_viu2(void)
 {
-	u32 group, idx, data32;
+	u32 group, idx, data32, holdline = 4, reverse_val = 0;
 	char *osd_reverse;
+	unsigned long s = 0;
 
 	osd_reverse = getenv("osd_reverse");
+	s = getenv_ulong("viu2_hold_line", 10, 0);
+	if (s)
+		holdline = s;
 	for (group = 0; group < HW_OSD_COUNT; group++)
 		for (idx = 0; idx < HW_REG_INDEX_MAX; idx++)
 			osd_hw.reg[group][idx].update_func =
@@ -2903,7 +3091,7 @@ void osd_init_hw_viu2(void)
 	/* set DDR request priority to be urgent */
 	data32 = 1;
 	/* hold_fifo_lines */
-	data32 |= 4 << 5;
+	data32 |= holdline << 5;
 	/* burst_len_sel: 3=64 */
 	data32 |= 1 << 10;
 	data32 |= 1 << 31;
@@ -2941,14 +3129,23 @@ void osd_init_hw_viu2(void)
 	osd_hw.color_key[VIU2_OSD1] = 0xffffffff;
 	osd_hw.scale[VIU2_OSD1].h_enable = osd_hw.scale[VIU2_OSD1].v_enable = 0;
 	osd_hw.mode_3d[VIU2_OSD1].enable = 0;
-	if (osd_reverse != NULL && strcmp(osd_reverse, "all,true") == 0) {
-		osd_hw.osd_reverse[VIU2_OSD1] = 1;
-	} else {
-		osd_hw.osd_reverse[VIU2_OSD1] = 0;
+
+	if (osd_reverse) {
+		if (!strcmp(osd_reverse, "all,true"))
+			reverse_val = REVERSE_XY;
+		else if (!strcmp(osd_reverse, "all,x_rev"))
+			reverse_val = REVERSE_X;
+		else if (!strcmp(osd_reverse, "all,y_rev"))
+			reverse_val = REVERSE_Y;
+		else
+			reverse_val = REVERSE_NONE;
 	}
+	osd_hw.osd_reverse[VIU2_OSD1] = reverse_val;
+
 	osd_hw.rotation_pandata[VIU2_OSD1].x_start = 0;
 	osd_hw.rotation_pandata[VIU2_OSD1].y_start = 0;
 }
+#endif
 #endif
 
 static void set_vpp_super_position(void)
@@ -2961,14 +3158,55 @@ static void set_vpp_super_position(void)
 		 (get_cpu_id().family_id == MESON_CPU_MAJOR_ID_SM1))
 		osd_reg_set_mask(VPP_MISC, PREBLD_SR0_VD1_SCALER);
 	else if ((get_cpu_id().family_id == MESON_CPU_MAJOR_ID_TL1) ||
-		(get_cpu_id().family_id == MESON_CPU_MAJOR_ID_TM2))
+		(get_cpu_id().family_id == MESON_CPU_MAJOR_ID_TM2) ||
+		(get_cpu_id().family_id == MESON_CPU_MAJOR_ID_T5) ||
+		(get_cpu_id().family_id == MESON_CPU_MAJOR_ID_T5D))
 		osd_reg_set_mask(VPP_MISC, DNLP_SR1_CM);
+}
+
+static void independ_path_default_regs(void)
+{
+	/* default: osd1_bld_din_sel -- do not osd_data_byp osd_blend */
+	osd_reg_set_bits(VIU_OSD1_PATH_CTRL, 0x0, 4, 1);
+	osd_reg_set_bits(VIU_OSD2_PATH_CTRL, 0x0, 4, 1);
+	osd_reg_set_bits(VIU_OSD3_PATH_CTRL, 0x0, 4, 1);
+
+	/* default: osd1_sc_path_sel -- before osd_blend or after hdr */
+	osd_reg_set_bits(VIU_OSD1_PATH_CTRL, 0x0, 0, 1);
+	osd_reg_set_bits(VIU_OSD2_PATH_CTRL, 0x1, 0, 1);
+	osd_reg_set_bits(VIU_OSD3_PATH_CTRL, 0x1, 0, 1);
+
+	/* default: osd byp dolby */
+	osd_reg_set_bits(VIU_VD1_PATH_CTRL, 0x1, 16, 1);
+	osd_reg_set_bits(VIU_VD2_PATH_CTRL, 0x1, 16, 1);
+	osd_reg_set_bits(VIU_OSD1_PATH_CTRL, 0x1, 16, 1);
+	osd_reg_set_bits(VIU_OSD2_PATH_CTRL, 0x1, 16, 1);
+	osd_reg_set_bits(VIU_OSD3_PATH_CTRL, 0x1, 16, 1);
+
+	/* default: osd 12bit path */
+	osd_reg_set_bits(VIU_VD1_PATH_CTRL, 0x0, 17, 1);
+	osd_reg_set_bits(VIU_VD2_PATH_CTRL, 0x0, 17, 1);
+	osd_reg_set_bits(VIU_OSD1_PATH_CTRL, 0x0, 17, 1);
+	osd_reg_set_bits(VIU_OSD2_PATH_CTRL, 0x0, 17, 1);
+	osd_reg_set_bits(VIU_OSD3_PATH_CTRL, 0x0, 17, 1);
+
+	/* clean vpp_top 1/2 blend default order */
+	osd_reg_set_bits(VPP1_BLD_CTRL, 0x0, 0, 8);
+	osd_reg_set_bits(VPP2_BLD_CTRL, 0x0, 0, 8);
+
+	/* set vpp_top 1/2 default blend dummy */
+	osd_reg_write(VPP1_BLEND_BLEND_DUMMY_DATA, 0x008080);
+	osd_reg_write(VPP1_BLEND_DUMMY_ALPHA, 0xffffffff);
+	osd_reg_write(VPP2_BLEND_BLEND_DUMMY_DATA, 0x008080);
+	osd_reg_write(VPP2_BLEND_DUMMY_ALPHA, 0xffffffff);
 }
 
 void osd_init_hw(void)
 {
-	u32 group, idx, data32, data2;
+	u32 group, idx, data32, data2, holdline = 8, reverse_val = 0;
 	char *osd_reverse;
+	u32 ofifo_size = 0xfff;
+	unsigned long s = 0;
 
 	osd_reverse = getenv("osd_reverse");
 	for (group = 0; group < HW_OSD_COUNT; group++)
@@ -2980,6 +3218,12 @@ void osd_init_hw(void)
 
 	osd_vpu_power_on();
 
+	if (get_cpu_id().family_id == MESON_CPU_MAJOR_ID_T5W)
+		osd_hw.path_ctrl_independ = 1;
+
+	if (osd_hw.path_ctrl_independ)
+		independ_path_default_regs();
+
 	/* here we will init default value ,these value only set once . */
 	if (!logo_loaded) {
 		/* init vpu fifo control register */
@@ -2987,8 +3231,10 @@ void osd_init_hw(void)
 		osd_logi("VPP_OFIFO_SIZE:0x%x\n", data32);
 		if (osd_hw.osd_ver == OSD_HIGH_ONE) {
 			data32 &= ~((0xfff << 20) | 0x3fff);
-			data32 |= (0xfff << 20);
-			data32 |= (0xfff + 1);
+			if (get_cpu_id().family_id == MESON_CPU_MAJOR_ID_T5D)
+				ofifo_size = 0x77f;
+			data32 |= (ofifo_size << 20);
+			data32 |= (ofifo_size + 1);
 			osd_reg_write(VPP_OFIFO_SIZE, data32);
 		}
 
@@ -3002,14 +3248,20 @@ void osd_init_hw(void)
 			data32 &= ~(0x1f << 5); /* bit[9:5] HOLD_FIFO_LINES */
 			data32 |= 0x18 << 5;
 		} else {
-			if (osd_hw.osd_ver == OSD_HIGH_ONE)
+			s = getenv_ulong("viu1_hold_line", 10, 0);
+			if (s) {
+				holdline = s;
+				data32 |= holdline << 5;  /* hold_fifo_lines */
+			} else {
+				if (osd_hw.osd_ver == OSD_HIGH_ONE)
 #ifdef CONFIG_KHADAS_LCD
-				data32 |= 4 << 5;  /* hold_fifo_lines */
+					data32 |= 4 << 5;  /* hold_fifo_lines */
 #else
-				data32 |= 8 << 5;  /* hold_fifo_lines */
+					data32 |= 8 << 5;  /* hold_fifo_lines */
 #endif
-			else
-				data32 |= 4 << 5;  /* hold_fifo_lines */
+				else
+					data32 |= 4 << 5;  /* hold_fifo_lines */
+			}
 		}
 		/* burst_len_sel: 3=64 */
 		if (osd_hw.osd_ver == OSD_HIGH_ONE) {
@@ -3057,6 +3309,7 @@ void osd_init_hw(void)
 		data32 |= 0xff << 6;
 		osd_reg_write(VIU_OSD1_CTRL_STAT2 , data32);
 		osd_reg_write(VIU_OSD2_CTRL_STAT2 , data32);
+		logo_loaded = 1;
 	}
 
 	if (osd_hw.osd_ver <= OSD_NORMAL)
@@ -3081,10 +3334,20 @@ void osd_init_hw(void)
 	osd_hw.free_scale[OSD1].h_enable = 0;
 	osd_hw.free_scale[OSD2].v_enable = 0;
 	osd_hw.free_scale[OSD2].v_enable = 0;
-	if (osd_reverse != NULL && strcmp(osd_reverse, "all,true") == 0)
-		osd_hw.osd_reverse[OSD1] = osd_hw.osd_reverse[OSD2] = 1;
-	else
-		osd_hw.osd_reverse[OSD1] = osd_hw.osd_reverse[OSD2] = 0;
+
+	if (osd_reverse) {
+		if (!strcmp(osd_reverse, "all,true"))
+			reverse_val = REVERSE_XY;
+		else if (!strcmp(osd_reverse, "all,x_rev"))
+			reverse_val = REVERSE_X;
+		else if (!strcmp(osd_reverse, "all,y_rev"))
+			reverse_val = REVERSE_Y;
+		else
+			reverse_val = REVERSE_NONE;
+	}
+	osd_hw.osd_reverse[OSD1] = reverse_val;
+	osd_hw.osd_reverse[OSD2] = reverse_val;
+
 	osd_hw.rotation_pandata[OSD1].x_start = 0;
 	osd_hw.rotation_pandata[OSD1].y_start = 0;
 	osd_hw.rotation_pandata[OSD2].x_start = 0;
@@ -3112,13 +3375,17 @@ void osd_init_hw(void)
 		osd_hw.free_scale_mode[OSD1] = 0;
 		osd_hw.free_scale_mode[OSD2] = 0;
 	}
-	memset(osd_hw.rotate, 0, sizeof(struct osd_rotate_s));
+	memset(osd_hw.rotate, 0, sizeof(struct osd_rotate_s) * HW_OSD_COUNT);
 	if ((get_cpu_id().family_id == MESON_CPU_MAJOR_ID_G12A) ||
 		((get_cpu_id().family_id == MESON_CPU_MAJOR_ID_G12B) &&
 		(get_cpu_id().chip_rev == MESON_CPU_CHIP_REVISION_A)))
 		osd_hw.shift_line = 1;
 	else
 		osd_hw.shift_line = 0;
+
+	if (get_cpu_id().family_id == MESON_CPU_MAJOR_ID_T5W)
+		osd_hw.mif_linear = 1;
+
 	return;
 }
 

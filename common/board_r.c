@@ -124,6 +124,12 @@ static int initr_caches(void)
 	enable_caches();
 	return 0;
 }
+
+static int initr_mmu_update_text_attr(void)
+{
+	mmu_update_text_attr();
+	return 0;
+}
 #endif
 
 __weak int fixup_cpu(void)
@@ -267,6 +273,10 @@ static int initr_malloc(void)
 #endif
 	/* The malloc area is immediately below the monitor copy in DRAM */
 	malloc_start = gd->relocaddr - TOTAL_MALLOC_LEN;
+#ifdef CONFIG_AML_UASAN
+	/* skip red zone size */
+	malloc_start -= MEM_SECTION_RED_ZONE_SIZE;
+#endif
 	mem_malloc_init((ulong)map_sysmem(malloc_start, TOTAL_MALLOC_LEN),
 			TOTAL_MALLOC_LEN);
 	return 0;
@@ -458,6 +468,17 @@ static int initr_env(void)
 #endif /* CONFIG_SYS_EXTBDINFO */
 
 	TE(__func__);
+#ifdef CONFIG_AMLOGIC_TIME_PROFILE
+	{
+		char *tmp_env = NULL;
+
+		tmp_env = getenv("time_profile");
+		if (tmp_env && !strcmp(tmp_env, "1")) {
+			gd->time_print_flag = 1;
+			printf("enable time profile print\n");
+		}
+	}
+#endif
 
 	return 0;
 }
@@ -679,6 +700,20 @@ static int initr_kbd(void)
 }
 #endif
 
+#ifdef CONFIG_YOCTO
+static int initr_check_factory_reset(void)
+{
+	if (getenv("factory-reset")) {
+		char *pcmd;
+
+		pcmd = getenv("check_factory_reset");
+		if (pcmd)
+			run_command(pcmd, 0);
+	}
+	return 0;
+}
+#endif /* CONFIG_YOCTO */
+
 static int run_main_loop(void)
 {
 #ifdef CONFIG_SANDBOX
@@ -707,6 +742,9 @@ init_fnc_t init_sequence_r[] = {
 	initr_caches,
 #endif
 	initr_reloc_global_data,
+#ifdef CONFIG_ARM
+	initr_mmu_update_text_attr,
+#endif
 #if defined(CONFIG_SYS_INIT_RAM_LOCK) && defined(CONFIG_E500)
 	initr_unlock_ram_in_cache,
 #endif
@@ -844,6 +882,9 @@ init_fnc_t init_sequence_r[] = {
 	/* PPC has a udelay(20) here dating from 2002. Why? */
 #ifdef CONFIG_CMD_NET
 	initr_ethaddr,
+#endif
+#ifdef CONFIG_YOCTO
+	initr_check_factory_reset,
 #endif
 #ifdef CONFIG_BOARD_LATE_INIT
 	board_late_init,

@@ -1,23 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
  * common/cmd_efuse.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #include <config.h>
 #include <common.h>
@@ -27,12 +14,17 @@
 #include <asm/arch/efuse.h>
 #include <asm/arch/bl31_apis.h>
 #include <asm/cpu_id.h>
+#include <amlogic/aml_efuse.h>
 
 #define CMD_EFUSE_WRITE            0
 #define CMD_EFUSE_READ             1
+#define CMD_EFUSE_READ_CALI        2
+#define CMD_EFUSE_READ_CALI_ITEM   3
 #define CMD_EFUSE_SECURE_BOOT_SET  6
 #define CMD_EFUSE_PASSWORD_SET     7
 #define CMD_EFUSE_CUSTOMER_ID_SET  8
+
+#define CMD_EFUSE_CHECK_PATTERN_ITEM   10
 
 #define CMD_EFUSE_AMLOGIC_SET      20
 
@@ -61,9 +53,10 @@ void get_mac(char* c)
 
 int cmd_efuse(int argc, char * const argv[], char *buf)
 {
-	int i, action = -1;
+	//int i, action = -1;
+	int i, action;
 	loff_t offset;
-	uint32_t size, max_size;
+	uint32_t size = 0, max_size;
 	char *end;
 	char *s;
 	int ret;
@@ -94,6 +87,14 @@ int cmd_efuse(int argc, char * const argv[], char *buf)
 		action = CMD_EFUSE_READ;
 	} else if (strncmp(argv[1], "write", 5) == 0) {
 		action = CMD_EFUSE_WRITE;
+	} else if (strncmp(argv[1], "cali_read", 9) == 0) {
+		action = CMD_EFUSE_READ_CALI;
+	} else if (strncmp(argv[1], "item_read", 9) == 0) {
+		action = CMD_EFUSE_READ_CALI_ITEM;
+		goto efuse_action;
+	} else if (strncmp(argv[1], "check", 9) == 0) {
+		action = CMD_EFUSE_CHECK_PATTERN_ITEM;
+		goto efuse_action;
 	} else if (strncmp(argv[1], "secure_boot_set", 15) == 0) {
 		action = CMD_EFUSE_SECURE_BOOT_SET;
 		goto efuse_action;
@@ -161,7 +162,6 @@ efuse_action:
 		}
 		printf("\n");
 	}
-
 	/* efuse write */
 	else if (action == CMD_EFUSE_WRITE) {
 		if (argc < 5) {
@@ -178,6 +178,42 @@ efuse_action:
 		} else {
 			printf("%s written done.\n", __func__);
 		}
+	} else if (action == CMD_EFUSE_READ_CALI) {
+		memset(buf, 0, size);
+		ret = efuse_read_cali(buf, size, offset);
+		if (ret == -1) {
+			printf("ERROR: efuse read cali data fail!\n");
+			return -1;
+		}
+
+		if (ret != size)
+			printf("ERROR: read %d byte(s) not %d byte(s) data\n",
+			       ret, size);
+		printf("efuse read cali data");
+		for (i = 0; i < size; i++) {
+			if (i%16 == 0)
+				printf("\n");
+			printf(":%02x", buf[i]);
+		}
+		printf("\n");
+	} else if (action == CMD_EFUSE_READ_CALI_ITEM) {
+		s = argv[2];
+		memset(buf, 0, size);
+		ret = efuse_get_cali_item(s);
+		if (ret < 0) {
+			printf("ERROR: efuse read cali item data fail!\n");
+			return -1;
+		}
+		printf("efuse %s cali data=0x%x\n",s,ret);
+	} else if (action == CMD_EFUSE_CHECK_PATTERN_ITEM) {
+		s = argv[2];
+		ret = efuse_check_pattern_item(s);
+		if (ret < 0) {
+			printf("ERROR: efuse check pattern fail!\n");
+			return -1;
+		}
+		printf("efuse %s %s\n", s, ret > 0 ? "has been written" : "is not write");
+		return ret == 0 ? 1 : 0; //cmd return 0: written, 1: not write
 	} else if (CMD_EFUSE_SECURE_BOOT_SET == action) {
 		/*efuse secure_boot_set*/
 
@@ -287,7 +323,13 @@ int do_efuse(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 static char efuse_help_text[] =
 #ifndef CONFIG_AML_MESON_AXG
 	"[read/write offset size [data]]\n"
-	"  [read/wirte]  - read or write 'size' data from\n"
+	"  [cali_read]  read from cali\n"
+	"                   -example: [efuse cali_read 0 7]; offset is 0,size is 7. \n"
+	"  [item_read]  read cali value\n"
+	"                  [item_read sensor/saradc/mipicsi/hdmirx/eth/cvbs]\n"
+	"  [check]      -check if pattern is write\n"
+	"                  [check dgpk1|dgpk2|aud_id]\n"
+	"  [read/write]  - read or write 'size' data from\n"
 	"                  'offset' from efuse user data ;\n"
 	"  [offset]      - the offset byte from the beginning\n"
 	"                  of efuse user data zone;\n"
@@ -303,6 +345,93 @@ U_BOOT_CMD(
 	efuse,	5,	1,	do_efuse,
 	"efuse commands", efuse_help_text
 );
+
+#ifdef CONFIG_EFUSE_OBJ_API
+int do_efuse_obj(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
+{
+	//uint32_t rc = CMD_RET_FAILURE;
+	uint32_t rc;
+	uint8_t set = 0;
+	uint32_t obj_id = 0;
+	uint8_t buff[32];
+	uint32_t bufflen = sizeof(buff);
+	uint32_t size = 0;
+
+	if (argc < 3 || argc > 4) {
+		printf("Invalid number of arguments %d\n", argc);
+		return CMD_RET_USAGE;
+	}
+
+	memset(&buff[0], 0, sizeof(buff));
+
+	if (strcasecmp(argv[1], "set") == 0) {
+		set = 1;
+	}
+	else if (strcasecmp(argv[1], "get") == 0) {
+		set = 0;
+	}
+	else {
+		printf("Unknown command\n");
+		return CMD_RET_USAGE;
+	}
+
+	if (strcasecmp(argv[2], "usb-boot-disable") == 0) {
+		obj_id = EFUSE_OBJ_LICENSE_DISABLE_USB_BOOT;
+	}
+	else if (strcasecmp(argv[2], "usb-password-protect") == 0) {
+		obj_id = EFUSE_OBJ_LICENSE_ENABLE_USB_BOOT_PASSWORD;
+	}
+	else if (strcasecmp(argv[2], "jtag-disable") == 0) {
+		obj_id = EFUSE_OBJ_LICENSE_DISABLE_JTAG_ALL;
+	}
+	else {
+		printf("Unknown object ID\n");
+		return CMD_RET_USAGE;
+	}
+
+	if (set) {
+		//rc = efuse_obj_write(obj_id, (size ? &buff[0] : NULL), size); //coverity error
+		rc = efuse_obj_write(obj_id, NULL, size);
+
+		if (rc == EFUSE_OBJ_SUCCESS)
+			rc = CMD_RET_SUCCESS;
+		else {
+			printf("Error setting eFUSE object: %d\n", rc);
+			rc = CMD_RET_FAILURE;
+		}
+	}
+	else {
+		rc = efuse_obj_read(obj_id, &buff[0], &bufflen);
+		if (rc == EFUSE_OBJ_SUCCESS) {
+			int i;
+
+			for (i = 0; i < bufflen; i++) {
+				printf("%02x%s", buff[i], ((i && i % 16 == 15) || (i == bufflen - 1) ? "\n" : " "));
+			}
+			rc = CMD_RET_SUCCESS;
+		}
+		else {
+			printf("Error getting eFUSE object: %d\n", rc);
+			rc = CMD_RET_FAILURE;
+		}
+	}
+
+	return rc;
+}
+
+static char efuse_obj_help_text[] =
+	"[set | get] <object-id> {<object-value-hexdump-string>}\n"
+	"\n"
+	"  usb-boot-disable      : Permanently disable USB boot\n"
+	"  usb-password-protect  : Enable USB boot password protection\n"
+	"  jtag-disable          : Permanently disable JTAG\n"
+	"\n";
+
+U_BOOT_CMD(
+	efuse_obj,	4,	0,	do_efuse_obj,
+	"eFUSE object program commands", efuse_obj_help_text
+);
+#endif /* CONFIG_EFUSE_OBJ_API */
 
 #include <asm/arch/secure_apb.h>
 

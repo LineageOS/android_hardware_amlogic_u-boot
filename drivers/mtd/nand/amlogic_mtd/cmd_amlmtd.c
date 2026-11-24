@@ -1,24 +1,12 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * drivers/mtd/nand/amlogic_mtd/cmd_amlmtd.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
-/* cmd c files for aml mtd, overide amlnf cmds */
+/* cmd c files for aml mtd, override amlnf cmds */
 #include <config.h>
 #include <common.h>
 #include <command.h>
@@ -47,8 +35,8 @@ static void dump_args(int argc, char * const argv[])
 
 /*
  * operations for bootloader
- * we call it rom as legarcy reasons.
- * call nand's opeartions.
+ * we call it rom as latency reasons.
+ * call nand's operations.
  * switch to normal device after doing this.
  */
 #define CONFIG_AMLMTD_CURRDEV	(0)
@@ -148,7 +136,7 @@ static int do_rom_ops(cmd_tbl_t * cmdtp, int flag, int argc, char * const argv[]
 			cpy = (ulong)simple_strtoul(argv[base], NULL, 16);
 			copy_num = CONFIG_BL2_COPY_NUM;
 			if (cpy >= copy_num) {
-				printk("max cpies %d\n", copy_num);
+				printk("max copies %d\n", copy_num);
 				ret = CMD_RET_USAGE;
 				goto _out;
 			}
@@ -270,7 +258,7 @@ static int do_bl2_ops(cmd_tbl_t * cmdtp, int flag, int argc, char * const argv[]
 			copy_num = CONFIG_BL2_COPY_NUM;
 			cpy = (ulong)simple_strtoul(argv[base], NULL, 16);
 			if (cpy >= copy_num) {
-				printk("max cpies %d\n", copy_num);
+				printk("max copies %d\n", copy_num);
 				ret = CMD_RET_USAGE;
 				goto _out;
 			}
@@ -392,7 +380,7 @@ static int do_fip_ops(cmd_tbl_t * cmdtp, int flag, int argc, char * const argv[]
 		} else {
 			cpy = (ulong)simple_strtoul(argv[base], NULL, 16);
 			if (cpy >= CONFIG_TPL_COPY_NUM) {
-				printk("max cpies %d\n", CONFIG_TPL_COPY_NUM);
+				printk("max copies %d\n", CONFIG_TPL_COPY_NUM);
 				ret = CMD_RET_USAGE;
 				goto _out;
 			}
@@ -474,8 +462,6 @@ static int do_dtb_ops(cmd_tbl_t *cmdtp, int flag, int argc, char *const argv[])
  * operations for key.
  * should never be used by users, just for nand team debug.
  */
-extern int amlnf_key_read(u8 *buf, int len, uint32_t *actual_lenth);
-extern int amlnf_key_write(u8 *buf, int len, uint32_t *actual_lenth);
 extern int amlnf_key_erase(void);
 static int do_key_ops(cmd_tbl_t *cmdtp, int flag, int argc, char *const argv[])
 {
@@ -541,7 +527,7 @@ static int do_amlmtd(cmd_tbl_t *cmdtp, int flag, int argc, char *const argv[])
 	char subcmd[4];
 
     if (argc < 2) return CMD_RET_USAGE;
-	/* process subcmd which is longger than 3 characaters */
+	/* process subcmd which is longer than 3 characters */
     c = find_cmd_tbl(argv[1], cmd_amlmtd_sub, ARRAY_SIZE(cmd_amlmtd_sub));
 	if (!c) {
 		strncpy(subcmd, argv[1], 3);
@@ -561,37 +547,38 @@ static int do_amlmtd(cmd_tbl_t *cmdtp, int flag, int argc, char *const argv[])
     return CMD_RET_USAGE;
 }
 
-
+#define CONFIG_AMLNF_BL2_BOOTLOADER	0
 #ifdef CONFIG_SYS_LONGHELP
 static char amlmtd_help_text[] =
 #ifndef CONFIG_DISCRETE_BOOTLOADER
-    "amlnf rom_read addr off size	- read uboot by offset.\n"
+	"amlnf rom_read addr off size	- read uboot by offset.\n"
     "amlnf rom_write addr off size	- write all uboot at once.\n"
     "amlnf rom_erase  - erase whole boot area\n"
 #else
-#if 0 /* hide for interal usage */
-    "amlnf rom_erase [cpy]	- erase bl2 area, erase all without cpy!\n"
-    "amlnf rom_read addr off size	- read bl2 by offset.\n"
-    "amlnf rom_write addr [off] size	- write bl2.\n"
-    "\t[off] inside offset\n\twirte all copies if without off\n"
+#if CONFIG_AMLNF_BL2_BOOTLOADER /* hide for internal usage */
+	"amlnf rom_erase [cpy]	- erase bl2 area, erase all without cpy!\n"
+	"amlnf rom_read addr off size	- read bl2 by offset.\n"
+	"amlnf rom_write addr [off] size	- write bl2.\n"
+	"\t[off] inside offset\n\twrite all copies if without off\n"
 #endif
-    "amlnf bl2_info	- show bl2 infos\n"
-    "amlnf bl2_erase [cpy]	- erase bl2 area, erase all without cpy!\n"
-    "amlnf bl2_read addr cpy size	- read bl2 by cpy.\n"
-    "amlnf bl2_write addr [cpy] size	- write bl2.\n"
-    "\t[cpy] copy to operate\n\twirte all copies if without cpy\n"
-    "amlnf fip_info	- show fip infos\n"
-    "amlnf fip_read addr off size	- read fip.\n"
-    "amlnf fip_write addr [off] size	- write fip.\n"
-    "\t[off] inside offset\n\twirte all copies if without off\n"
-    "amlnf fip_erase [cpy]	- erase fip area, erase all without cpy!\n"
+	"amlnf bl2_info	- show bl2 infos\n"
+	"amlnf bl2_erase [cpy]	- erase bl2 area, erase all without cpy!\n"
+	"amlnf bl2_read addr cpy size	- read bl2 by cpy.\n"
+	"amlnf bl2_write addr [cpy] size	- write bl2.\n"
+	"\t[cpy] copy to operate\n\twrite all copies if without cpy\n"
+	"amlnf fip_info	- show fip infos\n"
+	"amlnf fip_read addr off size	- read fip.\n"
+	"amlnf fip_write addr [off] size	- write fip.\n"
+	"\t[off] inside offset\n\twrite all copies if without off\n"
+	"amlnf fip_erase [cpy]	- erase fip area, erase all without cpy!\n"
 #endif
-    "amlnf dtb_read/write addr size	- read/write dtd.\n"
-    "amlnf dtb_erase    - erase dtb area!\n"
-    "amlnf key_read/write addr size	- read/write keys.\n"
-    "amlnf key_erase    - erase keys!\n"
+	"amlnf dtb_read/write addr size	- read/write dtd.\n"
+	"amlnf dtb_erase    - erase dtb area!\n"
+	"amlnf key_read/write addr size	- read/write keys.\n"
+	"amlnf key_erase    - erase keys!\n"
 	"";
 #endif
+
 U_BOOT_CMD(
 	amlnf, CONFIG_SYS_MAXARGS, 0, do_amlmtd,
 	"aml mtd nand sub-system",

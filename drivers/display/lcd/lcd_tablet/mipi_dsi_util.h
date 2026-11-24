@@ -1,17 +1,8 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
  * drivers/display/lcd/lcd_tablet/mipi_dsi_util.h
  *
- * Copyright (C) 2017 Amlogic, Inc. All rights reserved.
- *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
  */
 
@@ -21,7 +12,7 @@
 
 /* ********************************************************
  * MIPI DSI Data Type/ MIPI DCS Command Type Definitions
- * Pheripheral to Host
+ * Peripheral to Host
  */
 enum mipi_dsi_data_type_host_e {
 	DT_VSS                  = 0x01,
@@ -105,7 +96,7 @@ enum mipi_dsi_data_type_host_e {
 #define DCS_WRITE_MEMORY_CONTINUE    0x3c
 #define DCS_WRITE_MEMORY_START       0x2c
 
-/* Pheripheral to Host
+/* Peripheral to Host
  * normal: 0x87(LPDT), data_type, 0, 0, ecc.  (write or tearing-effect)
  * error:  0x87(LPDT), 0x02, error_code[15:0], ecc.
  * short read: 0x87, data_type, data0, data1, ecc
@@ -456,7 +447,7 @@ enum tv_enc_lcd_type_e {
 
 /* DPHY standard timing */
 /* unit: MHz */
-#define MIPI_PHY_CLK_MAX            1000
+#define MIPI_PHY_CLK_MAX            1000000000
 
 /* **** DPHY timing parameter       Value (unit: 0.01ns) **** */
 /* >100ns (4M) */
@@ -471,7 +462,7 @@ enum tv_enc_lcd_type_e {
 #define DPHY_TIME_LP_TA_GETX(ui)    (5 * DPHY_TIME_LP_LPX(ui))
 /* >100ns */
 #define DPHY_TIME_HS_EXIT(ui)       (110 * 100)
-/* max(8*ui, 60+4*ui), (teot)<105+12*ui */
+/* max(8*ui, 60+4*ui), (test)<105+12*ui */
 #define DPHY_TIME_HS_TRAIL(ui)      ((ui > (60 * 100 / 4)) ? \
 					(8 * ui) : ((60 * 100) + 4 * ui))
 /* (40+4*ui, 85+6*ui) */
@@ -479,7 +470,7 @@ enum tv_enc_lcd_type_e {
 /* hs_prepare+hs_zero >145+10*ui */
 #define DPHY_TIME_HS_ZERO(ui)       (160 * 100 + 10 * ui - \
 					DPHY_TIME_HS_PREPARE(ui))
-/* >60ns, (teot)<105+12*ui */
+/* >60ns, (test)<105+12*ui */
 #define DPHY_TIME_CLK_TRAIL(ui)     (70 * 100)
 /* >60+52*ui */
 #define DPHY_TIME_CLK_POST(ui)      (2 * (60 * 100 + 52 * ui))

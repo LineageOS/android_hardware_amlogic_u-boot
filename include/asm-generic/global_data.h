@@ -22,6 +22,14 @@
 
 #ifndef __ASSEMBLY__
 #include <linux/list.h>
+#ifdef CONFIG_AML_UASAN
+#include <amlogic/uasan.h>
+#endif
+
+#ifdef CONFIG_AMLOGIC_TIME_PROFILE
+uint32_t get_time(void);
+#include <initcall.h>
+#endif
 
 typedef struct global_data {
 	bd_t *bd;
@@ -93,6 +101,21 @@ typedef struct global_data {
 #endif
 	struct udevice *cur_serial_dev;	/* current serial device */
 	struct arch_global_data arch;	/* architecture-specific data */
+#ifdef CONFIG_AML_UASAN
+	int	      uasan_enabled;
+	int	      in_asan_report;
+	unsigned long use_mem_end;
+	unsigned long use_mem_size;
+	unsigned long phy_mem_low;
+	unsigned long phy_mem_high;
+	unsigned long shadow_addr;
+	unsigned long shadow_size;
+	unsigned long section_red_zones[SECTION_RED_ZONE_NUM];
+#endif
+#ifdef CONFIG_AMLOGIC_TIME_PROFILE
+	struct init_call_time ict[INITCALL_CNT];
+	unsigned int time_print_flag;
+#endif
 } gd_t;
 #endif
 
@@ -109,5 +132,7 @@ typedef struct global_data {
 #define GD_FLG_ENV_READY	0x00080	/* Env. imported into hash table   */
 #define GD_FLG_SERIAL_READY	0x00100	/* Pre-reloc serial console ready  */
 #define GD_FLG_FULL_MALLOC_INIT	0x00200	/* Full malloc() is ready	   */
+
+#define GD_FLG_CACHE_EN		0x10000 /* Cache enabled                   */
 
 #endif /* __ASM_GENERIC_GBL_DATA_H */

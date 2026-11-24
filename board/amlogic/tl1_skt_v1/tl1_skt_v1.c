@@ -1,22 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
+ * board/amlogic/tl1_skt_v1/tl1_skt_v1.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #include <common.h>
 #include <malloc.h>
@@ -62,6 +50,7 @@
 #ifdef CONFIG_AML_SPICC
 #include <amlogic/spicc.h>
 #endif
+#include <partition_table.h>
 
 DECLARE_GLOBAL_DATA_PTR;
 
@@ -459,7 +448,7 @@ static void hdmi_tx_set_hdmi_5v(void)
 static struct mtd_partition normal_partition_info[] = {
 #ifdef CONFIG_DISCRETE_BOOTLOADER
     /* MUST NOT CHANGE this part unless u know what you are doing!
-     * inherent parition for descrete bootloader to store fip
+     * inherent partition for discrete bootloader to store fip
      * size is determind by TPL_SIZE_PER_COPY*TPL_COPY_NUM
      * name must be same with TPL_PART_NAME
      */
@@ -593,7 +582,7 @@ U_BOOT_DEVICES(meson_i2cs) = {
 /*
  *GPIOAO_10//I2C_SDA_AO
  *GPIOAO_11//I2C_SCK_AO
- *pinmux configuration seperated with i2c controller configuration
+ *pinmux configuration separated with i2c controller configuration
  * config it when you use
  */
 void set_i2c_ao_pinmux(void)
@@ -650,27 +639,50 @@ int board_init(void)
 #ifdef CONFIG_BOARD_LATE_INIT
 int board_late_init(void)
 {
+
 		//update env before anyone using it
+	if (getenv("default_env")) {
+		printf("factory reset, need default all uboot env\n");
+		run_command("defenv_reserv;setenv upgrade_step 2; saveenv;", 0);
+	}
 		run_command("get_rebootmode; echo reboot_mode=${reboot_mode}; "\
 						"if test ${reboot_mode} = factory_reset; then "\
 						"defenv_reserv aml_dt;setenv upgrade_step 2;save; fi;", 0);
 		run_command("if itest ${upgrade_step} == 1; then "\
 						"defenv_reserv; setenv upgrade_step 2; saveenv; fi;", 0);
+	run_command("run bcb_cmd", 0);
 		/*add board late init function here*/
 #ifndef DTB_BIND_KERNEL
-		int ret;
-		ret = run_command("store dtb read $dtb_mem_addr", 1);
-        if (ret) {
+		if (has_boot_slot == 0) {
+			int ret;
+			ret = run_command("store dtb read $dtb_mem_addr", 1);
+			if (ret) {
 				printf("%s(): [store dtb read $dtb_mem_addr] fail\n", __func__);
 #ifdef CONFIG_DTB_MEM_ADDR
 				char cmd[64];
 				printf("load dtb to %x\n", CONFIG_DTB_MEM_ADDR);
 				sprintf(cmd, "store dtb read %x", CONFIG_DTB_MEM_ADDR);
 				ret = run_command(cmd, 1);
-                if (ret) {
-						printf("%s(): %s fail\n", __func__, cmd);
+				if (ret) {
+					printf("%s(): %s fail\n", __func__, cmd);
 				}
 #endif
+			}
+		} else {
+			printf("%s(): ab update mode, use dtb in kernel img \n", __func__);
+			char cmd[128];
+			int ret;
+			if (!getenv("dtb_mem_addr")) {
+				sprintf(cmd, "setenv dtb_mem_addr 0x%x", CONFIG_DTB_MEM_ADDR);
+				printf("%s(): cmd : %s\n", __func__, cmd);
+				run_command(cmd, 0);
+			}
+			sprintf(cmd, "imgread dtb ${boot_part} ${dtb_mem_addr}");
+			printf("%s(): cmd : %s\n", __func__, cmd);
+			ret = run_command(cmd, 0);
+			if (ret) {
+				printf("%s(): cmd[%s] fail, ret=%d\n", __func__, cmd, ret);
+			}
 		}
 #elif defined(CONFIG_DTB_MEM_ADDR)
 		{
@@ -680,7 +692,7 @@ int board_late_init(void)
 						sprintf(cmd, "setenv dtb_mem_addr 0x%x", CONFIG_DTB_MEM_ADDR);
 						run_command(cmd, 0);
 				}
-				sprintf(cmd, "imgread dtb boot ${dtb_mem_addr}");
+				sprintf(cmd, "imgread dtb ${boot_part} ${dtb_mem_addr}");
 				ret = run_command(cmd, 0);
                 if (ret) {
 						printf("%s(): cmd[%s] fail, ret=%d\n", __func__, cmd, ret);
@@ -706,10 +718,37 @@ int board_late_init(void)
 #endif
 
 #ifdef CONFIG_AML_V2_FACTORY_BURN
-	if (0x1b8ec003 == readl(P_PREG_STICKY_REG2))
+	if (0x1b8ec003 == readl(P_PREG_STICKY_REG2)) {
 		aml_try_factory_usb_burning(1, gd->bd);
-		aml_try_factory_sdcard_burning(0, gd->bd);
+	}
+	aml_try_factory_sdcard_burning(0, gd->bd);
 #endif// #ifdef CONFIG_AML_V2_FACTORY_BURN
+
+	unsigned char chipid[16];
+
+	memset(chipid, 0, 16);
+
+	if (get_chip_id(chipid, 16) != -1) {
+		char chipid_str[32];
+		int i, j;
+		char buf_tmp[4];
+
+		memset(chipid_str, 0, 32);
+
+		char *buff = &chipid_str[0];
+
+		for (i = 0, j = 0; i < 12; ++i) {
+			sprintf(&buf_tmp[0], "%02x", chipid[15 - i]);
+			if (strcmp(buf_tmp, "00") != 0) {
+				sprintf(buff + j, "%02x", chipid[15 - i]);
+				j = j + 2;
+			}
+		}
+		setenv("cpu_id", chipid_str);
+		printf("buff: %s\n", buff);
+	} else {
+		setenv("cpu_id", "1234567890");
+	}
 
 	return 0;
 }

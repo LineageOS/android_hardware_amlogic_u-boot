@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * drivers/usb/gadget/v2_burning/v2_sdc_burn/optimus_sdc_update.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include "optimus_sdc_burn_i.h"
 #include <partition_table.h>
@@ -40,7 +28,7 @@ int optimus_device_probe(const char* interface, const char* inPart)
 {
 	block_dev_desc_t *dev_desc=NULL;
 	int dev=0;
-	int part=1;
+	int part=-1;//-1 is auto mode
 	char *ep;
 
 	dev = (int)simple_strtoul(inPart, &ep, 16);
@@ -112,7 +100,7 @@ s64 storage_get_partition_size_in_byte(const char* partName)
         return AML_DTB_IMG_MAX_SZ;
     }
 
-    ret = store_get_partititon_size((u8*)partName, &size);
+    ret = store_get_partition_size((u8 *)partName, &size);
     if (ret) {
         SDC_ERR("Fail to get size for part %s\n", partName);
         return 0;
@@ -272,7 +260,7 @@ _finish:
 
 //step 1: get script file size, and get script file contents
 //step 2: read image file
-//"Usage: sdc_update partiton image_file_path [imgFmt, verifyFile]\n"   //usage
+//"Usage: sdc_update partition image_file_path [imgFmt, verifyFile]\n"   //usage
 int do_sdc_update(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 {
     int rcode = 0;

@@ -1,23 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
-
+ * common/ini/ini_io.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 #include "ini_config.h"
 
@@ -342,6 +329,59 @@ int SaveBackLightParam(int wr_size, unsigned char data_buf[]) {
     return tmp_ret;
 }
 
+int ReadTconSpiParam(unsigned char data_buf[]) {
+    int rd_size = 0;
+
+    if (data_buf == NULL) {
+        return -1;
+    }
+
+    rd_size = ReadIniData(CS_LCD_TCON_SPI_ITEM_NAME, data_buf);
+
+    return rd_size;
+}
+
+int SaveTconSpiParam(int wr_size, unsigned char data_buf[]) {
+    int tmp_ret = 0;
+
+    if (data_buf == NULL) {
+        return -1;
+    }
+
+    tmp_ret = WriteIniData(CS_LCD_TCON_SPI_ITEM_NAME, wr_size, data_buf);
+    if (tmp_ret != wr_size) {
+        return -1;
+    }
+
+    return tmp_ret;
+}
+
+int ReadLcdOpticalParam(unsigned char data_buf[])
+{
+	int rd_size = 0;
+
+	if (!data_buf)
+		return -1;
+
+	rd_size = ReadIniData(CS_LCD_OPTICAL_ITEM_NAME, data_buf);
+
+	return rd_size;
+}
+
+int SaveLcdOpticalParam(int wr_size, unsigned char data_buf[])
+{
+	int tmp_ret = 0;
+
+	if (!data_buf)
+		return -1;
+
+	tmp_ret = WriteIniData(CS_LCD_OPTICAL_ITEM_NAME, wr_size, data_buf);
+	if (tmp_ret != wr_size)
+		return -1;
+
+	return tmp_ret;
+}
+
 int ReadTconBinParam(unsigned char data_buf[]) {
     int rd_size = 0;
 
@@ -461,7 +501,9 @@ unsigned int CalCRC32(unsigned int crc, const unsigned char *ptr, int buf_len) {
         0xedb88320, 0xf00f9344, 0xd6d6a3e8, 0xcb61b38c, 0x9b64c2b0, 0x86d3d2d4, 0xa00ae278, 0xbdbdf21c };
 
     unsigned int crcu32 = crc;
-    if (buf_len < 0) {
+    unsigned char b;
+
+    if (buf_len <= 0) {
         return 0;
     }
 
@@ -471,7 +513,7 @@ unsigned int CalCRC32(unsigned int crc, const unsigned char *ptr, int buf_len) {
 
     crcu32 = ~crcu32;
     while (buf_len--) {
-        unsigned char b = *ptr++;
+        b = *ptr++;
         crcu32 = (crcu32 >> 4) ^ s_crc32[(crcu32 & 0xF) ^ (b & 0xF)];
         crcu32 = (crcu32 >> 4) ^ s_crc32[(crcu32 & 0xF) ^ (b >> 4)];
     }

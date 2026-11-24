@@ -1,23 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
  * drivers/vpu/aml_vpu_ctrl.h
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #ifndef __VPU_CTRL_H__
 #define __VPU_CTRL_H__
@@ -71,6 +58,11 @@
 /* freq max=666M, default=666M */
 #define CLK_LEVEL_DFT_G12A     7
 #define CLK_LEVEL_MAX_G12A     8
+
+/* T5D */
+/* freq max=400M, default=400M */
+#define CLK_LEVEL_DFT_T5D     5
+#define CLK_LEVEL_MAX_T5D     6
 
 
 /* vpu clk setting */
@@ -184,9 +176,9 @@ static struct vpu_ctrl_s vpu_mem_pd_tm2[] = {
 };
 
 /* ******************************************************* */
-/*              VPU_HDMI ISO pre: before reset               */
+/*              VPU_HDMI POWER               */
 /* ******************************************************* */
-static struct vpu_ctrl_s vpu_hdmi_iso_pre_gxb[] = {
+static struct vpu_ctrl_s vpu_pwr_gxb[] = {
 	/* reg,                val, bit, len */
 	{AO_RTI_GEN_PWR_SLEEP0,  1,   8,   1},
 	{VPU_REG_END,            0,   0,   0},
@@ -195,13 +187,13 @@ static struct vpu_ctrl_s vpu_hdmi_iso_pre_gxb[] = {
 /* ******************************************************* */
 /*              VPU_HDMI ISO                */
 /* ******************************************************* */
-static struct vpu_ctrl_s vpu_hdmi_iso_gxb[] = {
+static struct vpu_ctrl_s vpu_iso_gxb[] = {
 	/* reg,                val, bit, len */
 	{AO_RTI_GEN_PWR_SLEEP0,  1,   9,   1},
 	{VPU_REG_END,            0,   0,   0},
 };
 
-static struct vpu_ctrl_s vpu_hdmi_iso_sm1[] = {
+static struct vpu_ctrl_s vpu_iso_sm1[] = {
 	/* reg,                val, bit, len */
 	{AO_RTI_GEN_PWR_ISO0,    1,   8,   1},
 	{VPU_REG_END,            0,   0,   0},

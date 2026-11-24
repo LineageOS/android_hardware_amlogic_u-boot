@@ -1,22 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-* Copyright (C) 2017 Amlogic, Inc. All rights reserved.
-* *
-This program is free software; you can redistribute it and/or modify
-* it under the terms of the GNU General Public License as published by
-* the Free Software Foundation; either version 2 of the License, or
-* (at your option) any later version.
-* *
-This program is distributed in the hope that it will be useful, but WITHOUT
-* ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
-* FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
-* more details.
-* *
-You should have received a copy of the GNU General Public License along
-* with this program; if not, write to the Free Software Foundation, Inc.,
-* 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-* *
-Description:
-*/
+ * board/amlogic/gxl_p244_v1/firmware/scp_task/pwr_ctrl.c
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 
 /*p200/201	GPIOAO_2  powr on	:0, power_off	:1*/
 
@@ -45,6 +33,7 @@ Description:
 #define P_EE_TIMER_E	(*((volatile unsigned *)(0xc1100000 + (0x2662 << 2))))
 #define ON 1
 #define OFF 0
+
 enum pwm_id {
 	pwm_a = 0,
 	pwm_b,
@@ -203,6 +192,11 @@ void wakeup_timer_clear(void)
 static unsigned int detect_key(unsigned int suspend_from)
 {
 	int exit_reason = 0;
+#ifdef CONFIG_BT_RCU_WAKEUP
+	int cnt = 0;
+	int flag_p = 0;
+	int flag_n = 0;
+#endif
 	unsigned int time_out = readl(AO_DEBUG_REG2);
 	unsigned time_out_ms = time_out*100;
 	unsigned int ret;
@@ -215,9 +209,12 @@ static unsigned int detect_key(unsigned int suspend_from)
 		wakeup_timer_setup();
 
 	init_remote();
+#ifndef CONFIG_CEC_WAKEUP
+	hdmi_cec_func_config = 0;
+#endif
+	remote_cec_hw_reset();
 #ifdef CONFIG_CEC_WAKEUP
 	if (hdmi_cec_func_config & 0x1) {
-		remote_cec_hw_reset();
 		cec_node_init();
 	}
 #endif
@@ -270,8 +267,40 @@ static unsigned int detect_key(unsigned int suspend_from)
 			irq[IRQ_GPIO1] = 0xFFFFFFFF;
 			if (!(readl(PREG_PAD_GPIO4_I) & (0x01 << 18))
 				&& (readl(PREG_PAD_GPIO4_O) & (0x01 << 17))
-				&& !(readl(PREG_PAD_GPIO4_EN_N) & (0x01 << 17)))
+				&& !(readl(PREG_PAD_GPIO4_EN_N) & (0x01 << 17))) {
+			#ifdef CONFIG_BT_RCU_WAKEUP
+				_udelay(200*1000);
+				do {
+					_udelay(20*1000);
+					if (readl(PREG_PAD_GPIO4_I) & (0x01 << 18))
+						flag_p++;
+					else if(!(readl(PREG_PAD_GPIO4_I) & (0x01 << 18)))
+						flag_n++;
+					cnt++;
+				} while (cnt < 10);
+
+				uart_puts("wakeup flag_p= 0x");
+				uart_put_hex(flag_p,16);
+				uart_puts("\n");
+
+				uart_puts("wakeup flag_n= 0x");
+				uart_put_hex(flag_n,16);
+				uart_puts("\n");
+
+				if (flag_p >= 7) {
+					uart_puts("power key");
+					uart_puts("\n");
+					exit_reason = BT_WAKEUP;
+				}
+				else if (flag_n >= 7) {
+					uart_puts("netflix key");
+					uart_puts("\n");
+					exit_reason = REMOTE_CUS_WAKEUP;
+				}
+			#else
 				exit_reason = BT_WAKEUP;
+			#endif
+			}
 		}
 #endif
 		if (irq[IRQ_ETH_PHY] == IRQ_ETH_PHY_NUM) {

@@ -30,6 +30,20 @@
 #include <asm/armv7.h>
 #endif
 
+#if defined(CONFIG_ZIRCON_BOOT_IMAGE)
+#include <zircon/zircon.h>
+#endif
+
+#if defined(CONFIG_KEY_PRESERVE)
+#include <asm/arch/cpu.h>
+#include <asm/arch/secure_apb.h>
+#endif
+
+#ifdef CONFIG_AMLOGIC_TIME_PROFILE
+#include <initcall.h>
+#endif
+#include <malloc.h>
+
 DECLARE_GLOBAL_DATA_PTR;
 
 static struct tag *params;
@@ -200,6 +214,168 @@ static void do_nonsec_virt_switch(void)
 }
 #endif
 
+static inline int str2long(const char *p, ulong *num)
+{
+	char *endptr;
+
+	*num = simple_strtoul(p, &endptr, 16);
+	return *p != '\0' && *endptr == '\0';
+}
+
+/*
+ * suffix kernel bootargs to bootargs
+ *
+ */
+static void add_kernel_bootargs(bootm_headers_t *images)
+{
+	int node, len_args_uboot, len_args_dts, len;
+	char *bootargs_dts, *bootargs_uboot;
+	char *bootargs_new;
+	char  *p, *q, *t, *z, *s;
+	static char kerenl_dts_update;
+	char buf[256];
+
+	if (kerenl_dts_update)
+		return;
+
+	kerenl_dts_update = 1;
+	node = fdt_path_offset(images->ft_addr, "/chosen");
+	if (node < 0) {
+		printf("Can't find /chosen node from DTB\n");
+		return;
+	}
+	bootargs_dts = (char *)fdt_getprop(images->ft_addr, node, "bootargs", &len);
+	if (!bootargs_dts) {
+		printf("Can't find bootargs property in chosen\n");
+		return;
+	}
+	bootargs_uboot = getenv("bootargs");
+	if (!bootargs_uboot)
+		return;
+
+	len_args_uboot = strlen(bootargs_uboot);
+	len_args_dts = strlen(bootargs_dts);
+	len = len_args_uboot + len_args_dts + 2;
+
+	bootargs_new = (char *)malloc(len);
+	if (!bootargs_new) {
+		printf("fail to malloc new bootargs memory\n");
+		return;
+	}
+
+	memcpy(bootargs_new, bootargs_uboot, len_args_uboot);
+	bootargs_new[len_args_uboot] = ' ';
+	memcpy(bootargs_new + len_args_uboot + 1, bootargs_dts, len_args_dts);
+	bootargs_new[len - 1] = '\0';
+	p = bootargs_new;
+	while ((q = strchr(p, ' '))) {
+		if (q == p) {
+			p = q + 1;
+			continue;
+		}
+		memset(buf, 0, sizeof(buf));
+		if ((q - p) > sizeof(buf)) {
+			memcpy(buf, p, sizeof(buf));
+			printf("%s is oversized\n", buf);
+			p = q + 1;
+			continue;
+		}
+		memcpy(buf, p, q - p);
+		len = strlen(buf);
+		p = q + 1;
+		z = p;
+		while (z) {
+			t = strstr(z, buf);
+			if (t) {
+				s = t;
+				if (strchr(s, ' ') && (*(t + len) == ' ')) {
+					memmove(t, t + len, z + strlen(z) - t - len + 1);
+					z = t;
+				} else {
+					if (strlen(t) == len) {
+						memmove(t, t + len, z + strlen(z) - t - len + 1);
+						break;
+					} else {
+						z = t + len;
+					}
+				}
+			} else {
+				break;
+			}
+		}
+	}
+
+	setenv("bootargs", bootargs_new);
+	free(bootargs_new);
+}
+
+/*
+ * kernel 5.15 limit boot env number to 32, there are lots of unused/default
+ * zero envs which may cause boot failed in kernel. So remove these envs
+ */
+static void fix_bootargs(void)
+{
+	static char const *remove_list[] = {
+		"dolby_vision_on=",
+		"hdr_policy=",
+		"hdr_priority=",
+		"osd_reverse=",
+		"disable_ir=",
+		"lcd_debug=",
+		"recovery_offset=",
+		"hdmi_read_edid=",
+		"mem_size",
+	};
+	int i, len, rlen, find;
+	char *cmdline, *p, *q;
+	char buf[64];
+	unsigned long value;
+
+	cmdline = getenv("bootargs");
+	if (!cmdline)
+		return;
+
+	p      = cmdline;
+	debug("bootargs:%s\n", cmdline);
+	while (*p) {
+		/* get an arg */
+		q = strchr(p, ' ');
+		if (!q)
+			break;
+		rlen = strlen(q);
+		find = 0;
+		/* match remove args */
+		for (i = 0; i < ARRAY_SIZE(remove_list); i++) {
+			len = strlen(remove_list[i]);
+			if (!memcmp(p, remove_list[i], len)) {
+				/* copy this env to temp buffer and check it's value */
+				memset(buf, 0, sizeof(buf));
+				memcpy(buf, p, q - p);
+				if (buf[len] == ' ') { /* empty one */
+					find = 1;
+				} else {
+					value = -1UL;
+					str2long(buf + len, &value);
+					if (!value)
+						find = 1;
+				}
+				if (find) {
+					memmove(p, q + 1, rlen);
+					printf("remove env:%s\n", buf);
+					break;
+				}
+			}
+		}
+		if (find)
+			continue;
+		else
+			p = q + 1;
+	}
+	debug("new boot args:%s\n", cmdline);
+	/* update env */
+	setenv("bootargs", cmdline);
+}
+
 /* Subcommand: PREP */
 static void boot_prep_linux(bootm_headers_t *images)
 {
@@ -262,6 +438,10 @@ bool armv7_boot_nonsec(void)
 extern void jump_to_a32_kernel(unsigned long, unsigned long, unsigned long);
 static void boot_jump_linux(bootm_headers_t *images, int flag)
 {
+#ifdef	CONFIG_KEY_PRESERVE
+	(*((volatile unsigned int *)(PREG_STICKY_REG1))) |= 0x1;
+#endif
+
 #ifdef CONFIG_ARM64
 	void (*kernel_entry)(void *fdt_addr, void *res0, void *res1,
 			void *res2);
@@ -274,6 +454,42 @@ static void boot_jump_linux(bootm_headers_t *images, int flag)
 	debug("## Transferring control to Linux (at address %lx)...\n",
 		(ulong) kernel_entry);
 	bootstage_mark(BOOTSTAGE_ID_RUN_OS);
+#ifdef CONFIG_AML_KASLR_SEED
+	int node, ret, len;
+	char *prop, *bootargs;
+	uint64_t seed;
+
+	node = fdt_path_offset(images->ft_addr, "/chosen");
+	if (node < 0)
+		printf("Can't find /chosen node from DTB\n");
+
+	bootargs = (char *)fdt_getprop(images->ft_addr, node, "bootargs", &len);
+	if (!bootargs)
+		printf("Can't find bootargs property in chosen\n");
+
+	if (bootargs && strstr(bootargs, "ramoops_io_en=1")) {
+		ret = fdt_appendprop_string(images->ft_addr, node, "bootargs", " nokaslr");
+		if (!ret)
+			printf("Not enable kaslr for debug purpose\n");
+		else
+			printf("Fail to set nokaslr %s\n", fdt_strerror(ret));
+	} else {
+		prop = (char *)fdt_getprop(images->ft_addr, node, "kaslr-seed", NULL);
+		if (!prop) {
+			printf("Can't find kaslr-seed property in chosen\n");
+		} else {
+			srand(timer_get_us());
+			seed = (uint64_t)rand();
+			//printf("--leo-- seed 0x%llx\n", seed);
+
+			ret = fdt_setprop(images->ft_addr, node, "kaslr-seed", &seed, sizeof(seed));
+			if (!ret)
+				printf("Enable kaslr\n");
+			else
+				printf("Can't set kaslr-seed value in chosen\n");
+		}
+	}
+#endif
 
 	announce_and_cleanup(fake);
 
@@ -281,6 +497,10 @@ static void boot_jump_linux(bootm_headers_t *images, int flag)
 		do_nonsec_virt_switch();
 		gd->flags &= ~GD_FLG_SILENT;
 		printf("uboot time: %u us\n", get_time());
+	#ifdef CONFIG_AMLOGIC_TIME_PROFILE
+		if (gd->time_print_flag)
+			dump_initcall_time();
+	#endif
 		if (images->os.arch == IH_ARCH_ARM)
 			jump_to_a32_kernel(images->ep, machid, (unsigned long)images->ft_addr);
 		else
@@ -333,6 +553,8 @@ static void boot_jump_linux(bootm_headers_t *images, int flag)
 int do_bootm_linux(int flag, int argc, char * const argv[],
 		   bootm_headers_t *images)
 {
+	add_kernel_bootargs(images);
+	fix_bootargs();
 	/* No need for those on ARM */
 	if (flag & BOOTM_STATE_OS_BD_T || flag & BOOTM_STATE_OS_CMDLINE)
 		return -1;
@@ -404,5 +626,45 @@ void boot_jump_vxworks(bootm_headers_t *images)
 {
 	/* ARM VxWorks requires device tree physical address to be passed */
 	((void (*)(void *))images->ep)(images->ft_addr);
+}
+#endif
+
+#if defined(CONFIG_ZIRCON_BOOT_IMAGE)
+
+#define ZIRCON_KERNEL_ALIGN	65536
+
+int do_bootm_zircon(int flag, int argc, char * const argv[],
+		   bootm_headers_t *images)
+{
+	zbi_header_t* zbi = (zbi_header_t *)images->ep;
+	const zbi_header_t* kernel_hdr = &zbi[1];
+	const zbi_kernel_t* kernel = (zbi_kernel_t *)&zbi[2];
+
+	int ret = zircon_preboot(zbi);
+	if (ret < 0) {
+	    printf("zircon_preboot failed\n");
+	    return ret;
+	}
+
+	uint32_t zbi_len = zbi->length + sizeof(zbi_header_t);
+	uint32_t kernel_len = kernel_hdr->length + 2 * sizeof(zbi_header_t);
+
+	// If zbi_len is greater than kernel_len,
+	// then we have boot items after the kernel.
+	// In that case we must relocate the kernel after the zbi
+	if (zbi_len > kernel_len) {
+		uintptr_t dest = (ulong)zbi + zbi_len;
+		// align to 64K boundary
+		dest = (dest + ZIRCON_KERNEL_ALIGN - 1) & ~(ZIRCON_KERNEL_ALIGN - 1);
+		memcpy((void *)dest, zbi, kernel_len);
+		images->ep = dest + kernel->entry;
+	} else {
+		images->ep = (ulong)zbi + kernel->entry;
+	}
+
+	// this will pass the zbi pointer to the kernel via x0
+	images->ft_addr = (char *)zbi;
+	boot_jump_linux(images, flag);
+	return 0;
 }
 #endif

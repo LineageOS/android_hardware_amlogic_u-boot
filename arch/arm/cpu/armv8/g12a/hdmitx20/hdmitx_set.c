@@ -1,23 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * arch/arm/cpu/armv8/txl/hdmitx20/hdmitx_set.c
+ * arch/arm/cpu/armv8/g12a/hdmitx20/hdmitx_set.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #include <common.h>
 #include <asm/io.h>
@@ -31,7 +18,7 @@
 #include "mach_reg.h"
 #include "hw_enc_clk_config.h"
 #include <amlogic/dolby_vision.h>
-#include <asm/arch/mailbox.h>
+#include <linux/arm-smccc.h>
 
 const static char *vend_name = "Amlogic"; /* Max 8 bytes */
 const static char *prod_desc = "MBox Meson Ref"; /* Max 16 bytes */
@@ -93,10 +80,335 @@ static void hdelay(int us)
 static void hdmitx_set_hw(struct hdmitx_dev *hdev);
 static int hdmitx_set_audmode(struct hdmitx_dev *hdev);
 
+/* 1: negative, 0: positive */
+static unsigned int is_sync_polarity_negative(unsigned int vic)
+{
+	unsigned int ret = 0;
+
+	if (vic >= 1 && vic <= 3)
+		ret = 1;
+	else if (vic >= 6 && vic <= 15)
+		ret = 1;
+	else if (vic >= 17 && vic <= 18)
+		ret = 1;
+	else if (vic >= 21 && vic <= 30)
+		ret = 1;
+	else if (vic >= 35 && vic <= 38)
+		ret = 1;
+	else if (vic >= 42 && vic <= 45)
+		ret = 1;
+	else if (vic >= 48 && vic <= 59)
+		ret = 1;
+	else
+		ret = 0;
+	return ret;
+}
+
+static void hdmitx_dith_ctrl(struct hdmitx_dev *hdev)
+{
+	unsigned int hs_flag = 0;
+
+	switch (hdev->para->cd) {
+	case HDMI_COLOR_DEPTH_30B:
+	case HDMI_COLOR_DEPTH_36B:
+	case HDMI_COLOR_DEPTH_48B:
+		/* 12-10 dithering on */
+		hd_set_reg_bits(P_VPU_HDMI_FMT_CTRL, 0, 4, 1);
+		/* hsync/vsync not invert */
+		/* hs_flag = (hd_read_reg(P_VPU_HDMI_SETTING) >> 2) & 0x3; */
+		/* force to config sync pol of VPU_HDMI_SETTING
+		 * and VPU_HDMI_DITH_CNTL
+		 */
+		if (is_sync_polarity_negative(hdev->vic))
+			hs_flag = 0x0;
+		else
+			hs_flag = 0x3;
+		hd_set_reg_bits(P_VPU_HDMI_SETTING, 0, 2, 2);
+		/* 12-10 rounding off */
+		hd_set_reg_bits(P_VPU_HDMI_FMT_CTRL, 0, 10, 1);
+		/* 10-8 dithering off (2x2 old dither) */
+		hd_set_reg_bits(P_VPU_HDMI_DITH_CNTL, 0, 4, 1);
+		/* set hsync/vsync */
+		hd_set_reg_bits(P_VPU_HDMI_DITH_CNTL, hs_flag, 2, 2);
+		break;
+	default:
+		/* 12-10 dithering off */
+		hd_set_reg_bits(P_VPU_HDMI_FMT_CTRL, 0, 4, 1);
+		/* 12-10 rounding on */
+		hd_set_reg_bits(P_VPU_HDMI_FMT_CTRL, 1, 10, 1);
+		/* 10-8 dithering on (2x2 old dither) */
+		hd_set_reg_bits(P_VPU_HDMI_DITH_CNTL, 1, 4, 1);
+		/* set hsync/vsync as default 0 */
+		hd_set_reg_bits(P_VPU_HDMI_DITH_CNTL, 0, 2, 2);
+		break;
+	}
+}
+
+static void hdmitx_in_vid_map(enum hdmi_vic vic,
+	unsigned char color_depth,
+	unsigned char input_color_format,
+	unsigned char output_color_format)
+{
+	unsigned long data32;
+	unsigned char vid_map;
+
+	/* Configure video */
+	if (input_color_format == HDMI_COLOR_FORMAT_RGB) {
+		if (color_depth == HDMI_COLOR_DEPTH_24B)
+			vid_map = 0x01;
+		else if (color_depth == HDMI_COLOR_DEPTH_30B)
+			vid_map = 0x03;
+		else if (color_depth == HDMI_COLOR_DEPTH_36B)
+			vid_map = 0x05;
+		else
+			vid_map = 0x07;
+	} else if (((input_color_format == HDMI_COLOR_FORMAT_444) ||
+		(input_color_format == HDMI_COLOR_FORMAT_420)) &&
+		(output_color_format != HDMI_COLOR_FORMAT_422)) {
+		if (color_depth == HDMI_COLOR_DEPTH_24B)
+			vid_map = 0x09;
+		else if (color_depth == HDMI_COLOR_DEPTH_30B)
+			vid_map = 0x0b;
+		else if (color_depth == HDMI_COLOR_DEPTH_36B)
+			vid_map = 0x0d;
+		else
+			vid_map = 0x0f;
+	} else {
+		if (color_depth == HDMI_COLOR_DEPTH_24B)
+			vid_map = 0x16;
+		else if (color_depth == HDMI_COLOR_DEPTH_30B)
+			vid_map = 0x14;
+		else
+			vid_map = 0x12;
+	}
+
+	switch (vic) {
+	case HDMI_720x480i60_4x3:
+	case HDMI_720x480i60_16x9:
+	case HDMI_2880x480i60_4x3:
+	case HDMI_2880x480i60_16x9:
+	case HDMI_720x576i50_4x3:
+	case HDMI_720x576i50_16x9:
+	case HDMI_2880x576i50_4x3:
+	case HDMI_2880x576i50_16x9:
+	case HDMI_720x576i100_4x3:
+	case HDMI_720x576i100_16x9:
+	case HDMI_720x480i120_4x3:
+	case HDMI_720x480i120_16x9:
+	case HDMI_720x576i200_4x3:
+	case HDMI_720x576i200_16x9:
+	case HDMI_720x480i240_4x3:
+	case HDMI_720x480i240_16x9:
+		if (output_color_format == HDMI_COLOR_FORMAT_422) {
+			if (color_depth == HDMI_COLOR_DEPTH_24B)
+				vid_map = 0x09;
+			if (color_depth == HDMI_COLOR_DEPTH_30B)
+				vid_map = 0x0b;
+			if (color_depth == HDMI_COLOR_DEPTH_36B)
+				vid_map = 0x0d;
+		}
+		break;
+	default:
+		break;
+	}
+
+	data32	= 0;
+	data32 |= (0 << 7);
+	data32 |= (vid_map << 0);
+	hdmitx_wr_reg(HDMITX_DWC_TX_INVID0, data32);
+}
+
+static void hdmitx_vp_conf(unsigned char color_depth, unsigned char output_color_format)
+{
+	u32 data32	= 0;
+	u32 tmp = 0;
+
+	data32 |= (((color_depth == HDMI_COLOR_DEPTH_30B) ? 1 :
+		(color_depth == HDMI_COLOR_DEPTH_36B) ? 2 : 0) << 0);
+	hdmitx_wr_reg(HDMITX_DWC_VP_REMAP, data32);
+	if (output_color_format == HDMI_COLOR_FORMAT_422) {
+		switch (color_depth) {
+		case HDMI_COLOR_DEPTH_36B:
+			tmp = 2;
+			break;
+		case HDMI_COLOR_DEPTH_30B:
+			tmp = 1;
+			break;
+		case HDMI_COLOR_DEPTH_24B:
+			tmp = 0;
+			break;
+		}
+	}
+	/* [1:0] ycc422_size */
+	hdmitx_set_reg_bits(HDMITX_DWC_VP_REMAP, tmp, 0, 2);
+
+	/* Video Packet configuration */
+	data32	= 0;
+	data32 |= ((((output_color_format != HDMI_COLOR_FORMAT_422) &&
+		 (color_depth == HDMI_COLOR_DEPTH_24B)) ? 1 : 0) << 6);
+	data32 |= ((((output_color_format == HDMI_COLOR_FORMAT_422) ||
+		 (color_depth == HDMI_COLOR_DEPTH_24B)) ? 0 : 1) << 5);
+	data32 |= (0 << 4);
+	data32 |= (((output_color_format == HDMI_COLOR_FORMAT_422) ? 1 : 0)
+		<< 3);
+	data32 |= (1 << 2);
+	data32 |= (((output_color_format == HDMI_COLOR_FORMAT_422) ? 1 :
+		(color_depth == HDMI_COLOR_DEPTH_24B) ? 2 : 0) << 0);
+	hdmitx_wr_reg(HDMITX_DWC_VP_CONF, data32);
+}
+
+static void hdmitx_config_avi_cs(unsigned char output_color_format)
+{
+	unsigned char rgb_ycc_indicator;
+
+	/* set rgb_ycc indicator */
+	switch (output_color_format) {
+	case HDMI_COLOR_FORMAT_RGB:
+		rgb_ycc_indicator = 0x0;
+		break;
+	case HDMI_COLOR_FORMAT_422:
+		rgb_ycc_indicator = 0x1;
+		break;
+	case HDMI_COLOR_FORMAT_420:
+		rgb_ycc_indicator = 0x3;
+		break;
+	case HDMI_COLOR_FORMAT_444:
+	default:
+		rgb_ycc_indicator = 0x2;
+		break;
+	}
+	hdmitx_set_reg_bits(HDMITX_DWC_FC_AVICONF0,
+			    ((rgb_ycc_indicator & 0x4) >> 2), 7, 1);
+	hdmitx_set_reg_bits(HDMITX_DWC_FC_AVICONF0,
+			    (rgb_ycc_indicator & 0x3), 0, 2);
+}
+
+static void hdmitx_pure_csc_config(unsigned char input_color_format,
+			      unsigned char output_color_format,
+			      unsigned char color_depth)
+{
+	unsigned char conv_en;
+	unsigned char csc_scale;
+	unsigned long csc_coeff_a1, csc_coeff_a2, csc_coeff_a3, csc_coeff_a4;
+	unsigned long csc_coeff_b1, csc_coeff_b2, csc_coeff_b3, csc_coeff_b4;
+	unsigned long csc_coeff_c1, csc_coeff_c2, csc_coeff_c3, csc_coeff_c4;
+	unsigned long data32;
+
+	conv_en = (((input_color_format  == HDMI_COLOR_FORMAT_RGB) ||
+		(output_color_format == HDMI_COLOR_FORMAT_RGB)) &&
+		(input_color_format  != output_color_format)) ? 1 : 0;
+
+	if (conv_en) {
+		if (output_color_format == HDMI_COLOR_FORMAT_RGB) {
+			csc_coeff_a1 = 0x2000;
+			csc_coeff_a2 = 0x6926;
+			csc_coeff_a3 = 0x74fd;
+			csc_coeff_a4 = (color_depth == HDMI_COLOR_DEPTH_24B) ?
+				0x010e :
+			(color_depth == HDMI_COLOR_DEPTH_30B) ? 0x043b :
+			(color_depth == HDMI_COLOR_DEPTH_36B) ? 0x10ee :
+			(color_depth == HDMI_COLOR_DEPTH_48B) ? 0x10ee : 0x010e;
+		csc_coeff_b1 = 0x2000;
+		csc_coeff_b2 = 0x2cdd;
+		csc_coeff_b3 = 0x0000;
+		csc_coeff_b4 = (color_depth == HDMI_COLOR_DEPTH_24B) ? 0x7e9a :
+			(color_depth == HDMI_COLOR_DEPTH_30B) ? 0x7a65 :
+			(color_depth == HDMI_COLOR_DEPTH_36B) ? 0x6992 :
+			(color_depth == HDMI_COLOR_DEPTH_48B) ? 0x6992 : 0x7e9a;
+		csc_coeff_c1 = 0x2000;
+		csc_coeff_c2 = 0x0000;
+		csc_coeff_c3 = 0x38b4;
+		csc_coeff_c4 = (color_depth == HDMI_COLOR_DEPTH_24B) ? 0x7e3b :
+			(color_depth == HDMI_COLOR_DEPTH_30B) ? 0x78ea :
+			(color_depth == HDMI_COLOR_DEPTH_36B) ? 0x63a6 :
+			(color_depth == HDMI_COLOR_DEPTH_48B) ? 0x63a6 : 0x7e3b;
+		csc_scale = 1;
+	} else { /* input_color_format == COLORSPACE_RGB444 */
+		csc_coeff_a1 = 0x2591;
+		csc_coeff_a2 = 0x1322;
+		csc_coeff_a3 = 0x074b;
+		csc_coeff_a4 = 0x0000;
+		csc_coeff_b1 = 0x6535;
+		csc_coeff_b2 = 0x2000;
+		csc_coeff_b3 = 0x7acc;
+		csc_coeff_b4 = (color_depth == HDMI_COLOR_DEPTH_24B) ? 0x0200 :
+			(color_depth == HDMI_COLOR_DEPTH_30B) ? 0x0800 :
+			(color_depth == HDMI_COLOR_DEPTH_36B) ? 0x2000 :
+			(color_depth == HDMI_COLOR_DEPTH_48B) ? 0x2000 : 0x0200;
+		csc_coeff_c1 = 0x6acd;
+		csc_coeff_c2 = 0x7534;
+		csc_coeff_c3 = 0x2000;
+		csc_coeff_c4 = (color_depth == HDMI_COLOR_DEPTH_24B) ? 0x0200 :
+			(color_depth == HDMI_COLOR_DEPTH_30B) ? 0x0800 :
+			(color_depth == HDMI_COLOR_DEPTH_36B) ? 0x2000 :
+			(color_depth == HDMI_COLOR_DEPTH_48B) ? 0x2000 : 0x0200;
+		csc_scale = 0;
+	}
+	} else {
+		csc_coeff_a1 = 0x2000;
+		csc_coeff_a2 = 0x0000;
+		csc_coeff_a3 = 0x0000;
+		csc_coeff_a4 = 0x0000;
+		csc_coeff_b1 = 0x0000;
+		csc_coeff_b2 = 0x2000;
+		csc_coeff_b3 = 0x0000;
+		csc_coeff_b4 = 0x0000;
+		csc_coeff_c1 = 0x0000;
+		csc_coeff_c2 = 0x0000;
+		csc_coeff_c3 = 0x2000;
+		csc_coeff_c4 = 0x0000;
+		csc_scale = 1;
+	}
+
+	hdmitx_wr_reg(HDMITX_DWC_CSC_COEF_A1_MSB, (csc_coeff_a1 >> 8) & 0xff);
+	hdmitx_wr_reg(HDMITX_DWC_CSC_COEF_A1_LSB, csc_coeff_a1 & 0xff);
+	hdmitx_wr_reg(HDMITX_DWC_CSC_COEF_A2_MSB, (csc_coeff_a2 >> 8) & 0xff);
+	hdmitx_wr_reg(HDMITX_DWC_CSC_COEF_A2_LSB, csc_coeff_a2 & 0xff);
+	hdmitx_wr_reg(HDMITX_DWC_CSC_COEF_A3_MSB, (csc_coeff_a3 >> 8) & 0xff);
+	hdmitx_wr_reg(HDMITX_DWC_CSC_COEF_A3_LSB, csc_coeff_a3 & 0xff);
+	hdmitx_wr_reg(HDMITX_DWC_CSC_COEF_A4_MSB, (csc_coeff_a4 >> 8) & 0xff);
+	hdmitx_wr_reg(HDMITX_DWC_CSC_COEF_A4_LSB, csc_coeff_a4 & 0xff);
+	hdmitx_wr_reg(HDMITX_DWC_CSC_COEF_B1_MSB, (csc_coeff_b1 >> 8) & 0xff);
+	hdmitx_wr_reg(HDMITX_DWC_CSC_COEF_B1_LSB, csc_coeff_b1 & 0xff);
+	hdmitx_wr_reg(HDMITX_DWC_CSC_COEF_B2_MSB, (csc_coeff_b2 >> 8) & 0xff);
+	hdmitx_wr_reg(HDMITX_DWC_CSC_COEF_B2_LSB, csc_coeff_b2 & 0xff);
+	hdmitx_wr_reg(HDMITX_DWC_CSC_COEF_B3_MSB, (csc_coeff_b3 >> 8) & 0xff);
+	hdmitx_wr_reg(HDMITX_DWC_CSC_COEF_B3_LSB, csc_coeff_b3 & 0xff);
+	hdmitx_wr_reg(HDMITX_DWC_CSC_COEF_B4_MSB, (csc_coeff_b4 >> 8) & 0xff);
+	hdmitx_wr_reg(HDMITX_DWC_CSC_COEF_B4_LSB, csc_coeff_b4 & 0xff);
+	hdmitx_wr_reg(HDMITX_DWC_CSC_COEF_C1_MSB, (csc_coeff_c1 >> 8) & 0xff);
+	hdmitx_wr_reg(HDMITX_DWC_CSC_COEF_C1_LSB, csc_coeff_c1 & 0xff);
+	hdmitx_wr_reg(HDMITX_DWC_CSC_COEF_C2_MSB, (csc_coeff_c2 >> 8) & 0xff);
+	hdmitx_wr_reg(HDMITX_DWC_CSC_COEF_C2_LSB, csc_coeff_c2 & 0xff);
+	hdmitx_wr_reg(HDMITX_DWC_CSC_COEF_C3_MSB, (csc_coeff_c3 >> 8) & 0xff);
+	hdmitx_wr_reg(HDMITX_DWC_CSC_COEF_C3_LSB, csc_coeff_c3 & 0xff);
+	hdmitx_wr_reg(HDMITX_DWC_CSC_COEF_C4_MSB, (csc_coeff_c4 >> 8) & 0xff);
+	hdmitx_wr_reg(HDMITX_DWC_CSC_COEF_C4_LSB, csc_coeff_c4 & 0xff);
+
+	data32 = 0;
+	data32 |= (color_depth  << 4);  /* [7:4] csc_color_depth */
+	data32 |= (csc_scale << 0);  /* [1:0] cscscale */
+	hdmitx_wr_reg(HDMITX_DWC_CSC_SCALE, data32);
+
+	/* set csc in video path */
+	hdmitx_wr_reg(HDMITX_DWC_MC_FLOWCTRL, (conv_en == 1) ? 0x1 : 0x0);
+}
+
 // Internal functions:
 static void hdmitx_csc_config (unsigned char input_color_format,
                         unsigned char output_color_format,
                         unsigned char color_depth);
+
+#define DUMP_SECTION(_a, _b) \
+	do { \
+		typeof(_a) a = (_a); \
+		typeof(_b) b = (_b); \
+		for (reg_adr = (a); \
+		     reg_adr < (b) + 1; reg_adr++) { \
+			reg_val = hdmitx_rd_reg(reg_adr); \
+			printf("[0x%x]: 0x%x\n", reg_adr, reg_val); \
+		} \
+	} while (0)
 
 static void dump_regs(void)
 {
@@ -124,22 +436,36 @@ static void dump_regs(void)
 		reg_val = hd_read_reg(ladr);
 		printk("[0x%08x] = 0x%X\n", ladr, reg_val);
 	}
-	for (reg_adr = HDMITX_TOP_SW_RESET; reg_adr < HDMITX_TOP_STAT0 + 1; reg_adr ++) {
-		reg_val = hdmitx_rd_reg(reg_adr);
-		printk("TOP[0x%x]: 0x%x\n", reg_adr, reg_val);
-	}
-	for (reg_adr = HDMITX_DWC_DESIGN_ID; reg_adr < HDMITX_DWC_I2CM_SCDC_UPDATE1 + 1; reg_adr ++) {
-		if ((reg_adr > HDMITX_DWC_HDCP_BSTATUS_0 -1) && (reg_adr < HDMITX_DWC_HDCPREG_BKSV0)) {
-            //hdmitx_wr_reg(HDMITX_DWC_A_KSVMEMCTRL, 0x1);
-//            hdmitx_poll_reg(HDMITX_DWC_A_KSVMEMCTRL, (1<<1), 2 * HZ);
-			reg_val = 0;//hdmitx_rd_reg(reg_adr);
-		} else {
-			reg_val = hdmitx_rd_reg(reg_adr);
-		}
-		if (reg_val) {
-			printk("DWC[0x%x]: 0x%x\n", reg_adr, reg_val);
-		}
-	}
+
+	printf("\n--------HDMITX registers--------\n");
+
+	DUMP_SECTION(HDMITX_TOP_SW_RESET, HDMITX_TOP_STAT0);
+	DUMP_SECTION(HDMITX_TOP_SKP_CNTL_STAT, HDMITX_TOP_DUK_3);
+	DUMP_SECTION(HDMITX_TOP_INFILTER, HDMITX_TOP_NSEC_SCRATCH);
+	DUMP_SECTION(HDMITX_TOP_SEC_SCRATCH, HDMITX_TOP_SEC_SCRATCH);
+	DUMP_SECTION(HDMITX_TOP_EMP_CNTL0, HDMITX_TOP_I2C_BUSY_CNT_STAT);
+	DUMP_SECTION(HDMITX_TOP_HDCP22_BSOD, HDMITX_TOP_HDCP22_BSOD);
+	DUMP_SECTION(HDMITX_TOP_DDC_CNTL, HDMITX_TOP_DISABLE_NULL);
+	DUMP_SECTION(HDMITX_DWC_DESIGN_ID, HDMITX_DWC_CONFIG3_ID);
+	DUMP_SECTION(HDMITX_DWC_IH_FC_STAT0, HDMITX_DWC_IH_MUTE);
+	DUMP_SECTION(HDMITX_DWC_TX_INVID0, HDMITX_DWC_TX_BCBDATA1);
+	DUMP_SECTION(HDMITX_DWC_VP_STATUS, HDMITX_DWC_VP_MASK);
+	DUMP_SECTION(HDMITX_DWC_FC_INVIDCONF, HDMITX_DWC_FC_DBGTMDS2);
+	DUMP_SECTION(HDMITX_DWC_PHY_CONF0, HDMITX_DWC_I2CM_PHY_SDA_HOLD);
+	DUMP_SECTION(HDMITX_DWC_AUD_CONF0, HDMITX_DWC_AUD_INT1);
+	DUMP_SECTION(HDMITX_DWC_AUD_N1, HDMITX_DWC_AUD_INPUTCLKFS);
+	DUMP_SECTION(HDMITX_DWC_AUD_SPDIF0, HDMITX_DWC_AUD_SPDIFINT1);
+	DUMP_SECTION(HDMITX_DWC_MC_CLKDIS, HDMITX_DWC_MC_LOCKONCLOCK);
+	DUMP_SECTION(HDMITX_DWC_CSC_CFG, HDMITX_DWC_CSC_LIMIT_DN_LSB);
+	DUMP_SECTION(HDMITX_DWC_A_HDCPCFG0, HDMITX_DWC_A_HDCPCFG1);
+	DUMP_SECTION(HDMITX_DWC_A_HDCPOBS0, HDMITX_DWC_A_COREVERMSB);
+	DUMP_SECTION(HDMITX_DWC_HDCPREG_BKSV0, HDMITX_DWC_HDCPREG_RMLSTS);
+	DUMP_SECTION(HDMITX_DWC_HDCPREG_SEED0, HDMITX_DWC_HDCPREG_DPK6);
+	DUMP_SECTION(HDMITX_DWC_HDCP22REG_ID, HDMITX_DWC_HDCP22REG_ID);
+	DUMP_SECTION(HDMITX_DWC_HDCP22REG_CTRL, HDMITX_DWC_HDCP22REG_CTRL);
+	DUMP_SECTION(HDMITX_DWC_HDCP22REG_CTRL1, HDMITX_DWC_HDCP22REG_MUTE);
+	DUMP_SECTION(HDMITX_DWC_CEC_CTRL, HDMITX_DWC_CEC_WAKEUPCTRL);
+	DUMP_SECTION(HDMITX_DWC_I2CM_SLAVE, HDMITX_DWC_I2CM_SCDC_UPDATE1);
 }
 
 static void hdmitx_hw_init(void)
@@ -337,6 +663,7 @@ static struct hdmi_support_mode gxbb_modes[] = {
 	{HDMI_3840x2160p50_16x9, "2160p50hz420", 1},
 	{HDMI_4096x2160p50_256x135, "smpte50hz420", 1},
 	{HDMI_4096x2160p60_256x135, "smpte60hz420", 1},
+	{HDMI_1920x1080p120_16x9, "1080p120hz", 0},
 	{HDMI_1920x1080p60_16x9, "1080p60hz", 0},
 	{HDMI_1920x1080p50_16x9, "1080p50hz", 0},
 	{HDMI_1920x1080p30_16x9, "1080p30hz", 0},
@@ -346,31 +673,22 @@ static struct hdmi_support_mode gxbb_modes[] = {
 	{HDMI_1920x1080i50_16x9, "1080i50hz", 0},
 	{HDMI_1280x720p60_16x9, "720p60hz", 0},
 	{HDMI_1280x720p50_16x9, "720p50hz", 0},
+	{HDMI_720x576p50_4x3, "576p50hz_4x3", 0},
 	{HDMI_720x576p50_16x9, "576p50hz", 0},
+	{HDMI_720x480p60_4x3, "480p60hz_4x3", 0},
 	{HDMI_720x480p60_16x9, "480p60hz", 0},
+	{HDMI_720x576i50_4x3, "576i50hz_4x3", 0},
 	{HDMI_720x576i50_16x9, "576i50hz", 0},
+	{HDMI_720x480i60_4x3, "480i60hz_4x3", 0},
 	{HDMI_720x480i60_16x9, "480i60hz", 0},
-	{HDMIV_480x320p60hz,  "480x320p60hz", 0},
-	{HDMIV_640x480p60hz, "640x480p60hz", 0},
-	{HDMIV_800x480p60hz,  "800x480p60hz", 0},
-	{HDMIV_800x600p60hz, "800x600p60hz", 0},
-	{HDMIV_1024x600p60hz, "1024x600p60hz", 0},
-	{HDMIV_1024x768p60hz, "1024x768p60hz", 0},
-	{HDMIV_1280x480p60hz,  "1280x480p60hz", 0},
-	{HDMIV_1280x800p60hz, "1280x800p60hz", 0},
-	{HDMIV_1280x1024p60hz, "1280x1024p60hz", 0},
-	{HDMIV_1360x768p60hz, "1360x768p60hz", 0},
-	{HDMIV_1440x900p60hz, "1440x900p60hz", 0},
 	{HDMIV_1440x2560p60hz, "1440x2560p60hz", 0},
-	{HDMIV_1600x900p60hz, "1600x900p60hz", 0},
-	{HDMIV_1600x1200p60hz, "1600x1200p60hz", 0},
-	{HDMIV_1680x1050p60hz, "1680x1050p60hz", 0},
-	{HDMIV_1920x1200p60hz, "1920x1200p60hz", 0},
-	{HDMIV_2400x1200p90hz, "2400x1200p90hz", 0},
-	{HDMIV_2560x1080p60hz, "2560x1080p60hz", 0},
-	{HDMIV_2560x1440p60hz, "2560x1440p60hz", 0},
-	{HDMIV_2560x1600p60hz, "2560x1600p60hz", 0},
+	{HDMIV_2048x1080p24hz, "2048x1080p24hz", 0},
 	{HDMIV_3440x1440p60hz, "3440x1440p60hz", 0},
+	{HDMIV_2400x1200p90hz, "2400x1200p90hz", 0},
+	{HDMIV_3840x1080p60hz, "3840x1080p60hz", 0},
+	{HDMIV_1280x1024p60hz, "1280x1024p60hz", 0},
+	{HDMIV_1680x1050p60hz, "1680x1050p60hz", 0},
+	{HDMIV_1024x600p60hz, "1024x600p60hz", 0},
 };
 
 static void hdmitx_list_support_modes(void)
@@ -456,17 +774,17 @@ void hdmi_tx_set(struct hdmitx_dev *hdev)
 	hdmitx_debug();
 	//kernel will determine output mode on its own
 	p_tmp = getenv("outputmode");
-	if (NULL != p_tmp)
+	if (p_tmp)
 		setenv("hdmimode", p_tmp);
 
 	/* null char needed to terminate the string
-	   otherwise garbage in checksum logopara */
+	 * otherwise garbage in checksum logopara
+	 */
 	memcpy(checksum, hdev->RXCap.checksum, 10);
 	checksum[10] = '\0';
 	setenv("hdmichecksum", (const char*)checksum);
 	printf("hdmi_tx_set: save mode: %s, attr: %s, hdmichecksum: %s\n",
 		getenv("outputmode"), getenv("colorattribute"), getenv("hdmichecksum"));
-	run_command("saveenv", 0);
 	return;
 
 #if 0
@@ -479,7 +797,7 @@ void hdmi_tx_set(struct hdmitx_dev *hdev)
 #endif
 }
 
-int hdmi_outputmode_check(char *mode)
+int hdmi_outputmode_check(char *mode, unsigned int frac)
 {
 	int i, ret = 0xff;
 
@@ -489,10 +807,16 @@ int hdmi_outputmode_check(char *mode)
 			break;
 		}
 	}
-
 	if (ret) {
 		printf("hdmitx: outputmode[%s] is invalid\n", mode);
 		return ret;
+	}
+
+	if (frac) {
+		if (hdmitx_likely_frac_rate_mode(mode) == 0) {
+			printf("hdmitx: outputmode[%s] don't support frac\n", mode);
+			return 0xff;
+		}
 	}
 	if ((!strcmp(mode, "480i60hz")) || (!strcmp(mode, "576i50hz")))
 		ret = VIU_MUX_ENCI;
@@ -501,15 +825,11 @@ int hdmi_outputmode_check(char *mode)
 	return ret;
 }
 
-#define __asmeq(x, y)  ".ifnc " x "," y " ; .err ; .endif\n\t"
 static void hdcp14_init(void)
 {
-	register long x0 asm("x0") = 0x82000012;
-	asm volatile(
-		__asmeq("%0", "x0")
-		"smc #0\n"
-		: : "r"(x0)
-	);
+	struct arm_smccc_res res;
+
+	arm_smccc_smc(0x82000012, 0, 0, 0, 0, 0, 0, 0, &res);
 }
 
 static int hdmitx_set_audmode(struct hdmitx_dev *hdev)
@@ -685,7 +1005,8 @@ static void hdmitx_set_spdinfo(void)
 static unsigned long modulo(unsigned long a, unsigned long b);
 static signed int to_signed(unsigned int a);
 
-static void config_hdmi20_tx ( enum hdmi_vic vic, struct hdmi_format_para *para,
+static void config_hdmi20_tx(struct hdmitx_dev *hdev, enum hdmi_vic vic,
+			struct hdmi_format_para *para,
                         unsigned char   color_depth,            // Pixel bit width: 4=24-bit; 5=30-bit; 6=36-bit; 7=48-bit.
                         unsigned char   input_color_format,     // Pixel format: 0=RGB444; 1=YCbCr422; 2=YCbCr444; 3=YCbCr420.
                         unsigned char   input_color_range,      // Pixel range: 0=limited; 1=full.
@@ -709,6 +1030,14 @@ static void config_hdmi20_tx ( enum hdmi_vic vic, struct hdmi_format_para *para,
 	data32 |= (0 << 8);
 	data32 |= (0 << 0);
 	hdmitx_wr_reg(HDMITX_TOP_BIST_CNTL, data32);
+
+	/* disable null package */
+	if (hdmitx_find_vendor_null_pkt(&hdmitx_device)) {
+		printf("special TV, need enable NULL packet\n");
+		hdmitx_wr_reg(HDMITX_TOP_DISABLE_NULL, 0x6);
+	} else {
+		hdmitx_wr_reg(HDMITX_TOP_DISABLE_NULL, 0x7);
+	}
 
 	/* Configure video */
 
@@ -766,20 +1095,10 @@ static void config_hdmi20_tx ( enum hdmi_vic vic, struct hdmi_format_para *para,
 	data32  = 0;
 	data32 |= (((output_color_format==HDMI_COLOR_FORMAT_422)? HDMI_COLOR_DEPTH_24B : color_depth)   << 4);  // [7:4] color_depth
 	data32 |= (0 << 0);
-	if ((data32 & 0xf0) == 0x40 )
+	/* HDMI1.4 CTS7-19 */
+	if ((data32 & 0xf0) == 0x40)
 		data32 &= ~(0xf << 4);
 	hdmitx_wr_reg(HDMITX_DWC_VP_PR_CD, data32);
-	if (output_color_format == HDMI_COLOR_FORMAT_422) {
-		switch (color_depth) {
-		case HDMI_COLOR_DEPTH_24B:
-			tmp = 4;
-			break;
-		default:
-			tmp = 0;
-			break;
-		}
-		hdmitx_set_reg_bits(HDMITX_DWC_VP_PR_CD, tmp, 4, 4);
-	}
 
 	/* Video Packet Stuffing */
 	data32  = 0;
@@ -887,7 +1206,7 @@ static void config_hdmi20_tx ( enum hdmi_vic vic, struct hdmi_format_para *para,
 
 	/* Frame Composer configuration */
 
-	/* Video definitions, as per output video(for packet gen/schedulling) */
+	/* Video definitions, as per output video(for packet gen/scheduling) */
 
 	data32  = 0;
 	data32 |= (1 << 7);
@@ -898,6 +1217,8 @@ static void config_hdmi20_tx ( enum hdmi_vic vic, struct hdmi_format_para *para,
 	data32 |= (!(para->progress_mode) << 1);
 	data32 |= (!(para->progress_mode) << 0);
 	hdmitx_wr_reg(HDMITX_DWC_FC_INVIDCONF,  data32);
+	if (!hdev->RXCap.IEEEOUI) /* DVI devices */
+		hdmitx_set_reg_bits(HDMITX_DWC_FC_INVIDCONF, 0, 3, 1);
 
 	data32  = GET_TIMING(h_active)&0xff;
 	hdmitx_wr_reg(HDMITX_DWC_FC_INHACTV0,   data32);
@@ -956,7 +1277,7 @@ static void config_hdmi20_tx ( enum hdmi_vic vic, struct hdmi_format_para *para,
 	data32  = 0;
 	data32 |= (((output_color_format>>2)&0x1) << 7);
 	data32 |= (1 << 6);
-	data32 |= (0 << 4);
+	data32 |= (2 << 4);
 	data32 |= (0 << 2);
 	data32 |= (0x2 << 0);    /* FIXED YCBCR 444 */
 	hdmitx_wr_reg(HDMITX_DWC_FC_AVICONF0, data32);
@@ -979,6 +1300,12 @@ static void config_hdmi20_tx ( enum hdmi_vic vic, struct hdmi_format_para *para,
 
 	hdmitx_wr_reg(HDMITX_DWC_FC_AVICONF1, 0x8);
 	hdmitx_wr_reg(HDMITX_DWC_FC_AVICONF2, 0);
+	/* refer to 861-H, Page 83, A Source shall always explicitly signal
+	 * the RGB Quantization Range as either Limited Range (Q=1)or Full
+	 * Range (Q=2).
+	 */
+	if (output_color_format == HDMI_COLOR_FORMAT_RGB)
+		hdmitx_set_reg_bits(HDMITX_DWC_FC_AVICONF2, 1, 2, 2);
 
 	/* set Aspect Ratio in AVIInfo */
 	switch (para->vic) {
@@ -1093,7 +1420,7 @@ static void config_hdmi20_tx ( enum hdmi_vic vic, struct hdmi_format_para *para,
 	hdmitx_wr_reg(HDMITX_DWC_FC_CTRLQHIGH,  15);
 	hdmitx_wr_reg(HDMITX_DWC_FC_CTRLQLOW, 3);
 
-	/* packet scheduller configuration for SPD, VSD, ISRC1/2, ACP. */
+	/* packet scheduler configuration for SPD, VSD, ISRC1/2, ACP. */
 	data32  = 0;
 	data32 |= (0 << 4);
 	data32 |= (0 << 3);
@@ -1101,16 +1428,16 @@ static void config_hdmi20_tx ( enum hdmi_vic vic, struct hdmi_format_para *para,
 	data32 |= (0 << 1);
 	data32 |= (0 << 0);
 	hdmitx_wr_reg(HDMITX_DWC_FC_DATAUTO0, data32);
-	hdmitx_set_spdinfo();
 	hdmitx_wr_reg(HDMITX_DWC_FC_DATAUTO1, 0);
 	hdmitx_wr_reg(HDMITX_DWC_FC_DATAUTO2, 0);
 	hdmitx_wr_reg(HDMITX_DWC_FC_DATMAN, 0);
+	hdmitx_set_spdinfo();
 
-	/* packet scheduller configuration for AVI, GCP, AUDI, ACR. */
+	/* packet scheduler configuration for AVI, GCP, AUDI, ACR. */
 	data32  = 0;
 	data32 |= (0 << 5);
 	data32 |= (0 << 4);
-	data32 |= (0 << 3);
+	data32 |= (1 << 3);
 	data32 |= (1 << 2);
 	data32 |= (1 << 1);
 	data32 |= (0 << 0);
@@ -1121,9 +1448,8 @@ static void config_hdmi20_tx ( enum hdmi_vic vic, struct hdmi_format_para *para,
 	hdmitx_wr_reg(HDMITX_DWC_FC_RDRB3,  0);
 	hdmitx_wr_reg(HDMITX_DWC_FC_RDRB4,  0);
 	hdmitx_wr_reg(HDMITX_DWC_FC_RDRB5,  0);
-	/* AVI info usb RDRB mode and place in line 10*/
 	hdmitx_wr_reg(HDMITX_DWC_FC_RDRB6,  0);
-	hdmitx_wr_reg(HDMITX_DWC_FC_RDRB7,  0x1a);
+	hdmitx_wr_reg(HDMITX_DWC_FC_RDRB7,  0);
 	hdmitx_wr_reg(HDMITX_DWC_FC_RDRB8,  0);
 	hdmitx_wr_reg(HDMITX_DWC_FC_RDRB9,  0);
 	hdmitx_wr_reg(HDMITX_DWC_FC_RDRB10, 0);
@@ -1138,7 +1464,7 @@ static void config_hdmi20_tx ( enum hdmi_vic vic, struct hdmi_format_para *para,
 	data32 |= (1 << 2);
 	data32 |= (1 << 1);
 	data32 |= (1 << 0);
-	hdmitx_wr_reg(HDMITX_DWC_FC_PACKET_TX_EN, data32);
+	hdmitx_set_reg_bits(HDMITX_DWC_FC_PACKET_TX_EN, data32, 0, 4);
 
 	/* For 3D video */
 	data32  = 0;
@@ -1323,66 +1649,46 @@ static void hdmitx_set_pll(struct hdmitx_dev *hdev)
 	hdmitx_set_clk(hdev);
 }
 
-static void set_phy_6g(void)
-{
-	unsigned char info[12] = {0};
-	int idx = 1;
-
-	memset(info, 0, sizeof(info));
-#ifdef CONFIG_RING
-	if (efuse_get_value(info) != 0)
-		memset(info, 0, sizeof(info));
-#endif
-	printk("value: %d\n", info[3]);
-	if (info[3] == 0)
-		idx = 1;
-	else if (info[3] <= 127)
-		idx = 0;
-	else if (info[3] <= 138)
-		idx = 1;
-	else
-		idx = 2;
-
-	switch (idx) {
-	case 0:
-		hd_write_reg(P_HHI_HDMI_PHY_CNTL0, 0x07EB65F3);
-		break;
-	case 1:
-		hd_write_reg(P_HHI_HDMI_PHY_CNTL0, 0x37EB65C4);
-		break;
-	case 2:
-		hd_write_reg(P_HHI_HDMI_PHY_CNTL0, 0x37EB65A4);
-		break;
-	default:
-		hd_write_reg(P_HHI_HDMI_PHY_CNTL0, 0x37EB65C4);
-		break;
-	}
-}
+static unsigned int g12_phy_array[] = {
+	0x37eb76d4,
+	0x37eb76e4,
+	0xf7eb84fa,
+};
 
 static void set_phy_by_mode(struct hdmitx_dev *hdev, unsigned int mode)
 {
+	char *s_phyidx = NULL;
+	int idx = 0;
+
+	/* get the envoriment variable */
+	/*
+	 * Describe the reason for the coverity ignore.
+	 */
+	/* coverity[tainted_return_value] */
+	s_phyidx = getenv("phy_idx");
+	if (s_phyidx && (s_phyidx[0] == '1' || s_phyidx[0] == '2'))
+		idx = s_phyidx[0] - '0';
+
 	switch (mode) {
 	case 1: /* 5.94Gbps */
-		if (get_cpu_id().family_id == MESON_CPU_MAJOR_ID_G12A)
-			hd_write_reg(P_HHI_HDMI_PHY_CNTL0, 0x37eb76d4);
-		else /* SM1 */
-			set_phy_6g();
-		hd_write_reg(P_HHI_HDMI_PHY_CNTL3, 0x2ab0ff3b);
 		hd_write_reg(P_HHI_HDMI_PHY_CNTL5, 0x0000080b);
+		hd_write_reg(P_HHI_HDMI_PHY_CNTL0, g12_phy_array[idx]);
+		hd_write_reg(P_HHI_HDMI_PHY_CNTL3, 0x2ab0ff3b);
 		break;
 	case 2: /* 4.5Gbps */
+		hd_write_reg(P_HHI_HDMI_PHY_CNTL5, 0x0000080b);
 		hd_write_reg(P_HHI_HDMI_PHY_CNTL0, 0x37eb65d4);
 		hd_write_reg(P_HHI_HDMI_PHY_CNTL3, 0x2ab0ff3b);
-		hd_write_reg(P_HHI_HDMI_PHY_CNTL5, 0x0000080b);
 		break;
 	case 3: /* 3.7Gbps */
+		hd_write_reg(P_HHI_HDMI_PHY_CNTL5, 0x0000080b);
 		hd_write_reg(P_HHI_HDMI_PHY_CNTL0, 0x37eb65c4);
 		if (hdev->dongle_mode)
 			hd_write_reg(P_HHI_HDMI_PHY_CNTL0, 0x37eb5584);
 		hd_write_reg(P_HHI_HDMI_PHY_CNTL3, 0x2ab0ff3b);
-		hd_write_reg(P_HHI_HDMI_PHY_CNTL5, 0x0000080b);
 		break;
 	case 4: /* 2.97Gbps */
+		hd_write_reg(P_HHI_HDMI_PHY_CNTL5, 0x00000003);
 		if (get_cpu_id().family_id == MESON_CPU_MAJOR_ID_G12A) {
 			hd_write_reg(P_HHI_HDMI_PHY_CNTL0, 0x33eb6272);
 			if (hdev->dongle_mode)
@@ -1391,18 +1697,17 @@ static void set_phy_by_mode(struct hdmitx_dev *hdev, unsigned int mode)
 			/* SM1 */
 			hd_write_reg(P_HHI_HDMI_PHY_CNTL0, 0x33eb42a2);
 		hd_write_reg(P_HHI_HDMI_PHY_CNTL3, 0x2ab0ff3b);
-		hd_write_reg(P_HHI_HDMI_PHY_CNTL5, 0x00000003);
 		break;
 	case 6: /* SD format, 480p/576p, 270Mbps */
+		hd_write_reg(P_HHI_HDMI_PHY_CNTL5, 0x00000003);
 		hd_write_reg(P_HHI_HDMI_PHY_CNTL0, 0x33eb5252);
 		hd_write_reg(P_HHI_HDMI_PHY_CNTL3, 0x2ab0ff3b);
-		hd_write_reg(P_HHI_HDMI_PHY_CNTL5, 0x00000003);
 		break;
 	case 5: /* 1.485Gbps and below */
 	default:
+		hd_write_reg(P_HHI_HDMI_PHY_CNTL5, 0x00000003);
 		hd_write_reg(P_HHI_HDMI_PHY_CNTL0, 0x33eb4262);
 		hd_write_reg(P_HHI_HDMI_PHY_CNTL3, 0x2ab0ff3b);
-		hd_write_reg(P_HHI_HDMI_PHY_CNTL5, 0x00000003);
 		break;
 	}
 }
@@ -1444,6 +1749,10 @@ static void hdmitx_set_phy(struct hdmitx_dev *hdev)
 	case HDMI_3840x2160p25_16x9:
 	case HDMI_3840x2160p25_64x27:
 	case HDMI_3840x2160p30_16x9:
+	case HDMI_3840x2160p30_64x27:
+	case HDMI_4096x2160p24_256x135:
+	case HDMI_1920x1080p120_16x9:
+	case HDMI_1920x1080p120_64x27:
 	case HDMI_4096x2160p25_256x135:
 	case HDMI_4096x2160p30_256x135:
 		if ((hdev->para->cs == HDMI_COLOR_FORMAT_422)
@@ -1457,9 +1766,13 @@ static void hdmitx_set_phy(struct hdmitx_dev *hdev)
 			else
 				set_phy_by_mode(hdev, 4);
 		break;
+	case HDMI_720x480p60_4x3:
 	case HDMI_720x480p60_16x9:
+	case HDMI_720x576p50_4x3:
 	case HDMI_720x576p50_16x9:
+	case HDMI_720x480i60_4x3:
 	case HDMI_720x480i60_16x9:
+	case HDMI_720x576i50_4x3:
 	case HDMI_720x576i50_16x9:
 		set_phy_by_mode(hdev, 6);
 		break;
@@ -1497,27 +1810,34 @@ do { \
  */
 static void enc_vpu_bridge_reset(int mode)
 {
-    unsigned int wr_clk = 0;
+	unsigned int wr_clk = 0;
 
-    wr_clk = (hd_read_reg(P_VPU_HDMI_SETTING) & 0xf00) >> 8;
-    if (mode) {
-        hd_set_reg_bits(P_VPU_HDMI_SETTING, 0, 0, 2);  // [    0] src_sel_enci: Disable ENCP output to HDMI
-        hd_set_reg_bits(P_VPU_HDMI_SETTING, 0, 8, 4);  // [    0] src_sel_enci: Disable ENCP output to HDMI
-        mdelay(1);
-        hd_set_reg_bits(P_VPU_HDMI_SETTING, wr_clk, 8, 4);
-        mdelay(1);
-        hd_set_reg_bits(P_VPU_HDMI_SETTING, 2, 0, 2);  // [    0] src_sel_enci: Enable ENCP output to HDMI
-    } else {
-        hd_write_reg(P_ENCI_VIDEO_EN, 0);
-        hd_set_reg_bits(P_VPU_HDMI_SETTING, 0, 0, 2);  // [    0] src_sel_enci: Disable ENCI output to HDMI
-        hd_set_reg_bits(P_VPU_HDMI_SETTING, 0, 8, 4);  // [    0] src_sel_enci: Disable ENCP output to HDMI
-        mdelay(1);
-        hd_write_reg(P_ENCI_VIDEO_EN, 1);
-        mdelay(1);
-        hd_set_reg_bits(P_VPU_HDMI_SETTING, wr_clk, 8, 4);
-        mdelay(1);
-        hd_set_reg_bits(P_VPU_HDMI_SETTING, 1, 0, 2);  // [    0] src_sel_enci: Enable ENCI output to HDMI
-    }
+	wr_clk = (hd_read_reg(P_VPU_HDMI_SETTING) & 0xf00) >> 8;
+	if (mode) {
+		hd_write_reg(P_ENCP_VIDEO_EN, 0);
+		// [    0] src_sel_enci: Disable ENCP output to HDMI
+		hd_set_reg_bits(P_VPU_HDMI_SETTING, 0, 0, 2);
+		hd_set_reg_bits(P_VPU_HDMI_SETTING, 0, 8, 4);
+		mdelay(1);
+		hd_set_reg_bits(P_VPU_HDMI_SETTING, wr_clk, 8, 4);
+		mdelay(1);
+		// [    0] src_sel_enci: Enable ENCP output to HDMI
+		hd_set_reg_bits(P_VPU_HDMI_SETTING, 2, 0, 2);
+		mdelay(1);
+		hd_write_reg(P_ENCP_VIDEO_EN, 1);
+	} else {
+		hd_write_reg(P_ENCI_VIDEO_EN, 0);
+		// [    0] src_sel_enci: Disable ENCI output to HDMI
+		hd_set_reg_bits(P_VPU_HDMI_SETTING, 0, 0, 2);
+		hd_set_reg_bits(P_VPU_HDMI_SETTING, 0, 8, 4);
+		mdelay(1);
+		hd_set_reg_bits(P_VPU_HDMI_SETTING, wr_clk, 8, 4);
+		mdelay(1);
+		// [    0] src_sel_enci: Enable ENCI output to HDMI
+		hd_set_reg_bits(P_VPU_HDMI_SETTING, 1, 0, 2);
+		mdelay(1);
+		hd_write_reg(P_ENCI_VIDEO_EN, 1);
+	}
 }
 
 static void hdmi_tvenc1080i_set(enum hdmi_vic vic)
@@ -1655,8 +1975,6 @@ static void hdmi_tvenc1080i_set(enum hdmi_vic vic)
 		(0 << 8) |
 		(0 << 12)
 	);
-	hd_set_reg_bits(P_VPU_HDMI_SETTING, 1, 1, 1);
-
 }
 
 static void hdmi_tvenc4k2k_set(enum hdmi_vic vic)
@@ -1836,7 +2154,6 @@ static void hdmi_tvenc4k2k_set(enum hdmi_vic vic)
 			(0 << 8) |
 			(0 << 12)
 	);
-	hd_set_reg_bits(P_VPU_HDMI_SETTING, 1, 1, 1);
 }
 
 static void hdmi_tvenc480i_set(enum hdmi_vic vic)
@@ -1865,6 +2182,7 @@ static void hdmi_tvenc480i_set(enum hdmi_vic vic)
 
 	hd_set_reg_bits(P_HHI_GCLK_OTHER, 1, 8, 1);
 	switch (vic) {
+	case HDMI_720x480i60_4x3:
 	case HDMI_720x480i60_16x9:
 		INTERLACE_MODE = 1;
 		PIXEL_REPEAT_VENC = 1;
@@ -1879,6 +2197,7 @@ static void hdmi_tvenc480i_set(enum hdmi_vic vic)
 		EOF_LINES = 4;
 		VSYNC_LINES = 3;
                 break;
+	case HDMI_720x576i50_4x3:
 	case HDMI_720x576i50_16x9:
 		INTERLACE_MODE = 1;
 		PIXEL_REPEAT_VENC = 1;
@@ -2004,7 +2323,6 @@ static void hdmi_tvenc480i_set(enum hdmi_vic vic)
 			(1 << 8) |
 			(1 << 12)
 	);
-	hd_set_reg_bits(P_VPU_HDMI_SETTING, 1, 0, 1);
 }
 
 static void hdmi_tvenc_set_def(enum hdmi_vic vic)
@@ -2031,6 +2349,7 @@ static void hdmi_tvenc_set_def(enum hdmi_vic vic)
 
 	hdmitx_debug();
 	switch (vic) {
+	case HDMI_720x480p60_4x3:
 	case HDMI_720x480p60_16x9:
 	case HDMI_720x480p120_16x9:
 		INTERLACE_MODE = 0;
@@ -2046,6 +2365,7 @@ static void hdmi_tvenc_set_def(enum hdmi_vic vic)
 		VSYNC_LINES = 6;
 		SOF_LINES = 30;
 		break;
+	case HDMI_720x576p50_4x3:
 	case HDMI_720x576p50_16x9:
 	case HDMI_720x576p100_16x9:
 		INTERLACE_MODE = 0;
@@ -2193,7 +2513,9 @@ static void hdmi_tvenc_set_def(enum hdmi_vic vic)
 	hd_write_reg(P_ENCP_DVI_VSO_END_EVN, vso_begin_evn);  /* 1692 */
 
 	switch (vic) {
+	case HDMI_720x480i60_4x3:
 	case HDMI_720x480i60_16x9:
+	case HDMI_720x576i50_4x3:
 	case HDMI_720x576i50_16x9:
 		hd_write_reg(P_VPU_HDMI_SETTING, (0 << 0) |
 				(0 << 1) |
@@ -2204,7 +2526,6 @@ static void hdmi_tvenc_set_def(enum hdmi_vic vic)
 				(1 << 8) |
 				(1 << 12)
 		);
-		hd_set_reg_bits(P_VPU_HDMI_SETTING, 1, 0, 1);
 		break;
 	case HDMI_1920x1080i60_16x9:
 	case HDMI_1920x1080i50_16x9:
@@ -2217,7 +2538,6 @@ static void hdmi_tvenc_set_def(enum hdmi_vic vic)
 				(0 << 8) |
 				(0 << 12)
 		);
-		hd_set_reg_bits(P_VPU_HDMI_SETTING, 1, 1, 1);
 		break;
 	case HDMI_3840x2160p30_16x9:
 	case HDMI_3840x2160p25_16x9:
@@ -2238,9 +2558,10 @@ static void hdmi_tvenc_set_def(enum hdmi_vic vic)
 			(0 << 8) |
 			(0 << 12)
 		);
-		hd_set_reg_bits(P_VPU_HDMI_SETTING, 1, 1, 1);
 		break;
+	case HDMI_720x480p60_4x3:
 	case HDMI_720x480p60_16x9:
+	case HDMI_720x576p50_4x3:
 	case HDMI_720x576p50_16x9:
 	case HDMI_720x480p120_16x9:
 	case HDMI_720x576p100_16x9:
@@ -2253,7 +2574,6 @@ static void hdmi_tvenc_set_def(enum hdmi_vic vic)
 				(1 << 8) |
 				(0 << 12)
 		);
-		hd_set_reg_bits(P_VPU_HDMI_SETTING, 1, 1, 1);
 		break;
 	case HDMI_1280x720p60_16x9:
 	case HDMI_1280x720p50_16x9:
@@ -2268,7 +2588,6 @@ static void hdmi_tvenc_set_def(enum hdmi_vic vic)
 				(0 << 8) |
 				(0 << 12)
 		);
-		hd_set_reg_bits(P_VPU_HDMI_SETTING, 1, 1, 1);
 		break;
 	default:
 		hd_write_reg(P_VPU_HDMI_SETTING, (0 << 0) |
@@ -2280,9 +2599,7 @@ static void hdmi_tvenc_set_def(enum hdmi_vic vic)
 				(0 << 8) |
 				(0 << 12)
 		);
-		hd_set_reg_bits(P_VPU_HDMI_SETTING, 1, 1, 1);
 	}
-	hd_set_reg_bits(P_VPU_HDMI_SETTING, 1, 1, 1);
 }
 
 static void hdmi_tvenc_vesa_set(enum hdmi_vic vic)
@@ -2391,7 +2708,6 @@ static void hdmi_tvenc_vesa_set(enum hdmi_vic vic)
 				(0 << 8) |
 				(0 << 12)
 		);
-		hd_set_reg_bits(P_VPU_HDMI_SETTING, 1, 1, 1);
 		break;
 	default:
 		hd_write_reg(P_VPU_HDMI_SETTING, (0 << 0) |
@@ -2403,21 +2719,20 @@ static void hdmi_tvenc_vesa_set(enum hdmi_vic vic)
 				(0 << 8) |
 				(0 << 12)
 		);
-		hd_set_reg_bits(P_VPU_HDMI_SETTING, 1, 1, 1);
 	}
-	hd_set_reg_bits(P_VPU_HDMI_SETTING, 1, 1, 1);
 }
 static void hdmi_tvenc_set(enum hdmi_vic vic)
 {
-	//if ((vic & HDMITX_VESA_OFFSET) == HDMITX_VESA_OFFSET) {
-	if(vic >= HDMITX_VESA_OFFSET) {
+	if ((vic & HDMITX_VESA_OFFSET) == HDMITX_VESA_OFFSET) {
 		/* VESA modes setting */
 		hdmi_tvenc_vesa_set(vic);
 		return;
 	}
 
 	switch (vic) {
+	case HDMI_720x480i60_4x3:
 	case HDMI_720x480i60_16x9:
+	case HDMI_720x576i50_4x3:
 	case HDMI_720x576i50_16x9:
 		hdmi_tvenc480i_set(vic);
 		break;
@@ -2449,7 +2764,9 @@ static void hdmi_tvenc_set(enum hdmi_vic vic)
 	}
 
 	switch (vic) {
+	case HDMI_720x480i60_4x3:
 	case HDMI_720x480i60_16x9:
+	case HDMI_720x576i50_4x3:
 	case HDMI_720x576i50_16x9:
 		// Annie 01Sep2011: Register VENC_DVI_SETTING and VENC_DVI_SETTING_MORE are no long valid, use VPU_HDMI_SETTING instead.
 		hd_write_reg(P_VPU_HDMI_SETTING, (0                                 << 0) | // [    0] src_sel_enci
@@ -2468,7 +2785,6 @@ static void hdmi_tvenc_set(enum hdmi_vic vic)
                              (1                                 << 8) | // [11: 8] wr_rate. 0=A write every clk1; 1=A write every 2 clk1; ...; 15=A write every 16 clk1.
                              (1                                 <<12)   // [15:12] rd_rate. 0=A read every clk2; 1=A read every 2 clk2; ...; 15=A read every 16 clk2.
 		);
-		hd_set_reg_bits(P_VPU_HDMI_SETTING, 1, 0, 1);  // [    0] src_sel_enci: Enable ENCI output to HDMI
 		break;
 	case HDMI_1920x1080i60_16x9:
 	case HDMI_1920x1080i50_16x9:
@@ -2491,7 +2807,6 @@ static void hdmi_tvenc_set(enum hdmi_vic vic)
                              (0                                 << 8) | // [11: 8] wr_rate. 0=A write every clk1; 1=A write every 2 clk1; ...; 15=A write every 16 clk1.
                              (0                                 <<12)   // [15:12] rd_rate. 0=A read every clk2; 1=A read every 2 clk2; ...; 15=A read every 16 clk2.
 		);
-		hd_set_reg_bits(P_VPU_HDMI_SETTING, 1, 1, 1);  // [    1] src_sel_encp: Enable ENCP output to HDMI
 		break;
 	case HDMI_3840x2160p30_16x9:
 	case HDMI_3840x2160p25_16x9:
@@ -2519,9 +2834,10 @@ static void hdmi_tvenc_set(enum hdmi_vic vic)
                      (0                                 << 8) | // [11: 8] wr_rate. 0=A write every clk1; 1=A write every 2 clk1; ...; 15=A write every 16 clk1.
                      (0                                 <<12)   // [15:12] rd_rate. 0=A read every clk2; 1=A read every 2 clk2; ...; 15=A read every 16 clk2.
 		);
-		hd_set_reg_bits(P_VPU_HDMI_SETTING, 1, 1, 1);  // [    1] src_sel_encp: Enable ENCP output to HDMI
 		break;
+	case HDMI_720x480p60_4x3:
 	case HDMI_720x480p60_16x9:
+	case HDMI_720x576p50_4x3:
 	case HDMI_720x576p50_16x9:
 	case HDMI_720x480p120_16x9:
 	case HDMI_720x576p100_16x9:
@@ -2543,7 +2859,6 @@ static void hdmi_tvenc_set(enum hdmi_vic vic)
                              (0                                 <<12)   // [15:12] rd_rate. 0=A read every clk2; 1=A read every 2 clk2; ...; 15=A read every 16 clk2.
 		);
 		// Annie 01Sep2011: Register VENC_DVI_SETTING and VENC_DVI_SETTING_MORE are no long valid, use VPU_HDMI_SETTING instead.
-		hd_set_reg_bits(P_VPU_HDMI_SETTING, 1, 1, 1);  // [    1] src_sel_encp: Enable ENCP output to HDMI
 		break;
 	case HDMI_1280x720p60_16x9:
 	case HDMI_1280x720p50_16x9:
@@ -2567,7 +2882,6 @@ static void hdmi_tvenc_set(enum hdmi_vic vic)
                              (0                                 <<12)   // [15:12] rd_rate. 0=A read every clk2; 1=A read every 2 clk2; ...; 15=A read every 16 clk2.
 		);
 		// Annie 01Sep2011: Register VENC_DVI_SETTING and VENC_DVI_SETTING_MORE are no long valid, use VPU_HDMI_SETTING instead.
-		hd_set_reg_bits(P_VPU_HDMI_SETTING, 1, 1, 1);  // [    1] src_sel_encp: Enable ENCP output to HDMI
 		break;
 	default:
 		// Annie 01Sep2011: Register VENC_DVI_SETTING and VENC_DVI_SETTING_MORE are no long valid, use VPU_HDMI_SETTING instead.
@@ -2588,7 +2902,6 @@ static void hdmi_tvenc_set(enum hdmi_vic vic)
                              (0                                 <<12)   // [15:12] rd_rate. 0=A read every clk2; 1=A read every 2 clk2; ...; 15=A read every 16 clk2.
 		);
 		// Annie 01Sep2011: Register VENC_DVI_SETTING and VENC_DVI_SETTING_MORE are no long valid, use VPU_HDMI_SETTING instead.
-		hd_set_reg_bits(P_VPU_HDMI_SETTING, 1, 1, 1);  // [    1] src_sel_encp: Enable ENCP output to HDMI
 	}
 }
 
@@ -2622,37 +2935,6 @@ void hdmitx_set_dith(struct hdmitx_dev* hdev)
 		hd_set_reg_bits(P_VPU_HDMI_DITH_CNTL, 0, 2, 2);
 		break;
 	}
-}
-static void mode420_half_horizontal_para(void)
-{
-	unsigned int hactive = 0;
-	unsigned int hblank = 0;
-	unsigned int hfront = 0;
-	unsigned int hsync = 0;
-
-	printk("%s[%d]\n", __func__, __LINE__);
-	hactive  =  hdmitx_rd_reg(HDMITX_DWC_FC_INHACTV0);
-	hactive += (hdmitx_rd_reg(HDMITX_DWC_FC_INHACTV1) & 0x3f) << 8;
-	hblank  =  hdmitx_rd_reg(HDMITX_DWC_FC_INHBLANK0);
-	hblank += (hdmitx_rd_reg(HDMITX_DWC_FC_INHBLANK1) & 0x1f) << 8;
-	hfront  =  hdmitx_rd_reg(HDMITX_DWC_FC_HSYNCINDELAY0);
-	hfront += (hdmitx_rd_reg(HDMITX_DWC_FC_HSYNCINDELAY1) & 0x1f) << 8;
-	hsync  =  hdmitx_rd_reg(HDMITX_DWC_FC_HSYNCINWIDTH0);
-	hsync += (hdmitx_rd_reg(HDMITX_DWC_FC_HSYNCINWIDTH1) & 0x3) << 8;
-
-	hactive = hactive / 2;
-	hblank = hblank / 2;
-	hfront = hfront / 2;
-	hsync = hsync / 2;
-
-	hdmitx_wr_reg(HDMITX_DWC_FC_INHACTV0, (hactive & 0xff));
-	hdmitx_wr_reg(HDMITX_DWC_FC_INHACTV1, ((hactive >> 8) & 0x3f));
-	hdmitx_wr_reg(HDMITX_DWC_FC_INHBLANK0, (hblank  & 0xff));
-	hdmitx_wr_reg(HDMITX_DWC_FC_INHBLANK1, ((hblank >> 8) & 0x1f));
-	hdmitx_wr_reg(HDMITX_DWC_FC_HSYNCINDELAY0, (hfront & 0xff));
-	hdmitx_wr_reg(HDMITX_DWC_FC_HSYNCINDELAY1, ((hfront >> 8) & 0x1f));
-	hdmitx_wr_reg(HDMITX_DWC_FC_HSYNCINWIDTH0, (hsync & 0xff));
-	hdmitx_wr_reg(HDMITX_DWC_FC_HSYNCINWIDTH1, ((hsync >> 8) & 0x3));
 }
 
 static void set_tmds_clk_div40(unsigned int div40)
@@ -2784,6 +3066,92 @@ static int hdmitx_cntl_config(struct hdmitx_dev *hdev, unsigned int cmd,
 	case CONF_AVI_YQ01:
 		hdmitx_set_reg_bits(HDMITX_DWC_FC_AVICONF3, argv, 2, 2);
 		break;
+	case CONFIG_CSC:
+		if (!hdev->config_csc_en)
+			break;
+		/* Y422,12bit to Y444,8bit */
+		if ((argv & 0xF) == CSC_Y444_8BIT) {
+			/* 1.vpu->encp */
+			hd_set_reg_bits(P_VPU_HDMI_SETTING, 4, 5, 3);
+			if (is_sync_polarity_negative(hdev->vic))
+				hd_set_reg_bits(P_VPU_HDMI_SETTING, 0x0, 2, 2);
+			else
+				hd_set_reg_bits(P_VPU_HDMI_SETTING, 0x3, 2, 2);
+
+			/* 2.1 encp no conversion HDMI format */
+			hd_set_reg_bits(P_VPU_HDMI_FMT_CTRL, 0, 0, 2);
+			/* 2.2dithing control */
+			hdmitx_dith_ctrl(hdev);
+
+			/* 3.vid input remap */
+			hdmitx_in_vid_map(hdev->vic, HDMI_COLOR_DEPTH_24B,
+				HDMI_COLOR_FORMAT_444, HDMI_COLOR_FORMAT_444);
+
+			/* 4.Video Packet YCC color remapping/configure */
+			hdmitx_vp_conf(HDMI_COLOR_DEPTH_24B, HDMI_COLOR_FORMAT_444);
+
+			/* 5.whether update AVI colorspace */
+			if (argv & CSC_UPDATE_AVI_CS)
+				hdmitx_config_avi_cs(HDMI_COLOR_FORMAT_444);
+
+			/* 6.update csc and output avi cs */
+			hdmitx_pure_csc_config(HDMI_COLOR_FORMAT_444, HDMI_COLOR_FORMAT_444,
+				HDMI_COLOR_DEPTH_24B);
+		} else if ((argv & 0xF) == CSC_Y422_12BIT) {
+			/* 1.vpu->encp */
+			hd_set_reg_bits(P_VPU_HDMI_SETTING, 0, 5, 3);
+			/* sync pol is configured in hdmitx_dith_ctrl() */
+
+			/* 2.1 encp no conversion HDMI format */
+			hd_set_reg_bits(P_VPU_HDMI_FMT_CTRL, 1, 0, 2);
+			/* 2.2dithing control */
+			hdmitx_dith_ctrl(hdev);
+
+			/* 3.vid input remap */
+			hdmitx_in_vid_map(hdev->vic, HDMI_COLOR_DEPTH_36B,
+				HDMI_COLOR_FORMAT_444, HDMI_COLOR_FORMAT_422);
+
+			/* 4.Video Packet YCC color remapping/configure */
+			hdmitx_vp_conf(HDMI_COLOR_DEPTH_36B, HDMI_COLOR_FORMAT_422);
+
+			/* 5.whether update AVI colorspace */
+			if (argv & CSC_UPDATE_AVI_CS)
+				hdmitx_config_avi_cs(HDMI_COLOR_FORMAT_422);
+
+			/* 6.update csc and output avi cs */
+			hdmitx_pure_csc_config(HDMI_COLOR_FORMAT_444, HDMI_COLOR_FORMAT_422,
+				HDMI_COLOR_DEPTH_36B);
+		} else if ((argv & 0xF) == CSC_RGB_8BIT) {
+			/* 1.vpu->encp */
+			hd_set_reg_bits(P_VPU_HDMI_SETTING, 4, 5, 3);
+			if (is_sync_polarity_negative(hdev->vic))
+				hd_set_reg_bits(P_VPU_HDMI_SETTING, 0x0, 2, 2);
+			else
+				hd_set_reg_bits(P_VPU_HDMI_SETTING, 0x3, 2, 2);
+
+			/* 2.1 encp no conversion HDMI format */
+			hd_set_reg_bits(P_VPU_HDMI_FMT_CTRL, 0, 0, 2);
+			/* 2.2 dithing control */
+			hdmitx_dith_ctrl(hdev);
+
+			/* 3.vid input remap */
+			hdmitx_in_vid_map(hdev->vic, HDMI_COLOR_DEPTH_24B,
+			HDMI_COLOR_FORMAT_444, HDMI_COLOR_FORMAT_RGB);
+
+			/* 4.Video Packet YCC color remapping/configure */
+			hdmitx_vp_conf(HDMI_COLOR_DEPTH_24B, HDMI_COLOR_FORMAT_RGB);
+
+			/* 5.whether update AVI colorspace */
+			if (argv & CSC_UPDATE_AVI_CS)
+				hdmitx_config_avi_cs(HDMI_COLOR_FORMAT_RGB);
+
+			/* 6.update csc and output avi cs */
+			hdmitx_pure_csc_config(HDMI_COLOR_FORMAT_444, HDMI_COLOR_FORMAT_RGB,
+				HDMI_COLOR_DEPTH_24B);
+		} else {
+			pr_info("csc not support/implemented yet\n");
+		}
+		break;
 	default:
 		break;
 	}
@@ -2807,11 +3175,11 @@ void hdmitx_set_drm_pkt(struct master_display_info_s *data)
 	 *hdr_transfer_feature: bit 15-8: transfer_characteristic
 	 *	1:bt709 0xe:bt2020-10 0x10:smpte-st-2084 0x12:hlg(todo)
 	 */
-	if (NULL == data) {
+	if (!data)
 		return;
-	}
 	hdr_transfer_feature = (data->features >> 8) & 0xff;
 	hdr_color_feature = (data->features >> 16) & 0xff;
+	printf("%s, tf=%d, cf=%d\n", __func__, hdr_transfer_feature, hdr_color_feature);
 	DRM_DB[1] = 0x0;
 	DRM_DB[2] = GET_LOW8BIT(data->primaries[0][0]);
 	DRM_DB[3] = GET_HIGH8BIT(data->primaries[0][0]);
@@ -2879,6 +3247,24 @@ void hdmitx_set_drm_pkt(struct master_display_info_s *data)
 		hdmitx_cntl_config(hdev, CONF_AVI_BT2020, CLR_AVI_BT2020);
 		break;
 	}
+
+	if (hdr_mode == 1 ||
+		hdr_mode == 2 ||
+		hdr_mode == 3) {
+		/* currently output y444,8bit or rgb,8bit, and EDID
+		 * support Y422, then switch to y422,12bit mode
+		 */
+		if ((hdev->para->cs == HDMI_COLOR_FORMAT_444 ||
+			hdev->para->cs == HDMI_COLOR_FORMAT_RGB) &&
+			hdev->para->cd == HDMI_COLOR_DEPTH_24B &&
+			(hdev->RXCap.native_Mode & (1 << 4))) {
+			/* hdmitx_cntl_config(hdev,CONF_AVI_RGBYCC_INDIC, */
+					/* HDMI_COLOR_FORMAT_422); */
+			hdmitx_cntl_config(hdev, CONFIG_CSC,
+				CSC_Y422_12BIT | CSC_UPDATE_AVI_CS);
+			pr_info("%s: switch to 422,12bit\n", __func__);
+		}
+	}
 }
 
 void hdmitx_set_vsif_pkt(enum eotf_type type,
@@ -2898,6 +3284,7 @@ void hdmitx_set_vsif_pkt(enum eotf_type type,
 
 	hdev->hdmi_current_eotf_type = type;
 	hdev->hdmi_current_tunnel_mode = tunnel_mode;
+	printf("%s, eotf=%d, tunel_mode=%d\n", __func__, type, tunnel_mode);
 	/*ver0 and ver1_15 and ver1_12bit with ll= 0 use hdmi 1.4b VSIF*/
 	if ((hdev->RXCap.dv_info.ver == 0) || ((hdev->RXCap.dv_info.ver == 1)
 		&& (hdev->RXCap.dv_info.length == 0xE))
@@ -2941,8 +3328,11 @@ void hdmitx_set_vsif_pkt(enum eotf_type type,
 		}
 		if (type == EOTF_T_DOLBYVISION) {
 			hdmitx_set_packet(HDMI_PACKET_VEND, VEN_DB1, VEN_HB);
+			/* Dolby Vision Source System-on-Chip Platform Kit Version 2.6:
+			 * 4.4.1 Expected AVI-IF for Dolby Vision output, need BT2020 for DV
+			 */
 			hdmitx_cntl_config(hdev, CONF_AVI_BT2020,
-				CLR_AVI_BT2020);/*BT709*/
+				SET_AVI_BT2020);/*BT2020*/
 			if (tunnel_mode == RGB_8BIT) {
 				hdmitx_cntl_config(hdev,CONF_AVI_RGBYCC_INDIC,
 					HDMI_COLOR_FORMAT_RGB);
@@ -3013,8 +3403,11 @@ void hdmitx_set_vsif_pkt(enum eotf_type type,
 		/*Dolby Vision standard case*/
 		if (type == EOTF_T_DOLBYVISION) {
 			hdmitx_set_packet(HDMI_PACKET_VEND, VEN_DB2, VEN_HB);
+			/* Dolby Vision Source System-on-Chip Platform Kit Version 2.6:
+			 * 4.4.1 Expected AVI-IF for Dolby Vision output, need BT2020 for DV
+			 */
 			hdmitx_cntl_config(hdev, CONF_AVI_BT2020,
-				CLR_AVI_BT2020);/*BT709*/
+				SET_AVI_BT2020);/*BT2020*/
 			if (tunnel_mode == RGB_8BIT) {/*RGB444*/
 				hdmitx_cntl_config(hdev, CONF_AVI_RGBYCC_INDIC,
 					HDMI_COLOR_FORMAT_RGB);
@@ -3030,13 +3423,12 @@ void hdmitx_set_vsif_pkt(enum eotf_type type,
 		/*Dolby Vision low-latency case*/
 		else if  (type == EOTF_T_LL_MODE) {
 			hdmitx_set_packet(HDMI_PACKET_VEND, VEN_DB2, VEN_HB);
-			if (hdev->RXCap.colorimetry_data & 0xe0)
-				/*if RX support BT2020, then output BT2020*/
-				hdmitx_cntl_config(hdev, CONF_AVI_BT2020,
-					SET_AVI_BT2020);/*BT2020*/
-			else
-				hdmitx_cntl_config(hdev, CONF_AVI_BT2020,
-					CLR_AVI_BT2020);/*BT709*/
+			/* Dolby vision HDMI Signaling Case25,
+			 * UCD323 not declare bt2020 colorimetry,
+			 * need to forcely send BT.2020
+			 */
+			hdmitx_cntl_config(hdev, CONF_AVI_BT2020,
+				SET_AVI_BT2020);/*BT2020*/
 			if (tunnel_mode == RGB_10_12BIT) {/*10/12bit RGB444*/
 				hdmitx_cntl_config(hdev, CONF_AVI_RGBYCC_INDIC,
 					HDMI_COLOR_FORMAT_RGB);
@@ -3093,7 +3485,7 @@ void hdmitx_set_hdr10plus_pkt(unsigned int flag,
 			CLR_AVI_BT2020);
 		return;
 	}
-
+	printf("%s, flag=%d\n", __func__, flag);
 	VEN_DB[0] = 0x8b;
 	VEN_DB[1] = 0x84;
 	VEN_DB[2] = 0x90;
@@ -3165,6 +3557,14 @@ static void hdmitx_set_vdac(unsigned int enable)
 	return ;
 }
 
+static void hdmitx_disable_venc(void)
+{
+	hd_write_reg(P_ENCI_VIDEO_EN, 0);
+	hd_write_reg(P_ENCP_VIDEO_EN, 0);
+	mdelay(1);
+	hd_set_reg_bits(P_VPU_HDMI_SETTING, 0, 0, 2);
+}
+
 static void hdmitx_set_hw(struct hdmitx_dev* hdev)
 {
 	struct hdmi_format_para *para = NULL;
@@ -3174,16 +3574,16 @@ static void hdmitx_set_hw(struct hdmitx_dev* hdev)
 		printk("error at %s[%d]\n", __func__, __LINE__);
 		return;
 	}
+	hdmitx_disable_venc();
 	hdmitx_set_pll(hdev);
 	hdmitx_enc(hdev->vic);
 	hdmitx_set_dith(hdev);
-	hdmitx_set_phy(hdev);
 	hdmitx_set_vdac(0);
 
 	// --------------------------------------------------------
 	// Set up HDMI
 	// --------------------------------------------------------
-	config_hdmi20_tx(hdev->vic, para,                     // pixel_repeat,
+	config_hdmi20_tx(hdev, hdev->vic, para,                     // pixel_repeat,
 		hdev->para->cd,                        // Pixel bit width: 4=24-bit; 5=30-bit; 6=36-bit; 7=48-bit.
 		TX_INPUT_COLOR_FORMAT,                 // input_color_format: 0=RGB444; 1=YCbCr422; 2=YCbCr444; 3=YCbCr420.
 		TX_INPUT_COLOR_RANGE,                  // input_color_range: 0=limited; 1=full.
@@ -3217,7 +3617,9 @@ static void hdmitx_set_hw(struct hdmitx_dev* hdev)
 		hd_set_reg_bits(P_VPU_HDMI_SETTING, 1, 8, 1);
 	}
 	switch (hdev->vic) {
+	case HDMI_720x480i60_4x3:
 	case HDMI_720x480i60_16x9:
+	case HDMI_720x576i50_4x3:
 	case HDMI_720x576i50_16x9:
 		enc_vpu_bridge_reset(0);
 		break;
@@ -3225,9 +3627,6 @@ static void hdmitx_set_hw(struct hdmitx_dev* hdev)
 		enc_vpu_bridge_reset(1);
 		break;
 	}
-
-	if (hdev->para->cs == HDMI_COLOR_FORMAT_420)
-		mode420_half_horizontal_para();
 
 	switch (hdev->vic) {
 	case HDMI_3840x2160p50_16x9:
@@ -3261,6 +3660,7 @@ static void hdmitx_set_hw(struct hdmitx_dev* hdev)
 	case HDMI_4096x2160p30_256x135:
 	case HDMI_1920x1080p100_16x9:
 	case HDMI_1920x1080p120_16x9:
+	case HDMI_1920x1080p120_64x27:
 		if ((hdev->para->cs == HDMI_COLOR_FORMAT_422)
 			|| (hdev->para->cd == HDMI_COLOR_DEPTH_24B))
 			set_tmds_clk_div40(0);
@@ -3271,7 +3671,7 @@ static void hdmitx_set_hw(struct hdmitx_dev* hdev)
 		set_tmds_clk_div40(0);
 		break;
 	}
-	hd_write_reg(P_ENCP_VIDEO_EN, 1); /* enable it finially */
+	hdmitx_set_phy(hdev);
 }
 
 // Use this self-made function rather than %, because % appears to produce wrong
@@ -3400,4 +3800,7 @@ static void hdmitx_csc_config (unsigned char input_color_format,
 	data32 |= (color_depth  << 4);  // [7:4] csc_color_depth
 	data32 |= (csc_scale	<< 0);  // [1:0] cscscale
 	hdmitx_wr_reg(HDMITX_DWC_CSC_SCALE,         data32);
+
+	/* set csc in video path */
+	hdmitx_wr_reg(HDMITX_DWC_MC_FLOWCTRL, (conv_en == 1) ? 0x1 : 0x0);
 }   /* hdmitx_csc_config */

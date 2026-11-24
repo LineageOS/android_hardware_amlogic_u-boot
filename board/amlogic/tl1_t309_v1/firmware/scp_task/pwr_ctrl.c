@@ -1,22 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
+ * board/amlogic/tl1_t309_v1/firmware/scp_task/pwr_ctrl.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #ifdef CONFIG_CEC_WAKEUP
 #include <asm/arch/cec_tx_reg.h>
@@ -25,8 +13,11 @@
 #endif
 #include <gpio.h>
 #include "pwm_ctrl.h"
+#include <gpio.c>
 
 #define ARRAY_SIZE(x) (sizeof(x) / sizeof((x)[0]))
+
+unsigned char gpio_groups[] = {};
 
 static void set_vddee_voltage(unsigned int target_voltage)
 {
@@ -60,7 +51,9 @@ static void power_off_ddr(unsigned int flag)
 
 static void power_off_at_24M(unsigned int suspend_from)
 {
-	/*set gpiaoao_2 high to power on VDDCPU*/
+	gpio_state_backup(gpio_groups, ARRAY_SIZE(gpio_groups));
+
+	/*set gpioao_2 high to power on VDDCPU*/
 	writel(readl(AO_GPIO_O) & (~(1 << 2)), AO_GPIO_O);
 	writel(readl(AO_GPIO_O_EN_N) & (~(1 << 2)), AO_GPIO_O_EN_N);
 	writel(readl(AO_RTI_PINMUX_REG0) & (~(0xf << 8)), AO_RTI_PINMUX_REG0);
@@ -85,7 +78,7 @@ static void power_on_at_24M(unsigned int suspend_from)
 	set_vddee_voltage(CONFIG_VDDEE_INIT_VOLTAGE);
 	_udelay(100);
 
-	/*set gpiaoao_2 high to power on VDDCPU*/
+	/*set gpioao_2 high to power on VDDCPU*/
 	writel(readl(AO_GPIO_O) | (1 << 2), AO_GPIO_O);
 	writel(readl(AO_GPIO_O_EN_N) & (~(1 << 2)), AO_GPIO_O_EN_N);
 	writel(readl(AO_RTI_PINMUX_REG0) & (~(0xf << 8)), AO_RTI_PINMUX_REG0);
@@ -96,6 +89,7 @@ static void power_on_at_24M(unsigned int suspend_from)
 	writel(readl(AO_GPIO_O_EN_N) & (~(1 << 3)), AO_GPIO_O_EN_N);
 	writel(readl(AO_RTI_PINMUX_REG0) & (~(0xf << 12)), AO_RTI_PINMUX_REG0);
 	_udelay(10000);
+	gpio_state_restore(gpio_groups, ARRAY_SIZE(gpio_groups));
 	if (suspend_from == SYS_POWEROFF) {
 		power_off_ddr(1);
 	}
@@ -110,7 +104,7 @@ void get_wakeup_source(void *response, unsigned int suspend_from)
 
 	p->status = RESPONSE_OK;
 	val = (POWER_KEY_WAKEUP_SRC | AUTO_WAKEUP_SRC | REMOTE_WAKEUP_SRC |
-	       ETH_PHY_WAKEUP_SRC | BT_WAKEUP_SRC | CECB_WAKEUP_SRC);
+	       BT_WAKEUP_SRC | CECB_WAKEUP_SRC);
 
 	p->sources = val;
 	p->gpio_info_count = i;
