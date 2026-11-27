@@ -1,21 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * board/amlogic/configs/g12a_u212_v1.h
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #ifndef __SM1_BANANAPIM5_V1_H__
 #define __SM1_BANANAPIM5_V1_H__
@@ -32,23 +21,48 @@
  */
 #define CONFIG_PLATFORM_POWER_INIT
 #define CONFIG_VCCK_INIT_VOLTAGE	800		// VCCK power up voltage
-#define CONFIG_VDDEE_INIT_VOLTAGE	850		// VDDEE power up voltage
-
-/*smc*/
-#define CONFIG_ARM_SMCCC       1
+/*
+ * sm1 ac213 board share BSP code with g12a_u212_v1
+ */
+#define CONFIG_VDDEE_INIT_VOLTAGE	840		// g12a_u212_v1 VDDEE voltage setting
+#define CONFIG_VDDEE_INIT_VOLTAGE_SM1	840		// sm1 ac213 VDDEE voltage setting
 #define CONFIG_VDDEE_SLEEP_VOLTAGE	770		// VDDEE suspend voltage
 
 /* configs for CEC */
 #undef CONFIG_CEC_OSD_NAME
-#define CONFIG_CEC_OSD_NAME		"AML_TV"
+#define CONFIG_CEC_OSD_NAME		"AML_MBOX"
 #define CONFIG_CEC_WAKEUP
 /*if use bt-wakeup,open it*/
 #define CONFIG_BT_WAKEUP
-/* SMP Definitinos */
+/*if use uart rcu,open it*/
+#define CONFIG_BT_RCU_WAKEUP
+/* SMP Definitions */
 #define CPU_RELEASE_ADDR		secondary_boot_func
 
 /* config saradc*/
 #define CONFIG_CMD_SARADC 1
+
+//#define CONFIG_AML_PRODUCT_MODE 1 //
+#ifdef CONFIG_AML_PRODUCT_MODE
+#define CONFIG_SILENT_CONSOLE
+#define CONFIG_NO_FASTBOOT_FLASHING
+#define CONFIG_USB_TOOL_ENTRY   "echo product mode"
+#define CONFIG_KNL_LOG_LEVEL    "loglevel=1"
+#else
+#define CONFIG_USB_TOOL_ENTRY   "update 1500"
+#define CONFIG_KNL_LOG_LEVEL    ""
+#define CONFIG_CMD_BOOTI        1
+#define CONFIG_CMD_MEMORY       1
+#define CONFIG_CMD_JTAG	        1
+#define CONFIG_CMD_AUTOSCRIPT   1
+#define CONFIG_USB_STORAGE      1
+#endif
+
+/*if disable uboot console, enable it*/
+//#define CONFIG_SILENT_CONSOLE
+#ifdef CONFIG_SILENT_CONSOLE
+#undef CONFIG_SILENT_CONSOLE_UPDATE_ON_RELOC
+#endif
 
 /* Bootloader Control Block function
    That is used for recovery and the bootloader to talk to each other
@@ -60,6 +74,9 @@
 /* support ext4*/
 #define CONFIG_CMD_EXT4 1
 
+#define CONFIG_FAT_WRITE 1
+#define CONFIG_AML_FACTORY_PROVISION 1
+
 /* Serial config */
 #define CONFIG_CONS_INDEX 2
 #define CONFIG_BAUDRATE  115200
@@ -69,7 +86,7 @@
 //Enable ir remote wake up for bl30
 #define CONFIG_IR_REMOTE_WAKEUP
 #define CONFIG_IR_REMOTE_POWER_UP_KEY_VAL1 0xef10fe01 //amlogic tv ir --- power
-#define CONFIG_IR_REMOTE_POWER_UP_KEY_VAL2 0XBB44FB04 //amlogic tv ir --- ch+
+#define CONFIG_IR_REMOTE_POWER_UP_KEY_VAL2 0xFFFFFFFF
 #define CONFIG_IR_REMOTE_POWER_UP_KEY_VAL3 0xF20DFE01 //amlogic tv ir --- ch-
 #define CONFIG_IR_REMOTE_POWER_UP_KEY_VAL4 0XBA45BD02 //amlogic small ir--- power
 #define CONFIG_IR_REMOTE_POWER_UP_KEY_VAL5 0xe51afb04
@@ -82,18 +99,24 @@
 #define CONFIG_ADC_POWER_KEY_CHAN   2  /*channel range: 0-7*/
 #define CONFIG_ADC_POWER_KEY_VAL    0  /*sample value range: 0-1023*/
 
+/*smc*/
+#define CONFIG_ARM_SMCCC       1
+
 /* args/envs */
 #define CONFIG_SYS_MAXARGS  64
 #define CONFIG_EXTRA_ENV_SETTINGS \
         "firstboot=1\0"\
         "upgrade_step=0\0"\
         "jtag=disable\0"\
-        "loadaddr=1080000\0"\
+        "loadaddr=3080000\0"\
+        "dv_fw_addr=0xa00000\0"\
         "panel_type=lcd_1\0" \
-        "lcd_ctrl=0x00000000\0" \
-        "outputmode=1080p60hz\0" \
+	"lcd_ctrl=0x00000000\0" \
+	"lcd_debug=0x00000000\0" \
+	"outputmode=1080p60hz\0" \
+	"vout_init=disable\0" \
         "hdmimode=1080p60hz\0" \
-        "colorattribute=444,8bit\0"\
+	"colorattribute=444,8bit\0"\
         "cvbsmode=576cvbs\0" \
         "display_width=1920\0" \
         "display_height=1080\0" \
@@ -107,12 +130,15 @@
         "fb_width=1920\0" \
         "fb_height=1080\0" \
         "frac_rate_policy=1\0" \
-        "sdr2hdr=2\0" \
+        "hdr_policy=0\0" \
         "hdmi_read_edid=1\0" \
         "hdmichecksum=0x00000000\0" \
         "dolby_status=0\0" \
         "dolby_vision_on=0\0" \
-        "usb_burning=update 1000\0" \
+        "dv_fw_dir_odm_ext=/odm_ext/firmware/dovi_fw.bin\0" \
+        "dv_fw_dir_vendor=/vendor/firmware/dovi_fw.bin\0" \
+	"dv_fw_dir=/oem/firmware/dovi_fw.bin\0" \
+        "usb_burning=" CONFIG_USB_TOOL_ENTRY "\0" \
         "otg_device=1\0"\
         "fdt_high=0x20000000\0"\
         "try_auto_burn=update 700 750;\0"\
@@ -122,13 +148,15 @@
         "wipe_cache=successful\0"\
         "EnableSelinux=enforcing\0" \
         "recovery_part=recovery\0"\
-        "lock=10100000\0"\
+	"lock=10100000\0"\
         "recovery_offset=0\0"\
         "cvbs_drv=0\0"\
         "osd_reverse=0\0"\
         "video_reverse=0\0"\
         "active_slot=normal\0"\
         "boot_part=boot\0"\
+	"boot_flag=0\0"\
+        "vendor_boot_part=vendor_boot\0"\
         "reboot_mode_android=""normal""\0"\
         "Irq_check_en=0\0"\
         "fs_type=""rootfstype=ramfs""\0"\
@@ -151,8 +179,23 @@
             "\0"\
         "storeargs="\
 		"get_bootloaderversion;" \
-		"setenv bootargs ${initargs}  hdr_priority=${hdr_priority} otg_device=${otg_device} reboot_mode_android=${reboot_mode_android} logo=${display_layer},loaded,${fb_addr} fb_width=${fb_width} fb_height=${fb_height} display_bpp=${display_bpp} outputmode=${outputmode} vout=${outputmode},enable panel_type=${panel_type} lcd_ctrl=${lcd_ctrl} hdmitx=${cecconfig},${colorattribute} hdmimode=${hdmimode} hdmichecksum=${hdmichecksum} dolby_vision_on=${dolby_vision_on} frac_rate_policy=${frac_rate_policy} hdmi_read_edid=${hdmi_read_edid} cvbsmode=${cvbsmode} osd_reverse=${osd_reverse} video_reverse=${video_reverse} irq_check_en=${Irq_check_en}  androidboot.selinux=${EnableSelinux} androidboot.firstboot=${firstboot} jtag=${jtag}; "\
-	"setenv bootargs ${bootargs} androidboot.hardware=amlogic androidboot.bootloader=${bootloader_version} androidboot.build.expect.baseband=N/A;"\
+	"setenv bootargs ${initargs} phy_idx=${phy_idx} hdr_policy=${hdr_policy} "\
+		"hdr_priority=${hdr_priority} otg_device=${otg_device} "\
+		"reboot_mode_android=${reboot_mode_android} "\
+		"logo=${display_layer},loaded,${fb_addr} "\
+		"fb_width=${fb_width} fb_height=${fb_height} display_bpp=${display_bpp} "\
+		"outputmode=${outputmode} vout=${outputmode},${vout_init} "\
+		"panel_type=${panel_type} lcd_ctrl=${lcd_ctrl} lcd_debug=${lcd_debug} "\
+		"hdmitx=${cecconfig},${colorattribute} hdmimode=${hdmimode} "\
+		"hdmichecksum=${hdmichecksum} dolby_vision_on=${dolby_vision_on} "\
+		"frac_rate_policy=${frac_rate_policy} hdmi_read_edid=${hdmi_read_edid} "\
+		"cvbsmode=${cvbsmode} osd_reverse=${osd_reverse} video_reverse=${video_reverse} "\
+		"irq_check_en=${Irq_check_en} jtag=${jtag};"\
+		"setenv bootconfig ${initconfig} androidboot.selinux=${EnableSelinux} "\
+		"androidboot.firstboot=${firstboot} "\
+		"androidboot.hardware=amlogic "\
+		"androidboot.bootloader=${bootloader_version} "\
+		"androidboot.build.expect.baseband=N/A;"\
             "run cmdline_keys;"\
             "\0"\
         "switch_bootmode="\
@@ -168,11 +211,11 @@
             "else if test ${reboot_mode} = quiescent; then "\
                     "setenv reboot_mode_android ""quiescent"";"\
                     "run storeargs;"\
-                    "setenv bootargs ${bootargs} androidboot.quiescent=1;"\
+				"setenv bootconfig ${bootconfig} androidboot.quiescent=1;"\
             "else if test ${reboot_mode} = recovery_quiescent; then "\
                     "setenv reboot_mode_android ""quiescent"";"\
                     "run storeargs;"\
-                    "setenv bootargs ${bootargs} androidboot.quiescent=1;"\
+				"setenv bootconfig ${bootconfig} androidboot.quiescent=1;"\
                     "run recovery_from_flash;"\
             "else if test ${reboot_mode} = cold_boot; then "\
                     "setenv reboot_mode_android ""normal"";"\
@@ -184,19 +227,22 @@
             "fi;fi;fi;fi;fi;fi;"\
             "\0" \
         "storeboot="\
-            "boot_cooling;"\
+            "if test ${reboot_mode} = normal; then "\
+            "else if test ${reboot_mode} = cold_boot; then "\
+            "else "\
+                "boot_cooling;"\
+            "fi;fi;"\
             "get_system_as_root_mode;"\
             "echo system_mode: ${system_mode};"\
+            "get_avb_mode;"\
+            "echo active_slot: ${active_slot};"\
             "if test ${system_mode} = 1; then "\
                     "setenv bootargs ${bootargs} ro rootwait skip_initramfs;"\
             "else "\
-                    "setenv bootargs ${bootargs} ${fs_type};"\
+			"setenv bootconfig ${bootconfig} androidboot.force_normal_boot=1;"\
             "fi;"\
-            "get_valid_slot;"\
-            "get_avb_mode;"\
-            "echo active_slot: ${active_slot};"\
             "if test ${active_slot} != normal; then "\
-                    "setenv bootargs ${bootargs} androidboot.slot_suffix=${active_slot};"\
+			"setenv bootconfig ${bootconfig} androidboot.slot_suffix=${active_slot};"\
             "fi;"\
             "if test ${avb2} = 0; then "\
                 "if test ${active_slot} = _a; then "\
@@ -243,38 +289,65 @@
             "run recovery_from_flash;"\
             "\0"\
         "recovery_from_sdcard="\
-            "if fatload mmc 0 ${loadaddr} aml_autoscript; then autoscr ${loadaddr}; fi;"\
+	"if fatload mmc 0 ${loadaddr} aml_autoscript; then "\
+		"if avb memory recovery ${loadaddr}; then " \
+		"avb recovery 1;" \
+		"autoscr ${loadaddr}; fi;"\
+	"fi;"\
             "if fatload mmc 0 ${loadaddr} recovery.img; then "\
+	    "if avb memory recovery ${loadaddr}; then " \
+	    "avb recovery 1;" \
                     "if fatload mmc 0 ${dtb_mem_addr} dtb.img; then echo sd dtb.img loaded; fi;"\
                     "wipeisb; "\
                     "setenv bootargs ${bootargs} ${fs_type};"\
                     "bootm ${loadaddr};fi;"\
+		    "fi;"\
             "\0"\
         "recovery_from_udisk="\
-            "if fatload usb 0 ${loadaddr} aml_autoscript; then autoscr ${loadaddr}; fi;"\
+	"if fatload usb 0 ${loadaddr} aml_autoscript; then " \
+		"if avb memory recovery ${loadaddr}; then " \
+		"avb recovery 1;" \
+		"autoscr ${loadaddr}; fi;" \
+	"fi;"\
             "if fatload usb 0 ${loadaddr} recovery.img; then "\
+	    "if avb memory recovery ${loadaddr}; then " \
+	    "avb recovery 1;" \
                 "if fatload usb 0 ${dtb_mem_addr} dtb.img; then echo udisk dtb.img loaded; fi;"\
                 "wipeisb; "\
                 "setenv bootargs ${bootargs} ${fs_type};"\
                 "bootm ${loadaddr};fi;"\
+		"fi;"\
             "\0"\
         "recovery_from_flash="\
-            "get_valid_slot;"\
             "echo active_slot: ${active_slot};"\
             "if test ${active_slot} = normal; then "\
                 "setenv bootargs ${bootargs} ${fs_type} aml_dt=${aml_dt} recovery_part=${recovery_part} recovery_offset=${recovery_offset};"\
+		"avb recovery 1;" \
                 "if itest ${upgrade_step} == 3; then "\
                     "if ext4load mmc 1:2 ${dtb_mem_addr} /recovery/dtb.img; then echo cache dtb.img loaded; fi;"\
                     "if ext4load mmc 1:2 ${loadaddr} /recovery/recovery.img; then echo cache recovery.img loaded; wipeisb; bootm ${loadaddr}; fi;"\
                 "else fi;"\
                 "if imgread kernel ${recovery_part} ${loadaddr} ${recovery_offset}; then wipeisb; bootm ${loadaddr}; fi;"\
             "else "\
-                "if test ${partiton_mode} = normal; then "\
+				"if test ${partition_mode} = normal; then "\
                     "setenv bootargs ${bootargs} ${fs_type} aml_dt=${aml_dt} recovery_part=${boot_part} recovery_offset=${recovery_offset};"\
                     "if imgread kernel ${boot_part} ${loadaddr}; then bootm ${loadaddr}; fi;"\
                 "else "\
-                    "setenv bootargs ${bootargs} ${fs_type} aml_dt=${aml_dt} recovery_part=${recovery_part} recovery_offset=${recovery_offset};"\
-                    "if imgread kernel ${recovery_part} ${loadaddr} ${recovery_offset}; then wipeisb; bootm ${loadaddr}; fi;"\
+                    "if test ${vendor_boot_mode} = true; then "\
+					"setenv bootargs ${bootargs} ${fs_type} aml_dt=${aml_dt} "\
+					"recovery_part=${boot_part} "\
+					"recovery_offset=${recovery_offset};"\
+					"setenv bootconfig ${bootconfig} "\
+					"androidboot.slot_suffix=${active_slot};"\
+                        "if imgread kernel ${boot_part} ${loadaddr}; then bootm ${loadaddr}; fi;"\
+                    "else "\
+					"setenv bootargs ${bootargs} ${fs_type} aml_dt=${aml_dt} "\
+					"recovery_part=${recovery_part} "\
+					"recovery_offset=${recovery_offset};"\
+					"setenv bootconfig ${bootconfig} "\
+					"androidboot.slot_suffix=${active_slot};"\
+                        "if imgread kernel ${recovery_part} ${loadaddr} ${recovery_offset}; then wipeisb; bootm ${loadaddr}; fi;"\
+                    "fi;"\
                 "fi;"\
             "fi;"\
             "\0"\
@@ -283,53 +356,75 @@
             "echo reboot_mode:::: ${reboot_mode};"\
             "if test ${reboot_mode} = quiescent; then "\
                     "setenv reboot_mode_android ""quiescent"";"\
+                    "setenv dolby_status 0;"\
+                    "setenv dolby_vision_on 0;"\
                     "run storeargs;"\
-                    "setenv bootargs ${bootargs} androidboot.quiescent=1;"\
+					"setenv initconfig androidboot.quiescent=1 "\
+					"androidboot.bootreason=${reboot_mode};"\
                     "osd open;osd clear;"\
             "else if test ${reboot_mode} = recovery_quiescent; then "\
                     "setenv reboot_mode_android ""quiescent"";"\
+                    "setenv dolby_status 0;"\
+                    "setenv dolby_vision_on 0;"\
                     "run storeargs;"\
-                    "setenv bootargs ${bootargs} androidboot.quiescent=1;"\
+					"setenv initconfig androidboot.quiescent=1 "\
+					"androidboot.bootreason=recovery,quiescent;"\
                     "osd open;osd clear;"\
             "else "\
                 "setenv reboot_mode_android ""normal"";"\
+				"setenv initconfig androidboot.bootreason=${reboot_mode};"\
                 "run storeargs;"\
-                "hdmitx hpd;hdmitx get_preferred_mode;hdmitx get_parse_edid;setenv dolby_status 0;setenv dolby_vision_on 0;osd open;osd clear;imgread pic logo bootup $loadaddr;bmp display $bootup_offset;bmp scale;vout output ${outputmode};vpp hdrpkt;"\
+                "hdmitx hpd;hdmitx get_parse_edid;dovi process;osd open;osd clear;imgread pic logo bootup $loadaddr;bmp display $bootup_offset;bmp scale;vout output ${outputmode};dovi set;dovi pkg;vpp hdrpkt;"\
             "fi;fi;"\
             "\0"\
         "cmdline_keys="\
             "if keyman init 0x1234; then "\
                 "if keyman read usid ${loadaddr} str; then "\
-                    "setenv bootargs ${bootargs} androidboot.serialno=${usid};"\
+					"setenv bootconfig ${bootconfig} "\
+					"androidboot.serialno=${usid};"\
                     "setenv serial ${usid};"\
                 "else "\
-                    "setenv bootargs ${bootargs} androidboot.serialno=1234567892;"\
-                    "setenv serial 1234567892;"\
+					"setenv bootconfig ${bootconfig} "\
+					"androidboot.serialno=1234567892;"\
+					"setenv serial 1234567892;"\
                 "fi;"\
                 "if keyman read mac ${loadaddr} str; then "\
-                    "setenv bootargs ${bootargs} mac=${mac} androidboot.mac=${mac};"\
+				"setenv bootconfig ${bootconfig} "\
+				"mac=${mac} androidboot.mac=${mac};"\
                 "fi;"\
                 "if keyman read deviceid ${loadaddr} str; then "\
-                    "setenv bootargs ${bootargs} androidboot.deviceid=${deviceid};"\
+				"setenv bootconfig ${bootconfig} androidboot.deviceid=${deviceid};"\
                 "fi;"\
                 "if keyman read oemkey ${loadaddr} str; then "\
-                    "setenv bootargs ${bootargs} androidboot.oem.key1=${oemkey};"\
-                "else "\
-                    "setenv bootargs ${bootargs} androidboot.oem.key1=ATV00100020;"\
+				"setenv bootconfig ${bootconfig} androidboot.oem.key1=${oemkey};"\
+			"else "\
+				"setenv bootconfig ${bootconfig} androidboot.oem.key1=ATV00100020;"\
                 "fi;"\
                 "if keyman read dtbo ${loadaddr} str; then "\
-                    "setenv bootargs ${bootargs} androidboot.dtbo_idx=${dtbo};"\
-                    "setenv androidboot.dtbo_idx ${dtbo};"\
+				"setenv bootargs ${bootargs} androidboot.dtbo_idx=${dtbo};"\
+				"setenv androidboot.dtbo_idx ${dtbo};"\
                 "fi;"\
             "fi;"\
+            "factory_provision init;"\
             "\0"\
         "bcb_cmd="\
             "get_avb_mode;"\
             "get_valid_slot;"\
+            "if test ${vendor_boot_mode} = true; then "\
+                "setenv loadaddr 2080000;"\
+                "setenv dtb_mem_addr 0x1f00000;"\
+            "fi;"\
             "\0"\
-        "recovery_key="\
+        "upgrade_key="\
             "if gpio input GPIOAO_3; then "\
-                "echo detect recovery key; run recovery_from_flash;"\
+			"echo detect upgrade key;"\
+			"if test ${boot_flag} = 0; then "\
+				"echo enter fastboot; setenv boot_flag 1; saveenv; fastboot;"\
+			"else if test ${boot_flag} = 1; then "\
+				"echo enter update; setenv boot_flag 2; saveenv; run update;"\
+			"else "\
+				"echo enter recovery; setenv boot_flag 0; saveenv; run recovery_from_flash;"\
+			"fi;fi;"\
             "fi;"\
             "\0"\
         "wifi_module_check="\
@@ -337,7 +432,7 @@
                 "echo M5: no wifi; keyman write dtbo str 0; "\
             "else "\
                 "echo M5: has wifi; keyman write dtbo str 1; "\
-            "fi;fi;"\
+            "fi;"\
             "\0"\
 	"irremote_update="\
 		"if irkey 2500000 0xe31cfb04 0xb748fb04; then "\
@@ -345,20 +440,19 @@
 		"if itest ${irkey_value} == 0xe31cfb04; then " \
 			"run update;" \
 		"else if itest ${irkey_value} == 0xb748fb04; then " \
-			"run update;\n" \
+			"run update;" \
 			"fi;fi;" \
 		"fi;\0" \
 
 
 #define CONFIG_PREBOOT  \
-            "run bcb_cmd; "\
             "run factory_reset_poweroff_protect;"\
             "run upgrade_check;"\
             "run upgrade_adc_key;"\
             "run init_display;"\
             "run wifi_module_check;"\
             "run storeargs;"\
-            "run recovery_key;" \
+            "run upgrade_key;" \
             "bcb uboot-command;"\
             "run switch_bootmode;"
 
@@ -383,6 +477,7 @@
 #define CONFIG_DDR_FULL_TEST			0 //0:disable, 1:enable. ddr full test
 #define CONFIG_CMD_DDR_D2PLL			0 //0:disable, 1:enable. d2pll cmd
 #define CONFIG_CMD_DDR_TEST				0 //0:disable, 1:enable. ddrtest cmd
+#define CONFIG_CMD_DDR_TEST_G12			1 //0:disable, 1:enable. G12 ddrtest cmd
 #define CONFIG_DDR_LOW_POWER			0 //0:disable, 1:enable. ddr clk gate for lp
 #define CONFIG_DDR_ZQ_PD				0 //0:disable, 1:enable. ddr zq power down
 #define CONFIG_DDR_USE_EXT_VREF			0 //0:disable, 1:enable. ddr use external vref
@@ -421,11 +516,11 @@
 
 #ifdef CONFIG_AML_MTD
 
-/* bootlaoder is construct by bl2 and fip
+/* bootloader is construct by bl2 and fip
  * when DISCRETE_BOOTLOADER is enabled, bl2 & fip
  * will not be stored continuously, and nand layout
  * would be bl2|rsv|fip|normal, but not
- * bl2|fip|rsv|noraml anymore
+ * bl2|fip|rsv|normal anymore
  */
 #define CONFIG_DISCRETE_BOOTLOADER
 
@@ -441,7 +536,7 @@
 #define CONFIG_CMD_NAND 1
 #define CONFIG_MTD_DEVICE y
 /* mtd parts of ourown.*/
-#define CONFIFG_AML_MTDPART	1
+#define CONFIG_AML_MTDPART	1
 /* mtd parts by env default way.*/
 /*
 #define MTDIDS_NAME_STR		"aml_nand.0"
@@ -489,7 +584,7 @@
 	#define CONFIG_SPI_FLASH
 	#define CONFIG_DM_SPI_FLASH
 	#define CONFIG_CMD_SF
-	/* SPI flash surpport list */
+	/* SPI flash support list */
 	#define CONFIG_SPI_FLASH_ATMEL
 	#define CONFIG_SPI_FLASH_EON
 	#define CONFIG_SPI_FLASH_GIGADEVICE
@@ -502,7 +597,7 @@
 	#define CONFIG_SPI_M95XXX
 	#define CONFIG_SPI_FLASH_ESMT
 	/* SPI nand flash support */
-	#define CONFIG_SPI_NAND
+//	#define CONFIG_SPI_NAND
 	#define CONFIG_BL2_SIZE (64 * 1024)
 #endif
 
@@ -523,6 +618,11 @@
 
 /* DISPLAY & HDMITX */
 #define CONFIG_AML_HDMITX20 1
+
+#if defined(CONFIG_AML_HDMITX20)
+#define CONFIG_AML_DOLBY 1
+#define CONFIG_CMD_INI 1
+#endif
 
 #define CONFIG_AML_CANVAS 1
 #define CONFIG_AML_VOUT 1
@@ -552,7 +652,6 @@
 	#define CONFIG_GXL_USB_PHY3_BASE        0xffe09080
 	#define CONFIG_USB_PHY_20				0xff636000
 	#define CONFIG_USB_PHY_21				0xff63A000
-	#define CONFIG_USB_STORAGE      1
 	#define CONFIG_USB_XHCI		1
 	#define CONFIG_USB_XHCI_AMLOGIC_V2 1
 	#define CONFIG_USB_GPIO_PWR  			GPIOEE(GPIOH_6)
@@ -581,8 +680,8 @@
 #define CONFIG_FASTBOOT_MAX_DOWN_SIZE	0x8000000
 #define CONFIG_DEVICE_PRODUCT	"m5"
 
-//UBOOT Facotry usb/sdcard burning config
-#define CONFIG_AML_V2_FACTORY_BURN              1       //support facotry usb burning
+//UBOOT Factory usb/sdcard burning config
+#define CONFIG_AML_V2_FACTORY_BURN              1       //support factory usb burning
 #define CONFIG_AML_FACTORY_BURN_LOCAL_UPGRADE   1       //support factory sdcard burning
 #define CONFIG_POWER_KEY_NOT_SUPPORTED_FOR_BURN 1       //There isn't power-key for factory sdcard burning
 #define CONFIG_SD_BURNING_SUPPORT_UI            1       //Displaying upgrading progress bar when sdcard/udisk burning
@@ -608,6 +707,9 @@
 	#define CONFIG_NETMASK         255.255.255.0
 #endif /* (CONFIG_CMD_NET) */
 
+//#define CONFIG_AML_ANTIROLLBACK 1
+//#define CONFIG_ARM_SMCCC        1
+
 /* other devices */
 /* I2C DM driver*/
 //#define CONFIG_DM_I2C
@@ -627,17 +729,13 @@
 
 /* commands */
 #define CONFIG_CMD_CACHE 1
-#define CONFIG_CMD_BOOTI 1
 #define CONFIG_CMD_EFUSE 1
 #define CONFIG_CMD_I2C 1
-#define CONFIG_CMD_MEMORY 1
 #define CONFIG_CMD_FAT 1
 #define CONFIG_CMD_GPIO 1
 #define CONFIG_CMD_RUN
 #define CONFIG_CMD_REBOOT 1
 #define CONFIG_CMD_ECHO 1
-#define CONFIG_CMD_JTAG	1
-#define CONFIG_CMD_AUTOSCRIPT 1
 #define CONFIG_CMD_MISC 1
 
 /*file system*/
@@ -648,6 +746,7 @@
 #define CONFIG_FS_FAT 1
 #define CONFIG_FS_EXT4 1
 #define CONFIG_LZO 1
+#define CONFIG_LZMA 1
 
 /* Cache Definitions */
 //#define CONFIG_SYS_DCACHE_OFF
@@ -709,9 +808,19 @@
 
 /* Choose One of Ethernet Type */
 #undef CONFIG_ETHERNET_NONE
-#undef ETHERNET_INTERNAL_PHY
 #define ETHERNET_EXTERNAL_PHY
+#undef ETHERNET_INTERNAL_PHY
 
 #define CONFIG_HIGH_TEMP_COOL 90
+
+#define CONFIG_MDUMP_COMPRESS 1
+#define CONFIG_AML_KASLR_SEED
+
+//#define CONFIG_CMD_SHA2              1
+#define CONFIG_ARMV8_CE_SHA1         1
+#define CONFIG_ARMV8_CE_SHA256       1
+
+//Replace avb2 software SHA256 to utilize armce
+#define CONFIG_AVB2_UBOOT_SHA256
 #endif
 
