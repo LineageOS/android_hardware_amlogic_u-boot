@@ -38,6 +38,23 @@
     {
       "unresolved": true,
       "key": {
+        "uuid": "e9ff3919_047b21ae",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 3
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 34376
+      },
+      "writtenOn": "2026-11-28T14:59:17Z",
+      "side": 1,
+      "message": "The androidboot.serialno is now generated within the C code for the sm1_bananapim5_v1 and written to ${cpu_id}. A fallback value of 1234567890 is also already defined within the C code.",
+      "revId": "46cd74deb0a057a1615a4fdf5457b8e65ec6813c",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": true,
+      "key": {
         "uuid": "e3b01be6_120a4a6e",
         "filename": "board/amlogic/sm1_bananapim5_v1/firmware/scp_task/pwr_ctrl.c",
         "patchSetId": 3
