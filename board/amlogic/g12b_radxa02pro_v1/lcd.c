@@ -1,15 +1,8 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * AMLOGIC LCD panel driver.
+ * board/amlogic/g12b_radxa02pro_v1/lcd.c
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the named License,
- * or any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
  */
 
@@ -259,27 +252,30 @@ struct lcd_config_s lcd_config_dft = {
 		.model_name = "default",
 		.lcd_type = LCD_TYPE_MAX,
 		.lcd_bits = 8,
-		.h_active = 768,
-		.v_active = 1024,
-		.h_period = 948,
-		.v_period = 1140,
 
 		.screen_width   = 119,
 		.screen_height  = 159,
 	},
 
 	.lcd_timing = {
-		.clk_auto = 1,
-		.lcd_clk = 64843200,
-		.ss_level = 0,
-		.fr_adjust_type = 0,
+		.dft_timing = {
+			.h_active = 768,
+			.v_active = 1024,
+			.h_period = 948,
+			.v_period = 1140,
+			.pixel_clk = 64843200,
 
-		.hsync_width = 64,
-		.hsync_bp    = 56,
-		.hsync_pol   = 0,
-		.vsync_width = 50,
-		.vsync_bp    = 30,
-		.vsync_pol   = 0,
+			.hsync_width = 64,
+			.hsync_bp    = 56,
+			.hsync_pol   = 0,
+			.vsync_width = 50,
+			.vsync_bp    = 30,
+			.vsync_pol   = 0,
+
+			.fr_adjust_type = 0,
+		},
+		.pll_flag = 1,
+		.ss_level = 0,
 	},
 
 	.lcd_control = {
