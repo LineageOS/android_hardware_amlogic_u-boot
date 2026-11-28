@@ -1,6 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-*table for Dynamic Voltage/Frequency Scaling
-*/
+ * board/amlogic/g12a_radxa0_v1/firmware/scp_task/pwm_ctrl.h
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 #ifndef __PWM_CTRL_H__
 #define __PWM_CTRL_H__
 
@@ -57,4 +61,10 @@ static int pwm_voltage_table_ee_new[][2] = {
 	{ 0x010011,  870},
 	{ 0x000012,  880},
 };
+
+#ifdef CONFIG_BT_RCU
+extern int read_event(void);
+extern void host_init_uart(void);
+#endif
+
 #endif //__PWM_CTRL_H__
