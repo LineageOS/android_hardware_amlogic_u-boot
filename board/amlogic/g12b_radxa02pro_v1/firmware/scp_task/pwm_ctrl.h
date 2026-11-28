@@ -1,6 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-*table for Dynamic Voltage/Frequency Scaling
-*/
+ * board/amlogic/g12b_radxa02pro_v1/firmware/scp_task/pwm_ctrl.h
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 #ifndef __PWM_CTRL_H__
 #define __PWM_CTRL_H__
 
