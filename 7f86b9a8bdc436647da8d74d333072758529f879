@@ -16,6 +16,24 @@
       "message": "You inherited the same issues from m5 and replicated throughout the chain.",
       "revId": "7f86b9a8bdc436647da8d74d333072758529f879",
       "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "a7410dd3_9959b376",
+        "filename": "board/amlogic/configs/g12a_radxa0_v1.h",
+        "patchSetId": 1
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 16185
+      },
+      "writtenOn": "2026-11-28T21:56:44Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "6b77fc32_308ed6bb",
+      "revId": "7f86b9a8bdc436647da8d74d333072758529f879",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
     }
   ]
 }
