@@ -1,29 +1,34 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * board/amlogic/sm1_radxa02_v1/firmware/scp_task/pwr_ctrl.c
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #include <gpio.h>
 #include "pwm_ctrl.h"
 #ifdef CONFIG_CEC_WAKEUP
 #include <hdmi_cec_arc.h>
 #endif
+#include <gpio.c>
 
 #define ARRAY_SIZE(x) (sizeof(x) / sizeof((x)[0]))
+
+#define MESON_CPU_MAJOR_ID_G12A		0x28
+
+unsigned char gpio_groups[] = {};
+
+static int is_cpu_id_g12a(void)
+{
+	unsigned int cpu_id_reg = readl(P_AO_SEC_SD_CFG8);
+	unsigned int family_id = (cpu_id_reg >> 24) & (0XFF);
+
+	if (family_id == MESON_CPU_MAJOR_ID_G12A)
+		return 1;
+	else
+		return 0;
+}
 
 static void set_vddee_voltage(unsigned int target_voltage)
 {
@@ -65,6 +70,8 @@ static void power_off_at_24M(unsigned int suspend_from)
 	/* writel(readl(PREG_PAD_GPIO3_EN_N) | (1 << 8), PREG_PAD_GPIO3_EN_N); */
 	writel(readl(PERIPHS_PIN_MUX_C) & (~(0xf)), PERIPHS_PIN_MUX_C);
 
+	gpio_state_backup(gpio_groups, ARRAY_SIZE(gpio_groups));
+
 	/*set test_n low to power off vcck*/
 	writel(readl(AO_GPIO_O) & (~(1 << 31)), AO_GPIO_O);
 	writel(readl(AO_GPIO_O_EN_N) & (~(1 << 31)), AO_GPIO_O_EN_N);
@@ -76,15 +83,24 @@ static void power_off_at_24M(unsigned int suspend_from)
 
 static void power_on_at_24M(unsigned int suspend_from)
 {
-	/*step up ee voltage*/
-	set_vddee_voltage(CONFIG_VDDEE_INIT_VOLTAGE);
+	/*
+	 * sm1 ac213 board share BSP code with sm1_radxa02_v1
+	 */
+	if (is_cpu_id_g12a()) {
+		/*sm1_radxa02_v1 step up ee voltage*/
+		set_vddee_voltage(CONFIG_VDDEE_INIT_VOLTAGE);
+	} else {
+		/*sm1 ac213 step up ee voltage*/
+		set_vddee_voltage(CONFIG_VDDEE_INIT_VOLTAGE_SM1);
+	}
 
 	/*set test_n low to power on vcck*/
 	writel(readl(AO_GPIO_O) | (1 << 31), AO_GPIO_O);
 	writel(readl(AO_GPIO_O_EN_N) & (~(1 << 31)), AO_GPIO_O_EN_N);
 	writel(readl(AO_RTI_PIN_MUX_REG1) & (~(0xf << 28)), AO_RTI_PIN_MUX_REG1);
-	_udelay(100);
 
+	_udelay(10000);
+	gpio_state_restore(gpio_groups, ARRAY_SIZE(gpio_groups));
 	/*set gpioH_8 low to power on vcc 5v*/
 	writel(readl(PREG_PAD_GPIO3_EN_N) & (~(1 << 8)), PREG_PAD_GPIO3_EN_N);
 	writel(readl(PERIPHS_PIN_MUX_C) & (~(0xf)), PERIPHS_PIN_MUX_C);
@@ -100,7 +116,7 @@ void get_wakeup_source(void *response, unsigned int suspend_from)
 
 	p->status = RESPONSE_OK;
 	val = (POWER_KEY_WAKEUP_SRC | AUTO_WAKEUP_SRC | REMOTE_WAKEUP_SRC |
-	       BT_WAKEUP_SRC | CECB_WAKEUP_SRC);
+	       BT_WAKEUP_SRC | CEC_WAKEUP_SRC | CECB_WAKEUP_SRC);
 
 	p->sources = val;
 	p->gpio_info_count = i;
@@ -121,8 +137,15 @@ extern void __switch_idle_task(void);
 static unsigned int detect_key(unsigned int suspend_from)
 {
 	int exit_reason = 0;
+	unsigned int ret;
+#ifdef CONFIG_BT_RCU_WAKEUP
+	int cnt = 0;
+	int flag_p = 0;
+	int flag_n = 0;
+#endif
 	unsigned *irq = (unsigned *)WAKEUP_SRC_IRQ_ADDR_BASE;
 	init_remote();
+
 #ifdef CONFIG_CEC_WAKEUP
 	cec_start_config();
 #endif
@@ -139,10 +162,14 @@ static unsigned int detect_key(unsigned int suspend_from)
 			exit_reason = CEC_WAKEUP;
 		/*}*/
 		#endif
+
 		if (irq[IRQ_AO_IR_DEC] == IRQ_AO_IR_DEC_NUM) {
 			irq[IRQ_AO_IR_DEC] = 0xFFFFFFFF;
-			if (remote_detect_key())
+			ret = remote_detect_key();
+			if (ret == 1)
 				exit_reason = REMOTE_WAKEUP;
+			if (ret == 2)
+				exit_reason = REMOTE_CUS_WAKEUP;
 		}
 
 		if (irq[IRQ_VRTC] == IRQ_VRTC_NUM) {
@@ -153,9 +180,41 @@ static unsigned int detect_key(unsigned int suspend_from)
 		if (irq[IRQ_GPIO1] == IRQ_GPIO1_NUM) {
 			irq[IRQ_GPIO1] = 0xFFFFFFFF;
 			if (!(readl(PREG_PAD_GPIO2_I) & (0x01 << 18))
-					&& (readl(PREG_PAD_GPIO2_O) & (0x01 << 17))
-					&& !(readl(PREG_PAD_GPIO2_EN_N) & (0x01 << 17)))
+				&& (readl(PREG_PAD_GPIO2_O) & (0x01 << 17))
+				&& !(readl(PREG_PAD_GPIO2_EN_N) & (0x01 << 17)) ) {
+			#ifdef CONFIG_BT_RCU_WAKEUP
+				_udelay(200*1000);
+			    	do {
+					_udelay(20*1000);
+			        	if (readl(PREG_PAD_GPIO2_I) & (0x01 << 18))
+						flag_p++;
+					else if(!(readl(PREG_PAD_GPIO2_I) & (0x01 << 18)))
+						flag_n++;
+					cnt++;
+				} while (cnt < 10);
+
+				uart_puts("wakeup flag_p= 0x");
+				uart_put_hex(flag_p,16);
+				uart_puts("\n");
+
+				uart_puts("wakeup flag_n= 0x");
+				uart_put_hex(flag_n,16);
+				uart_puts("\n");
+
+				if (flag_p >= 7) {
+					uart_puts("power key");
+					uart_puts("\n");
+					exit_reason = BT_WAKEUP;
+				}
+				else if (flag_n >= 7) {
+					uart_puts("netflix key");
+					uart_puts("\n");
+					exit_reason = REMOTE_CUS_WAKEUP;
+				}
+			#else
 				exit_reason = BT_WAKEUP;
+			#endif
+			}
 		}
 
 		if (irq[IRQ_ETH_PTM] == IRQ_ETH_PMT_NUM) {
