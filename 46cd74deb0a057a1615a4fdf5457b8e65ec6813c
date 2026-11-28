@@ -39,6 +39,30 @@
       },
       "revId": "46cd74deb0a057a1615a4fdf5457b8e65ec6813c",
       "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "8880d9f9_2faa0752",
+        "filename": "board/amlogic/sm1_bananapim5_v1/firmware/scp_task/pwr_ctrl.c",
+        "patchSetId": 3
+      },
+      "lineNbr": 166,
+      "author": {
+        "id": 13648
+      },
+      "writtenOn": "2026-11-28T11:49:17Z",
+      "side": 1,
+      "message": "It was probably a derp that Nolen brought back. You can ammend it.",
+      "parentUuid": "e3b01be6_120a4a6e",
+      "range": {
+        "startLine": 166,
+        "startChar": 1,
+        "endLine": 166,
+        "endChar": 21
+      },
+      "revId": "46cd74deb0a057a1615a4fdf5457b8e65ec6813c",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
     }
   ]
 }
