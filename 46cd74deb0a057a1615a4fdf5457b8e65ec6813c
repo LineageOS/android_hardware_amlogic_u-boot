@@ -53,6 +53,24 @@
       "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "6f6fad91_ffd6d50a",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 3
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 16185
+      },
+      "writtenOn": "2026-11-28T22:10:36Z",
+      "side": 1,
+      "message": "$cpu_id is set in C yeah but android boot.serialno is still in cmdline_keys in env - and guarded by cayman usid - so we\u0027re just gonna keep hardcoding it.",
+      "parentUuid": "e9ff3919_047b21ae",
+      "revId": "46cd74deb0a057a1615a4fdf5457b8e65ec6813c",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "353d4024_4eca0530",
