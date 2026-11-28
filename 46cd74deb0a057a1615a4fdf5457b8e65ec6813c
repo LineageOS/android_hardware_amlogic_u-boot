@@ -55,6 +55,23 @@
     {
       "unresolved": true,
       "key": {
+        "uuid": "353d4024_4eca0530",
+        "filename": "board/amlogic/configs/sm1_bananapim5_v1.h",
+        "patchSetId": 3
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 13648
+      },
+      "writtenOn": "2026-11-28T15:16:59Z",
+      "side": 1,
+      "message": "This file contains unnecessary edits that replace spaces with tabs. Check gerrit to review and fix that, please.",
+      "revId": "46cd74deb0a057a1615a4fdf5457b8e65ec6813c",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": true,
+      "key": {
         "uuid": "e3b01be6_120a4a6e",
         "filename": "board/amlogic/sm1_bananapim5_v1/firmware/scp_task/pwr_ctrl.c",
         "patchSetId": 3
