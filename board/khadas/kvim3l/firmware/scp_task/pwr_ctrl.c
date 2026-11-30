@@ -1,23 +1,10 @@
-
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
  * board/khadas/kvim3l/firmware/scp_task/pwr_ctrl.c
  *
- * Copyright (C) 2015 Amlogic, Inc. All rights reserved.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but WITHOUT
- * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
- * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
- * more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, write to the Free Software Foundation, Inc.,
- * 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
-*/
+ */
 
 #include <gpio.h>
 #include "pwm_ctrl.h"
@@ -28,7 +15,20 @@
 
 #define ARRAY_SIZE(x) (sizeof(x) / sizeof((x)[0]))
 
+#define MESON_CPU_MAJOR_ID_G12A		0x28
+
 unsigned char gpio_groups[] = {};
+
+static int is_cpu_id_g12a(void)
+{
+	unsigned int cpu_id_reg = readl(P_AO_SEC_SD_CFG8);
+	unsigned int family_id = (cpu_id_reg >> 24) & (0XFF);
+
+	if (family_id == MESON_CPU_MAJOR_ID_G12A)
+		return 1;
+	else
+		return 0;
+}
 
 static void set_vddee_voltage(unsigned int target_voltage)
 {
@@ -83,8 +83,16 @@ static void power_off_at_24M(unsigned int suspend_from)
 
 static void power_on_at_24M(unsigned int suspend_from)
 {
-	/*step up ee voltage*/
-	set_vddee_voltage(CONFIG_VDDEE_INIT_VOLTAGE);
+	/*
+	 * sm1 ac200 board share BSP code with kvim3l
+	 */
+	if (is_cpu_id_g12a()) {
+		/*kvim3l step up ee voltage*/
+		set_vddee_voltage(CONFIG_VDDEE_INIT_VOLTAGE);
+	} else {
+		/*sm1 ac200 step up ee voltage*/
+		set_vddee_voltage(CONFIG_VDDEE_INIT_VOLTAGE_SM1);
+	}
 
 	/*set test_n low to power on vcck & vcc 3.3v*/
 	writel(readl(AO_GPIO_O) | (1 << 31), AO_GPIO_O);
