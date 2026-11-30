@@ -46,6 +46,30 @@
       },
       "revId": "6cfe398b772c11ffe26a21d2cd5b62882605361e",
       "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "a0b4382e_a9aafd38",
+        "filename": "board/amlogic/sm1_bananapim5_v1/firmware/timing.c",
+        "patchSetId": 5
+      },
+      "lineNbr": 222,
+      "author": {
+        "id": 13648
+      },
+      "writtenOn": "2026-11-30T22:31:05Z",
+      "side": 1,
+      "message": "Shouldn\u0027t you do the same in the entire chain?",
+      "parentUuid": "15216aab_386094a7",
+      "range": {
+        "startLine": 222,
+        "startChar": 0,
+        "endLine": 222,
+        "endChar": 26
+      },
+      "revId": "6cfe398b772c11ffe26a21d2cd5b62882605361e",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
     }
   ]
 }
