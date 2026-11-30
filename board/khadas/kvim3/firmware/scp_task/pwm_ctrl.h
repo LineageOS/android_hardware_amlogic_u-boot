@@ -1,7 +1,10 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
-*board/khadas/kvim3/firmware/scp_task/pwm_ctrl.h
-*table for Dynamic Voltage/Frequency Scaling
-*/
+ * board/khadas/kvim3/firmware/scp_task/pwm_ctrl.h
+ *
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
+ *
+ */
 #ifndef __PWM_CTRL_H__
 #define __PWM_CTRL_H__
 
