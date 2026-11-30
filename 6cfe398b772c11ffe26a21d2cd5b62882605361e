@@ -1,0 +1,27 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "6d25cdaa_2bc1ee0a",
+        "filename": "board/amlogic/sm1_bananapim5_v1/firmware/timing.c",
+        "patchSetId": 5
+      },
+      "lineNbr": 222,
+      "author": {
+        "id": 34376
+      },
+      "writtenOn": "2026-11-30T21:40:26Z",
+      "side": 1,
+      "message": "I would suggest replacing the non-existent CONFIG_SM1_AC213_V1 with CONFIG_SM1_BANANAPIM5_V1, as otherwise different VCCK values ​​will be used—see also line 228.",
+      "range": {
+        "startLine": 222,
+        "startChar": 0,
+        "endLine": 222,
+        "endChar": 26
+      },
+      "revId": "6cfe398b772c11ffe26a21d2cd5b62882605361e",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    }
+  ]
+}
