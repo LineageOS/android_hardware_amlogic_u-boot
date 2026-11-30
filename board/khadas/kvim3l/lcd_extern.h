@@ -1,15 +1,8 @@
+/* SPDX-License-Identifier: (GPL-2.0+ OR MIT) */
 /*
  * board/amlogic/g12a_u202_v1/lcd_extern.h
  *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the named License,
- * or any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * Copyright (C) 2020 Amlogic, Inc. All rights reserved.
  *
  */
 
@@ -841,7 +834,7 @@ static unsigned char ext_init_on_table_TL050FHV02CT[LCD_EXTERN_INIT_ON_MAX] = {
 	0x23, 2, 0XC5, 0X01, //TURN ON
 	0xfd, 1, 100,
 
-	//AUO4.97+NT35596_intial
+	//AUO4.97+NT35596_initial
 	0x23, 2, 0XFF, 0XEE, //CMD page select
 	0x23, 2, 0XFB, 0X01, //NON-RELOAD CMD
 	0x23, 2, 0X1F, 0X45,
