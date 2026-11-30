@@ -70,6 +70,30 @@
       },
       "revId": "6cfe398b772c11ffe26a21d2cd5b62882605361e",
       "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "9b81a8d0_205ae133",
+        "filename": "board/amlogic/sm1_bananapim5_v1/firmware/timing.c",
+        "patchSetId": 5
+      },
+      "lineNbr": 222,
+      "author": {
+        "id": 16185
+      },
+      "writtenOn": "2026-11-30T22:43:07Z",
+      "side": 1,
+      "message": "I did for SM1. For G12 no, as this is intended to guard sm1 clock Vals.",
+      "parentUuid": "a0b4382e_a9aafd38",
+      "range": {
+        "startLine": 222,
+        "startChar": 0,
+        "endLine": 222,
+        "endChar": 26
+      },
+      "revId": "6cfe398b772c11ffe26a21d2cd5b62882605361e",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
     }
   ]
 }
