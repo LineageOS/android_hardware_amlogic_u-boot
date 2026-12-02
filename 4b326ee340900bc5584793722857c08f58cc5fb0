@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "0e836da7_85516521",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 3
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 16185
+      },
+      "writtenOn": "2026-12-02T16:28:28Z",
+      "side": 1,
+      "message": "These keep the repo building, if needs mixups @highwaystar.ru@gmail.com can push them",
+      "revId": "4b326ee340900bc5584793722857c08f58cc5fb0",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    }
+  ]
+}
