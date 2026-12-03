@@ -42,6 +42,9 @@
 /* config saradc*/
 #define CONFIG_CMD_SARADC 1
 
+/* Read-modify-write registers from scripts, e.g. wifi_module_check */
+#define CONFIG_CMD_SETEXPR 1
+
 //#define CONFIG_AML_PRODUCT_MODE 1 //
 #ifdef CONFIG_AML_PRODUCT_MODE
 #define CONFIG_SILENT_CONSOLE
@@ -400,12 +403,26 @@
                 "fi;fi;"\
             "fi;"\
             "\0"\
+        /*\
+         * Detect the Wi-Fi/BT HAT by powering it (GPIOX_6 Wi-Fi, GPIOX_17 BT)\
+         * and pulling uart_A RX (GPIOX_13) down: the BT chip idles its TX high.\
+         */\
+        "wifi_module_power="\
+            "gpio set GPIOX_6; gpio set GPIOX_17;"\
+            "\0"\
         "wifi_module_check="\
-            "if gpio input GPIOX_6; then "\
+            "setexpr.l wifi_pad *0xff6344f0; "\
+            "setexpr.l wifi_pad_dn ${wifi_pad} '&' 0xffffdfff; "\
+            "mw.l 0xff6344f0 ${wifi_pad_dn}; "\
+            "if gpio input GPIOX_13; then sleep 1; fi; "\
+            "if gpio input GPIOX_13; then "\
                 "echo M5: no wifi; keyman write dtbo str 0; "\
             "else "\
-                "echo M5: has wifi; keyman write dtbo str 1; "\
-            "fi;"\
+                "echo M5: has wifi; keyman write dtbo str 0,1; "\
+            "fi; "\
+            "mw.l 0xff6344f0 ${wifi_pad}; "\
+            "gpio clear GPIOX_17; gpio clear GPIOX_6; "\
+            "setenv wifi_pad; setenv wifi_pad_dn;"\
             "\0"\
 	"irremote_update="\
 		"if irkey 2500000 0xe31cfb04 0xb748fb04; then "\
@@ -422,6 +439,7 @@
             "run factory_reset_poweroff_protect;"\
             "run upgrade_check;"\
             "run upgrade_adc_key;"\
+            "run wifi_module_power;"\
             "run init_display;"\
             "run wifi_module_check;"\
             "run storeargs;"\
